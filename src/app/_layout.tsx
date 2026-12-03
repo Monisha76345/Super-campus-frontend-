@@ -98,6 +98,12 @@ function RootNavigator() {
         return true;
       }
 
+      // Delete account screen returns to profile
+      if (pathname === '/delete-account') {
+        router.replace('/profile');
+        return true;
+      }
+
       // If user is already on home, exit the application
       if (pathname === '/home') {
         BackHandler.exitApp();
@@ -147,6 +153,7 @@ function RootNavigator() {
         <Stack.Screen name="connect" options={{ headerShown: false }} />
         <Stack.Screen name="inbox" options={{ headerShown: false }} />
         <Stack.Screen name="profile" options={{ headerShown: false }} />
+        <Stack.Screen name="delete-account" options={{ headerShown: false }} />
         <Stack.Screen name="marketplace" options={{ headerShown: false }} />
         <Stack.Screen name="sports" options={{ headerShown: false }} />
         <Stack.Screen name="food" options={{ headerShown: false }} />

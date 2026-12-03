@@ -9,8 +9,8 @@ export const PRIVACY_POLICY_META = {
   packageName: 'com.supercampus.app',
   effectiveDate: '3 December 2026',
   lastUpdated: '3 December 2026',
-  privacyEmail: 'privacy@supercampus.app',
-  supportEmail: 'support@supercampus.app',
+  privacyEmail: 'privacy@supercampus.live',
+  supportEmail: 'support@supercampus.live',
 } as const;
 
 export type PrivacySection = {
@@ -119,15 +119,18 @@ export const PRIVACY_POLICY_SECTIONS: PrivacySection[] = [
       'Data shared with other companies for their own purposes: No',
       'Data sold: No',
       'Encryption in transit: Yes (HTTPS / TLS)',
-      `Users can request deletion: Yes — contact ${PRIVACY_POLICY_META.privacyEmail}`,
+      'Users can request deletion: Yes — in-app via Profile → Delete account (or email ' +
+        PRIVACY_POLICY_META.privacyEmail +
+        ')',
       'Designed for children: No — intended for college communities (generally 18+)',
     ],
   },
   {
-    title: '6. Retention',
+    title: '6. Retention & controlled account deletion',
     paragraphs: [
       'We retain personal data while your account is active and as needed to provide the Service. Campus directory records may be retained according to the college’s policies. Operational logs are kept for a limited period for security and diagnostics.',
-      'When you request deletion, we delete or anonymize personal data unless retention is required by law or legitimate campus records (for example, approved outpass history required by the college).',
+      'Account deletion does not mean permanently erasing every hostel outpass, payment transaction, disciplinary record, or administrative record associated with a student. SuperCampus distinguishes between (1) deleting a user’s account and personal profile, and (2) retaining records the institution legitimately needs for administration, security, financial, or legal purposes.',
+      'When you delete your account in the app, login is disabled immediately. After a 30-day grace period, your personal account and profile data are permanently removed. Institutional records (including hostel outpass and related campus administration history) are retained under college policy.',
     ],
   },
   {
@@ -150,6 +153,7 @@ export const PRIVACY_POLICY_SECTIONS: PrivacySection[] = [
       'Adjust profile visibility settings where available',
       'Turn off push notifications in system settings',
       'Revoke camera / photos / microphone permissions in system settings',
+      'Delete your account in-app: Profile → Delete account (login/profile removed; institutional records like outpass retained)',
       `Request a copy, correction, or deletion of your personal data by emailing ${PRIVACY_POLICY_META.privacyEmail}`,
       'Sign out to clear the local session from your device',
     ],

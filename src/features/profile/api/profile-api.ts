@@ -21,9 +21,35 @@ export function profilePhotoUri(photoKey: string | null): string | null {
   return `${publicEnv.apiUrl}/document-uploader/preview?key=${encodeURIComponent(photoKey)}`;
 }
 
+export type AccountDeletionReason =
+  | 'service_unavailable'
+  | 'dont_like_app'
+  | 'bad_experience'
+  | 'others';
+
+export interface DeleteAccountPayload {
+  reason: AccountDeletionReason;
+  reasonDetail?: string;
+  confirmed: boolean;
+}
+
+export interface DeleteAccountResult {
+  scheduled: boolean;
+  hardDeleteAfter: string;
+  gracePeriodDays: number;
+}
+
 export const profileApi = {
   getMine(auth: SessionAuth): Promise<CampusProfile> {
     return apiRequest<CampusProfile>('/profile', { ...authHeaders(auth) });
+  },
+
+  deleteAccount(auth: SessionAuth, body: DeleteAccountPayload): Promise<DeleteAccountResult> {
+    return apiRequest<DeleteAccountResult>('/users/me', {
+      method: 'DELETE',
+      ...authHeaders(auth),
+      body,
+    });
   },
 
   updateMine(auth: SessionAuth, body: ProfileUpdate): Promise<CampusProfile> {

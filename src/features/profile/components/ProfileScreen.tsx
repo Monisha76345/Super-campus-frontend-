@@ -781,7 +781,7 @@ export function ProfileScreen() {
             </View>
           ) : null}
 
-          {/* 6. Log out */}
+          {/* 6. Log out & delete account */}
           {auth ? (
             <View style={styles.sectionCard}>
               <Pressable style={styles.adminRow} onPress={handleLogout}>
@@ -791,6 +791,23 @@ export function ProfileScreen() {
                 <View style={styles.menuTextWrap}>
                   <Text style={[styles.cardTitle, { color: Colors.status.error }]}>Log out</Text>
                   <Text style={styles.cardSubtitle}>Sign out from your campus account</Text>
+                </View>
+                <Ionicons name="chevron-forward" size={18} color={Colors.text.tertiary} />
+              </Pressable>
+
+              <View style={styles.dangerDivider} />
+
+              <Pressable
+                style={styles.adminRow}
+                onPress={() => router.push('/delete-account' as never)}
+                accessibilityRole="button"
+                accessibilityLabel="Delete account">
+                <View style={[styles.menuIconWrap, styles.logoutIconWrap]}>
+                  <Ionicons name="trash-outline" size={21} color={Colors.status.error} />
+                </View>
+                <View style={styles.menuTextWrap}>
+                  <Text style={[styles.cardTitle, { color: Colors.status.error }]}>Delete account</Text>
+                  <Text style={styles.cardSubtitle}>Remove login & profile; campus records retained</Text>
                 </View>
                 <Ionicons name="chevron-forward" size={18} color={Colors.text.tertiary} />
               </Pressable>
@@ -1629,6 +1646,11 @@ function createStyles(Colors: ColorTokens) {
     adminRow: {
       flexDirection: 'row',
       alignItems: 'center',
+    },
+    dangerDivider: {
+      height: 1,
+      backgroundColor: Colors.border.subtle,
+      marginVertical: 14,
     },
     menuIconWrap: {
       width: 38,

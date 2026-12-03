@@ -11,6 +11,7 @@ import { Typography } from '@/constants/fonts';
 
 import { authApi } from '../api/authApi';
 import { useLogin } from '../hooks/useLogin';
+import { useAuthSession } from '../session/AuthSessionProvider';
 import { AuthHeader } from './AuthHeader';
 import { SocialLoginRow } from './SocialLoginRow';
 import { ReferralInputSection } from '@/features/referral';
@@ -21,12 +22,24 @@ export function LoginForm() {
   const styles = useMemo(() => createStyles(Colors), [Colors]);
   const router = useRouter();
   const params = useLocalSearchParams<{ ref?: string; openReferral?: string }>();
+  const { user, isReady, signIn } = useAuthSession();
   const [alumniMode, setAlumniMode] = React.useState(false);
-  const [superAdminMode, setSuperAdminMode] = React.useState(false);
+  const [alumniSubMode, setAlumniSubMode] = React.useState<'claim' | 'verify'>('claim');
   const [usn, setUsn] = React.useState('');
   const [mobile, setMobile] = React.useState('');
+  const [otp, setOtp] = React.useState('');
+  const [newPassword, setNewPassword] = React.useState('');
+  const [otpSent, setOtpSent] = React.useState(false);
   const [claimError, setClaimError] = React.useState<string | null>(null);
   const [claiming, setClaiming] = React.useState(false);
+
+  // If already logged in with an active 7-day session, route directly to home
+  React.useEffect(() => {
+    if (isReady && user) {
+      router.replace('/home');
+    }
+  }, [isReady, user, router]);
+
   const {
     email,
     setEmail,
@@ -41,26 +54,9 @@ export function LoginForm() {
   } = useLogin();
 
   const onLoginPress = () => {
-    handleSubmit(
-      () => {
-        router.replace('/home');
-      },
-      superAdminMode,
-    );
-  };
-
-  const onToggleSuperAdmin = () => {
-    const next = !superAdminMode;
-    setSuperAdminMode(next);
-    if (next) {
-      setAlumniMode(false);
-      setClaimError(null);
-      if (!email) setEmail('superadmin@supercampus.io');
-      if (!password) setPassword('SuperAdmin@2026');
-    } else {
-      if (email === 'superadmin@supercampus.io') setEmail('');
-      if (password === 'SuperAdmin@2026') setPassword('');
-    }
+    handleSubmit(() => {
+      router.replace('/home');
+    });
   };
 
   const onClaimPress = async () => {
@@ -76,10 +72,71 @@ export function LoginForm() {
     setClaiming(true);
     try {
       await authApi.claimAlumni(usn, mobile);
-      Alert.alert('Submitted', 'An admin will verify this USN and mobile number.');
-      setAlumniMode(false);
-    } catch (err) {
-      setClaimError(err instanceof Error ? err.message : 'Could not submit the alumni request');
+      Alert.alert('Submitted 🎉', 'An admin will verify this USN and mobile number. Once approved, return here to activate your account.');
+      setAlumniSubMode('verify');
+    } catch (err: any) {
+      const msg = err instanceof Error ? err.message : String(err || '');
+      if (msg.includes('already approved')) {
+        Alert.alert('Already Approved! ✨', 'Your alumni account is already approved. Request a code to activate and set your password.');
+        setAlumniSubMode('verify');
+      } else {
+        setClaimError(msg || 'Could not submit the alumni request');
+      }
+    } finally {
+      setClaiming(false);
+    }
+  };
+
+  const onRequestAlumniOtp = async () => {
+    setClaimError(null);
+    if (!/^[a-zA-Z0-9]{5,32}$/.test(usn.trim())) {
+      setClaimError('Enter your valid alumni USN');
+      return;
+    }
+    if (mobile.replace(/\D/g, '').length < 10) {
+      setClaimError('Enter your verified 10-digit mobile number');
+      return;
+    }
+    setClaiming(true);
+    try {
+      const res = await authApi.requestAlumniOtp(usn, mobile);
+      setOtpSent(true);
+      if (res?.debugOtp) {
+        setOtp(res.debugOtp);
+        Alert.alert('Code Sent! 📲', `A verification code has been generated.\n\nCode: ${res.debugOtp}`);
+      } else {
+        Alert.alert('Code Sent! 📲', `A verification code has been sent to your registered mobile number ending in ${res?.destination?.slice(-4) || 'phone'}.`);
+      }
+    } catch (err: any) {
+      setClaimError(err?.message || 'Could not send verification code. Ensure your claim was approved by admin.');
+    } finally {
+      setClaiming(false);
+    }
+  };
+
+  const onVerifyAlumni = async () => {
+    setClaimError(null);
+    if (!otp.trim()) {
+      setClaimError('Please enter the 6-digit verification code');
+      return;
+    }
+    if (newPassword.length < 6) {
+      setClaimError('Password must be at least 6 characters');
+      return;
+    }
+    setClaiming(true);
+    try {
+      const userSession = await authApi.verifyAlumniAndSetPassword({
+        usn,
+        mobile,
+        otp,
+        password: newPassword,
+      });
+      await signIn(userSession, true);
+      Alert.alert('Welcome Back! 🎓', 'Your alumni account has been activated.');
+      router.replace('/home');
+    } catch (err: any) {
+      setClaimError(err?.message || 'Verification failed. Please check the code.');
     } finally {
       setClaiming(false);
     }
@@ -99,15 +156,28 @@ export function LoginForm() {
       <AuthHeader />
 
       <Card style={styles.card}>
-        {superAdminMode && (
-          <View style={styles.superAdminHeaderBadge}>
-            <View style={styles.superAdminBadgePill}>
-              <Ionicons name="shield-checkmark" size={14} color="#38BDF8" />
-              <Text style={styles.superAdminHeaderTitle}>SUPER ADMIN CONSOLE</Text>
-            </View>
-            <Text style={styles.superAdminHeaderSubtitle}>
-              Multi-tenant root access & campus directory management
-            </Text>
+        {alumniMode && (
+          <View style={styles.alumniTabSelector}>
+            <Pressable
+              onPress={() => {
+                setAlumniSubMode('claim');
+                setClaimError(null);
+              }}
+              style={[styles.alumniTab, alumniSubMode === 'claim' && styles.alumniTabActive]}>
+              <Text style={[styles.alumniTabText, alumniSubMode === 'claim' && styles.alumniTabTextActive]}>
+                1. New Claim
+              </Text>
+            </Pressable>
+            <Pressable
+              onPress={() => {
+                setAlumniSubMode('verify');
+                setClaimError(null);
+              }}
+              style={[styles.alumniTab, alumniSubMode === 'verify' && styles.alumniTabActive]}>
+              <Text style={[styles.alumniTabText, alumniSubMode === 'verify' && styles.alumniTabTextActive]}>
+                2. Activate Account
+              </Text>
+            </Pressable>
           </View>
         )}
 
@@ -118,87 +188,126 @@ export function LoginForm() {
         )}
 
         {alumniMode ? (
-          <Input
-            label="Alumni USN"
-            placeholder="1NT18CS001"
-            leftIcon="school-outline"
-            autoCapitalize="characters"
-            autoCorrect={false}
-            autoComplete="off"
-            importantForAutofill="no"
-            textContentType="none"
-            value={usn}
-            onChangeText={setUsn}
-          />
+          <>
+            <Input
+              label="Alumni USN"
+              placeholder="1NT18CS001"
+              leftIcon="school-outline"
+              autoCapitalize="characters"
+              autoCorrect={false}
+              autoComplete="off"
+              importantForAutofill="no"
+              textContentType="none"
+              value={usn}
+              onChangeText={setUsn}
+            />
+
+            <Input
+              label="Mobile number"
+              placeholder="9876543210"
+              leftIcon="call-outline"
+              keyboardType="phone-pad"
+              autoComplete="off"
+              importantForAutofill="no"
+              textContentType="none"
+              value={mobile}
+              onChangeText={setMobile}
+            />
+
+            {alumniSubMode === 'verify' && otpSent && (
+              <>
+                <Input
+                  label="6-Digit Verification Code"
+                  placeholder="Enter code received"
+                  leftIcon="key-outline"
+                  keyboardType="number-pad"
+                  autoComplete="off"
+                  value={otp}
+                  onChangeText={setOtp}
+                />
+
+                <Input
+                  label="Create New Password"
+                  placeholder="At least 6 characters"
+                  leftIcon="lock-closed-outline"
+                  isPassword
+                  autoCapitalize="none"
+                  autoComplete="off"
+                  value={newPassword}
+                  onChangeText={setNewPassword}
+                />
+              </>
+            )}
+          </>
         ) : (
-          <Input
-            label={superAdminMode ? 'Super Admin Account' : 'USN / Username'}
-            placeholder={superAdminMode ? 'superadmin@supercampus.io' : '1NT22AD015 or student@nmit.ac.in'}
-            leftIcon={superAdminMode ? 'shield-outline' : 'person-outline'}
-            keyboardType="email-address"
-            autoCapitalize="none"
-            autoCorrect={false}
-            autoComplete="off"
-            importantForAutofill="no"
-            textContentType="none"
-            value={email}
-            onChangeText={setEmail}
-            error={errors.email}
-          />
+          <>
+            <Input
+              label="USN / Username"
+              placeholder="1NT22AD015 or student@nmit.ac.in"
+              leftIcon="person-outline"
+              keyboardType="email-address"
+              autoCapitalize="none"
+              autoCorrect={false}
+              autoComplete="off"
+              importantForAutofill="no"
+              textContentType="none"
+              value={email}
+              onChangeText={setEmail}
+              error={errors.email}
+            />
+
+            <Input
+              label="Password"
+              placeholder="Enter your password"
+              leftIcon="lock-closed-outline"
+              isPassword
+              autoCapitalize="none"
+              autoComplete="off"
+              importantForAutofill="no"
+              textContentType="none"
+              value={password}
+              onChangeText={setPassword}
+              error={errors.password}
+            />
+          </>
         )}
 
-        {alumniMode ? (
-          <Input
-            label="Mobile number"
-            placeholder="9876543210"
-            leftIcon="call-outline"
-            keyboardType="phone-pad"
-            autoComplete="off"
-            importantForAutofill="no"
-            textContentType="none"
-            value={mobile}
-            onChangeText={setMobile}
-          />
-        ) : (
-          <Input
-            label={superAdminMode ? 'Master Security Key' : 'Password'}
-            placeholder={superAdminMode ? '••••••••••••' : 'Enter your password'}
-            leftIcon="lock-closed-outline"
-            isPassword
-            autoCapitalize="none"
-            autoComplete="off"
-            importantForAutofill="no"
-            textContentType="none"
-            value={password}
-            onChangeText={setPassword}
-            error={errors.password}
-          />
+        {/* Options Row: Remember Me & Forgot Password (Only on standard login) */}
+        {!alumniMode && (
+          <View style={styles.optionsRow}>
+            <Checkbox label="Remember me" checked={rememberMe} onToggle={setRememberMe} />
+
+            <Pressable
+              onPress={() => router.push('/(auth)/forgot-password')}
+              hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
+              <Text style={styles.forgotPasswordText}>Forgot password?</Text>
+            </Pressable>
+          </View>
         )}
 
-        {/* Options Row: Remember Me & Forgot Password */}
-        <View style={styles.optionsRow}>
-          <Checkbox label="Remember me" checked={rememberMe} onToggle={setRememberMe} />
-
-          <Pressable
-            onPress={() => router.push('/(auth)/forgot-password')}
-            hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
-            <Text style={styles.forgotPasswordText}>Forgot password?</Text>
-          </Pressable>
-        </View>
-
-        {/* Primary Sign In Button */}
+        {/* Action Button */}
         <Button
           title={
-            alumniMode
-              ? 'Submit for approval'
-              : superAdminMode
-                ? 'Enter Super Admin Console ⚡'
-                : 'Sign In to Portal'
+            !alumniMode
+              ? 'Sign In to Portal'
+              : alumniSubMode === 'claim'
+                ? 'Submit for Approval'
+                : !otpSent
+                  ? 'Request Verification Code'
+                  : 'Activate & Sign In'
           }
           variant="primary"
           size="lg"
           loading={alumniMode ? claiming : isLoading}
-          onPress={alumniMode ? onClaimPress : onLoginPress}
+          onPress={
+            !alumniMode
+              ? onLoginPress
+              : alumniSubMode === 'claim'
+                ? onClaimPress
+                : !otpSent
+                  ? onRequestAlumniOtp
+                  : onVerifyAlumni
+          }
           style={styles.signInButton}
         />
 
@@ -212,76 +321,46 @@ export function LoginForm() {
           </Pressable>
         )}
 
-        {!superAdminMode && (
-          <>
-            <ReferralInputSection
-              initialCode={params.ref}
-              forceOpen={params.openReferral === 'true' || Boolean(params.ref)}
-            />
+        <ReferralInputSection
+          initialCode={params.ref}
+          forceOpen={params.openReferral === 'true' || Boolean(params.ref)}
+        />
 
-            <Pressable
-              onPress={() => {
-                setAlumniMode((current) => !current);
-                setClaimError(null);
-              }}
-              hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-              style={styles.alumniSwitch}>
-              <Text style={styles.forgotPasswordText}>
-                {alumniMode ? 'College login with USN / email' : 'Alumni? Submit USN and mobile'}
-              </Text>
-            </Pressable>
-
-            {/* Divider */}
-            <View style={styles.dividerRow}>
-              <View style={styles.dividerLine} />
-              <Text style={styles.dividerText}>or continue with</Text>
-              <View style={styles.dividerLine} />
-            </View>
-
-            {/* Social Logins */}
-            <SocialLoginRow
-              onGooglePress={() => Alert.alert('Google Sign-In', 'Google authentication initiated.')}
-              onApplePress={() => Alert.alert('Apple Sign-In', 'Apple authentication initiated.')}
-            />
-          </>
-        )}
-
-        {/* Discreet Super Admin Portal Access */}
         <Pressable
-          onPress={onToggleSuperAdmin}
-          style={styles.superAdminToggleBtn}
-          hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
-          <Ionicons
-            name={superAdminMode ? 'chevron-back' : 'shield-half-outline'}
-            size={13}
-            color={superAdminMode ? '#38BDF8' : Colors.text.tertiary}
-          />
-          <Text
-            style={[
-              styles.superAdminToggleText,
-              superAdminMode && styles.superAdminToggleTextActive,
-            ]}>
-            {superAdminMode ? 'Return to Student / Faculty Login' : 'Super Admin Portal'}
+          onPress={() => {
+            setAlumniMode((current) => !current);
+            setClaimError(null);
+            setOtpSent(false);
+          }}
+          hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+          style={styles.alumniSwitch}>
+          <Text style={styles.forgotPasswordText}>
+            {alumniMode ? 'Back to standard login (USN / Password)' : 'Alumni portal (Claim or Activate)'}
           </Text>
         </Pressable>
+
+        {/* Divider */}
+        <View style={styles.dividerRow}>
+          <View style={styles.dividerLine} />
+          <Text style={styles.dividerText}>or continue with</Text>
+          <View style={styles.dividerLine} />
+        </View>
+
+        {/* Social Logins */}
+        <SocialLoginRow
+          onGooglePress={() => Alert.alert('Google Sign-In', 'Google authentication initiated.')}
+          onApplePress={() => Alert.alert('Apple Sign-In', 'Apple authentication initiated.')}
+        />
       </Card>
 
       {/* Footer Registration Link */}
       <View style={styles.footerRow}>
-        {!superAdminMode ? (
-          <>
-            <Text style={styles.footerText}>New to Supercampus? </Text>
-            <Pressable
-              onPress={() => Alert.alert('Registration', 'Redirecting to Student Registration...')}
-              hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}>
-              <Text style={styles.signUpLink}>Create Account</Text>
-            </Pressable>
-          </>
-        ) : (
-          <Text style={styles.footerAdminText}>
-            Supercampus System Governance • Isolated Per-Campus Schemas
-          </Text>
-        )}
+        <Text style={styles.footerText}>New to Supercampus? </Text>
+        <Pressable
+          onPress={() => Alert.alert('Registration', 'Redirecting to Student Registration...')}
+          hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}>
+          <Text style={styles.signUpLink}>Create Account</Text>
+        </Pressable>
       </View>
     </Animated.View>
   );
@@ -298,34 +377,32 @@ function createStyles(Colors: ColorTokens) {
     card: {
       padding: 24,
     },
-    superAdminHeaderBadge: {
-      alignItems: 'center',
-      marginBottom: 16,
-      paddingVertical: 10,
-      paddingHorizontal: 12,
-      borderRadius: 14,
-      backgroundColor: 'rgba(56, 189, 248, 0.08)',
-      borderWidth: 1,
-      borderColor: 'rgba(56, 189, 248, 0.25)',
-    },
-    superAdminBadgePill: {
+    alumniTabSelector: {
       flexDirection: 'row',
+      backgroundColor: 'rgba(15, 23, 42, 0.6)',
+      borderWidth: 1,
+      borderColor: Colors.border.subtle,
+      borderRadius: 10,
+      padding: 3,
+      marginBottom: 16,
+    },
+    alumniTab: {
+      flex: 1,
+      paddingVertical: 8,
       alignItems: 'center',
-      gap: 6,
-      marginBottom: 4,
+      borderRadius: 8,
     },
-    superAdminHeaderTitle: {
-      fontFamily: Typography.bold,
+    alumniTabActive: {
+      backgroundColor: '#2563EB',
+    },
+    alumniTabText: {
+      fontFamily: Typography.medium,
       fontSize: 12,
-      fontWeight: '700',
-      color: '#38BDF8',
-      letterSpacing: 1.2,
-    },
-    superAdminHeaderSubtitle: {
-      fontFamily: Typography.regular,
-      fontSize: 11,
       color: Colors.text.secondary,
-      textAlign: 'center',
+    },
+    alumniTabTextActive: {
+      fontFamily: Typography.bold,
+      color: '#FFFFFF',
     },
     errorBanner: {
       backgroundColor: Colors.status.errorBackground,
@@ -384,25 +461,6 @@ function createStyles(Colors: ColorTokens) {
       alignItems: 'center',
       marginBottom: 16,
     },
-    superAdminToggleBtn: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      justifyContent: 'center',
-      gap: 6,
-      marginTop: 14,
-      paddingVertical: 6,
-    },
-    superAdminToggleText: {
-      fontFamily: Typography.medium,
-      fontSize: 12,
-      color: Colors.text.tertiary,
-      letterSpacing: 0.2,
-    },
-    superAdminToggleTextActive: {
-      color: '#38BDF8',
-      fontFamily: Typography.semiBold,
-      fontWeight: '600',
-    },
     dividerRow: {
       flexDirection: 'row',
       alignItems: 'center',
@@ -433,13 +491,6 @@ function createStyles(Colors: ColorTokens) {
       fontFamily: Typography.regular,
       color: Colors.text.secondary,
       fontSize: 14,
-    },
-    footerAdminText: {
-      fontFamily: Typography.regular,
-      color: Colors.text.tertiary,
-      fontSize: 11,
-      textAlign: 'center',
-      letterSpacing: 0.3,
     },
     signUpLink: {
       fontFamily: Typography.bold,

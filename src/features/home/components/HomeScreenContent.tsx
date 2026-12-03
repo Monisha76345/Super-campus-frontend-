@@ -9,10 +9,12 @@ import { useAuthSession } from '@/features/auth';
 import { outpassApi } from '@/features/campus/api/outpass-api';
 import { openTab } from '@/features/campus/navigation';
 import { OutpassItem } from '@/features/campus/types/outpass.types';
+import { useUnreadNotificationCount } from '@/features/notifications/hooks/useUnreadNotificationCount';
 import { profileApi } from '@/features/profile/api/profile-api';
 import { CampusProfile } from '@/features/profile/types';
 import { useColors } from '@/theme/app-theme';
 
+import { AlumniApprovalModal } from '@/features/campus/components/admin/AlumniApprovalModal';
 import { CsvDirectoryImportModal } from '@/features/campus/components/admin/CsvDirectoryImportModal';
 import { CommunityHeroCard } from './CommunityHeroCard';
 import { FoodDiningSection } from './FoodDiningSection';
@@ -43,11 +45,13 @@ export function HomeScreenContent() {
   const styles = useMemo(() => createStyles(Colors), [Colors]);
   const router = useRouter();
   const { user } = useAuthSession();
+  const { count: unreadCount, refresh: refreshUnread } = useUnreadNotificationCount();
   const [profile, setProfile] = useState<CampusProfile | null>(null);
   const [activeOutpass, setActiveOutpass] = useState<OutpassItem | null>(null);
   const [refreshing, setRefreshing] = useState(false);
   const [activeTab] = useState<TabKey>('home');
   const [showCsvModal, setShowCsvModal] = useState(false);
+  const [showAlumniModal, setShowAlumniModal] = useState(false);
 
   const roleNormalized = (user?.role || '').toLowerCase();
   const isSuperAdmin =
@@ -86,6 +90,7 @@ export function HomeScreenContent() {
 
   const onRefresh = async () => {
     setRefreshing(true);
+    void refreshUnread();
     await fetchData();
     setRefreshing(false);
   };
@@ -127,6 +132,7 @@ export function HomeScreenContent() {
         <HomeHeader
           campusName={campusDisplayName}
           userName={displayName}
+          unreadCount={unreadCount}
           onProfilePress={() => router.push('/profile')}
           onNotificationPress={() => router.push('/notifications')}
         />
@@ -149,11 +155,26 @@ export function HomeScreenContent() {
               </View>
             </View>
 
-            <Text style={styles.superAdminTitle}>Campus Directory & CSV Onboarding</Text>
+            <Text style={styles.superAdminTitle}>Campus Administration & Governance</Text>
             <Text style={styles.superAdminSubtitle}>
-              Batch onboard students, faculties, and administrators directly into campus databases with automated schema validation.
+              Manage campus members, approve pending alumni mobile claims, and batch onboard directory entries.
             </Text>
 
+            {/* Action 1: Alumni Approvals */}
+            <Pressable
+              onPress={() => setShowAlumniModal(true)}
+              style={({ pressed }) => [styles.csvUploadButton, { marginBottom: 10, borderColor: 'rgba(16, 185, 129, 0.35)' }, pressed && styles.pressed]}>
+              <View style={[styles.csvIconCircle, { backgroundColor: '#10B981' }]}>
+                <Ionicons name="school" size={18} color="#FFFFFF" />
+              </View>
+              <View style={styles.csvButtonTextWrapper}>
+                <Text style={styles.csvButtonTitle}>Alumni Approvals</Text>
+                <Text style={styles.csvButtonSub}>Review & approve alumni USN mobile claims</Text>
+              </View>
+              <Ionicons name="chevron-forward" size={18} color="#10B981" />
+            </Pressable>
+
+            {/* Action 2: CSV Directory Importer */}
             <Pressable
               onPress={() => setShowCsvModal(true)}
               style={({ pressed }) => [styles.csvUploadButton, pressed && styles.pressed]}>
@@ -161,8 +182,8 @@ export function HomeScreenContent() {
                 <Ionicons name="cloud-upload-outline" size={18} color="#080B11" />
               </View>
               <View style={styles.csvButtonTextWrapper}>
-                <Text style={styles.csvButtonTitle}>Import Directory CSV</Text>
-                <Text style={styles.csvButtonSub}>Upload batch CSV spreadsheet to tenant database</Text>
+                <Text style={styles.csvButtonTitle}>Import Directory Excel</Text>
+                <Text style={styles.csvButtonSub}>Download template → fill → upload to campus DB</Text>
               </View>
               <Ionicons name="chevron-forward" size={18} color="#38BDF8" />
             </Pressable>
@@ -288,6 +309,12 @@ export function HomeScreenContent() {
       <CsvDirectoryImportModal
         visible={showCsvModal}
         onClose={() => setShowCsvModal(false)}
+      />
+
+      {/* Super Admin / Campus Admin Alumni Approval Modal */}
+      <AlumniApprovalModal
+        visible={showAlumniModal}
+        onClose={() => setShowAlumniModal(false)}
       />
     </View>
   );

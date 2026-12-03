@@ -1,5 +1,5 @@
-import { useRouter } from 'expo-router';
-import React, { useState } from 'react';
+import { useLocalSearchParams, useRouter } from 'expo-router';
+import React, { useEffect, useState } from 'react';
 import { View } from 'react-native';
 
 import { useAuthSession } from '@/features/auth';
@@ -11,6 +11,7 @@ import { ConnectHomeScreen } from './ConnectHomeScreen';
 import { ConnectDirectoryScreen } from './ConnectDirectoryScreen';
 import { ConnectFeedScreen } from './ConnectFeedScreen';
 import { CreateEventScreen } from './CreateEventScreen';
+import { CreateClubScreen } from './CreateClubScreen';
 import { CreateOpportunityScreen } from './CreateOpportunityScreen';
 import { MemberProfileScreen } from './MemberProfileScreen';
 import { ConnectMember, ConnectTab } from '../types/connect-types';
@@ -20,6 +21,7 @@ type ConnectViewMode =
   | 'directory'
   | 'feed'
   | 'create_event'
+  | 'create_club'
   | 'create_opportunity'
   | 'member_profile';
 
@@ -31,11 +33,21 @@ export function ConnectHubScreen() {
   const tenantId = user?.tenantId || 'nmit';
   const campusName = user?.campusName?.replace(/\s*campus\s*/i, '').trim() || 'NMIT';
 
-  const [mode, setMode] = useState<ConnectViewMode>('hub');
+  const params = useLocalSearchParams<{ tab?: ConnectTab; mode?: ConnectViewMode }>();
+  const [mode, setMode] = useState<ConnectViewMode>(params.mode || (params.tab ? 'feed' : 'hub'));
   const [previousMode, setPreviousMode] = useState<ConnectViewMode>('hub');
   const [selectedMember, setSelectedMember] = useState<ConnectMember | null>(null);
-  const [selectedFeedTab, setSelectedFeedTab] = useState<ConnectTab>('events');
+  const [selectedFeedTab, setSelectedFeedTab] = useState<ConnectTab>(params.tab || 'events');
   const [opportunityType, setOpportunityType] = useState<'INTERNSHIP' | 'JOB'>('INTERNSHIP');
+
+  useEffect(() => {
+    if (params.tab) {
+      setSelectedFeedTab(params.tab);
+      setMode('feed');
+    } else if (params.mode) {
+      setMode(params.mode);
+    }
+  }, [params.tab, params.mode]);
 
   const transitionTo = (nextMode: ConnectViewMode, tab?: ConnectTab) => {
     if (tab) setSelectedFeedTab(tab);
@@ -90,6 +102,7 @@ export function ConnectHubScreen() {
           tenantId={tenantId}
           onBack={() => transitionTo('hub')}
           onOpenCreateEvent={() => transitionTo('create_event')}
+          onOpenCreateClub={() => transitionTo('create_club')}
           onOpenCreateOpportunity={handleOpenCreateOpportunity}
         />
       )}
@@ -101,6 +114,16 @@ export function ConnectHubScreen() {
           tenantId={tenantId}
           onBack={() => transitionTo('feed', 'events')}
           onEventCreated={() => transitionTo('feed', 'events')}
+        />
+      )}
+
+      {mode === 'create_club' && (
+        <CreateClubScreen
+          campusName={campusName}
+          token={token}
+          tenantId={tenantId}
+          onBack={() => transitionTo('feed', 'clubs')}
+          onClubCreated={() => transitionTo('feed', 'clubs')}
         />
       )}
 
@@ -125,7 +148,10 @@ export function ConnectHubScreen() {
       )}
 
       {/* Floating 5-tab Bottom Navigation Bar (hidden on dedicated modals/screens) */}
-      {mode !== 'member_profile' && mode !== 'create_event' && mode !== 'create_opportunity' && (
+      {mode !== 'member_profile' &&
+        mode !== 'create_event' &&
+        mode !== 'create_club' &&
+        mode !== 'create_opportunity' && (
         <HomeBottomTabs
           activeTab="connect"
           onTabChange={(tab) => openTab(router, tab)}

@@ -362,6 +362,18 @@ export function LoginForm() {
           <Text style={styles.signUpLink}>Create Account</Text>
         </Pressable>
       </View>
+
+      <Text style={styles.legalText}>
+        By signing in, you agree to our{' '}
+        <Text
+          style={styles.privacyLink}
+          onPress={() => router.push('/(auth)/privacy-policy')}
+          accessibilityRole="link"
+          accessibilityLabel="Open Privacy Policy">
+          Privacy Policy
+        </Text>
+        .
+      </Text>
     </Animated.View>
   );
 }
@@ -497,6 +509,23 @@ function createStyles(Colors: ColorTokens) {
       color: Colors.primary.light,
       fontSize: 14,
       fontWeight: '700',
+    },
+    legalText: {
+      fontFamily: Typography.regular,
+      color: Colors.text.tertiary,
+      fontSize: 12,
+      textAlign: 'center',
+      lineHeight: 18,
+      marginTop: 4,
+      marginBottom: 8,
+      paddingHorizontal: 12,
+    },
+    privacyLink: {
+      fontFamily: Typography.semiBold,
+      color: Colors.primary.cyan,
+      fontSize: 12,
+      fontWeight: '600',
+      textDecorationLine: 'underline',
     },
   });
 }

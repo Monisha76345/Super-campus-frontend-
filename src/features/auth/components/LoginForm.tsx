@@ -6,16 +6,16 @@ import Animated, { FadeInDown } from 'react-native-reanimated';
 
 import { Button, Card, Checkbox, Input } from '@/components/ui';
 import { ColorTokens } from '@/constants/colors';
-import { useColors } from '@/theme/app-theme';
 import { Typography } from '@/constants/fonts';
+import { useColors } from '@/theme/app-theme';
 
+import { ReferralInputSection } from '@/features/referral';
+import { copyReferralLink } from '@/features/referral/referralUtils';
 import { authApi } from '../api/authApi';
 import { useLogin } from '../hooks/useLogin';
 import { useAuthSession } from '../session/AuthSessionProvider';
 import { AuthHeader } from './AuthHeader';
 import { SocialLoginRow } from './SocialLoginRow';
-import { ReferralInputSection } from '@/features/referral';
-import { copyReferralLink } from '@/features/referral/referralUtils';
 
 export function LoginForm() {
   const Colors = useColors();

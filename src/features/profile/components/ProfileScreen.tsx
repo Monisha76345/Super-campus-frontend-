@@ -2,44 +2,44 @@ import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
 import * as ImagePicker from 'expo-image-picker';
 import { useRouter } from 'expo-router';
-import React, { ComponentProps, useCallback, useEffect, useMemo, useState } from 'react';
+import { ComponentProps, useCallback, useEffect, useMemo, useState } from 'react';
 import {
-  ActivityIndicator,
-  Alert,
-  Modal,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Switch,
-  Text,
-  TextInput,
-  View,
+    ActivityIndicator,
+    Alert,
+    Modal,
+    Pressable,
+    ScrollView,
+    StyleSheet,
+    Switch,
+    Text,
+    TextInput,
+    View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { DatePickerField, openGlobalImageCropper } from '@/components/ui';
 import { ColorTokens } from '@/constants/colors';
-import { useAppTheme } from '@/theme/app-theme';
 import { Typography } from '@/constants/fonts';
 import { useAuthSession } from '@/features/auth';
-import { DatePickerField, openGlobalImageCropper } from '@/components/ui';
-import { HomeBottomTabs } from '@/features/home/components/HomeBottomTabs';
-import { openTab } from '@/features/campus/navigation';
 import { CsvDirectoryImportModal } from '@/features/campus/components/admin/CsvDirectoryImportModal';
+import { openTab } from '@/features/campus/navigation';
+import { HomeBottomTabs } from '@/features/home/components/HomeBottomTabs';
+import { useAppTheme } from '@/theme/app-theme';
 
 import { profileApi, profilePhotoUri } from '../api/profile-api';
 import { ProfileVisibility, ResidencyStatus } from '../enums';
 import {
-  RESIDENCY_OPTIONS,
-  THEME_OPTIONS,
-  VISIBILITY_OPTIONS,
-  displayName,
-  residencyLabel,
-  themeDetail,
-  themeLabel,
-  visibilityLabel,
+    RESIDENCY_OPTIONS,
+    THEME_OPTIONS,
+    VISIBILITY_OPTIONS,
+    displayName,
+    residencyLabel,
+    themeDetail,
+    themeLabel,
+    visibilityLabel,
 } from '../labels';
-import { CampusProfile, EducationInput, ExperienceInput } from '../types';
 import { SUGGESTED_SKILLS } from '../suggested-skills';
+import { CampusProfile, EducationInput, ExperienceInput } from '../types';
 
 type Sheet = 'edit' | 'theme' | 'education' | 'experience' | 'photo' | null;
 

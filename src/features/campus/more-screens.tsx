@@ -4,24 +4,24 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { ColorTokens } from '@/constants/colors';
-import { useColors } from '@/theme/app-theme';
 import { Typography } from '@/constants/fonts';
 import { useAuthSession } from '@/features/auth';
 import {
-  AppNotificationItem,
-  notificationApi,
+    AppNotificationItem,
+    notificationApi,
 } from '@/features/notifications/api/notification-api';
 import {
-  categoryAccent,
-  categoryIcon,
-  formatRelativeTime,
-  routeFromNotificationData,
+    categoryAccent,
+    categoryIcon,
+    formatRelativeTime,
+    routeFromNotificationData,
 } from '@/features/notifications/utils/notification-routing';
+import { useColors } from '@/theme/app-theme';
 
 import { CampusCard } from './components/CampusCard';
 import { CampusScreen } from './components/CampusScreen';
-import { Banner, Note } from './parts';
 import { openService } from './navigation';
+import { Banner, Note } from './parts';
 
 const SERVICES = [
   { id: 'food', title: 'Campus dining', detail: 'Same campus. Healthier you.', icon: 'fast-food' as const, accent: '#F59E0B' },

@@ -1,5 +1,10 @@
 import { apiRequest } from '@/lib/api/api-client';
-import { CreateOutpassInput, GateScanResult, OutpassItem } from '../types/outpass.types';
+import {
+  CreateOutpassInput,
+  GateScanResult,
+  OutpassItem,
+  OutpassPrefill,
+} from '../types/outpass.types';
 
 interface SessionAuth {
   token: string;
@@ -14,6 +19,12 @@ function authHeaders(auth: SessionAuth) {
 }
 
 export const outpassApi = {
+  getPrefill(auth: SessionAuth): Promise<OutpassPrefill> {
+    return apiRequest<OutpassPrefill>('/outpass/prefill', {
+      ...authHeaders(auth),
+    });
+  },
+
   getMyRequests(auth: SessionAuth): Promise<OutpassItem[]> {
     return apiRequest<OutpassItem[]>('/outpass/my-requests', {
       ...authHeaders(auth),

@@ -39,7 +39,13 @@ export interface CreateOutpassInput {
   returnTime: string;
   passType?: PassType;
   roomNumber?: string;
-  parentPhone?: string;
+}
+
+export interface OutpassPrefill {
+  isHostelite: boolean;
+  parentPhone: string | null;
+  usn: string | null;
+  fullName: string;
 }
 
 export interface GateScanResult {

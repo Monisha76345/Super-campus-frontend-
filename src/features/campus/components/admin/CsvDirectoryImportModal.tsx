@@ -251,6 +251,7 @@ export function CsvDirectoryImportModal({ visible, onClose }: CsvDirectoryImport
                 'hostelite (yes/no)',
                 'role',
                 'mobile',
+                'parentPhone',
               ].map((col) => (
                 <View key={col} style={styles.colChip}>
                   <Text style={styles.colChipText}>{col}</Text>

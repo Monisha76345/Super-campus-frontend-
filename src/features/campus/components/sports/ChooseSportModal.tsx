@@ -465,8 +465,13 @@ export function ChooseSportModal({
             animationType="slide"
             onRequestClose={() => setActiveFacility(null)}
           >
-            <Pressable style={styles.drawerOverlay} onPress={() => setActiveFacility(null)}>
-              <View style={styles.drawerContent} onStartShouldSetResponder={() => true}>
+            <View style={styles.drawerOverlay}>
+              <Pressable
+                style={StyleSheet.absoluteFillObject}
+                onPress={() => setActiveFacility(null)}
+                accessibilityLabel="Close booking sheet"
+              />
+              <View style={styles.drawerContent}>
                 <View style={styles.drawerHandle} />
                 <View style={styles.drawerHeader}>
                   <View style={{ flex: 1 }}>
@@ -491,6 +496,14 @@ export function ChooseSportModal({
                   </View>
                 </View>
 
+                <ScrollView
+                  style={styles.drawerBody}
+                  contentContainerStyle={styles.drawerBodyContent}
+                  keyboardShouldPersistTaps="handled"
+                  showsVerticalScrollIndicator
+                  bounces
+                  nestedScrollEnabled
+                >
                 {/* 2-Day Booking Window Notice */}
                 <View style={styles.windowNoticeRow}>
                   <Ionicons name="time-outline" size={14} color="#38BDF8" />
@@ -743,8 +756,9 @@ export function ChooseSportModal({
                         )}
                       </View>
 
-                      <ScrollView style={styles.userPickerList} nestedScrollEnabled>
-                        {userSearchResults.slice(0, 5).map((u) => (
+                      {/* Keep list in parent ScrollView — nested ScrollView blocked teammate scrolling */}
+                      <View>
+                        {userSearchResults.slice(0, 12).map((u) => (
                           <View key={u.userId} style={styles.userPickerItem}>
                             <View style={styles.userPickerAvatar}>
                               <Text style={styles.userPickerAvatarText}>
@@ -770,7 +784,7 @@ export function ChooseSportModal({
                             {userSearchQuery ? 'No matching students found' : 'Type to search students'}
                           </Text>
                         )}
-                      </ScrollView>
+                      </View>
                     </View>
                   )}
                 </View>
@@ -790,31 +804,34 @@ export function ChooseSportModal({
                     thumbColor={isOpenGame ? (isDark ? '#38BDF8' : '#FFFFFF') : '#94A3B8'}
                   />
                 </View>
+                </ScrollView>
 
-                {/* CTA Confirm Button */}
-                <Pressable
-                  disabled={!selectedSlot || bookingInProgress}
-                  onPress={handleConfirmBooking}
-                  style={[
-                    styles.confirmBookingBtn,
-                    (!selectedSlot || bookingInProgress) && styles.confirmBookingBtnDisabled,
-                  ]}
-                >
-                  {bookingInProgress ? (
-                    <ActivityIndicator size="small" color="#FFFFFF" />
-                  ) : (
-                    <>
-                      <Text style={styles.confirmBookingBtnText}>
-                        {selectedSlot
-                          ? `Book Slot (${selectedSlot.startTime.slice(0, 5)})`
-                          : 'Select a Time Slot'}
-                      </Text>
-                      <Ionicons name="arrow-forward" size={16} color="#FFFFFF" />
-                    </>
-                  )}
-                </Pressable>
+                {/* Sticky CTA — always visible above teammates/search overflow */}
+                <View style={[styles.drawerFooter, { paddingBottom: Math.max(insets.bottom, 12) }]}>
+                  <Pressable
+                    disabled={!selectedSlot || bookingInProgress}
+                    onPress={handleConfirmBooking}
+                    style={[
+                      styles.confirmBookingBtn,
+                      (!selectedSlot || bookingInProgress) && styles.confirmBookingBtnDisabled,
+                    ]}
+                  >
+                    {bookingInProgress ? (
+                      <ActivityIndicator size="small" color="#FFFFFF" />
+                    ) : (
+                      <>
+                        <Text style={styles.confirmBookingBtnText}>
+                          {selectedSlot
+                            ? `Book Slot (${selectedSlot.startTime.slice(0, 5)})`
+                            : 'Select a Time Slot'}
+                        </Text>
+                        <Ionicons name="arrow-forward" size={16} color="#FFFFFF" />
+                      </>
+                    )}
+                  </Pressable>
+                </View>
               </View>
-            </Pressable>
+            </View>
           </Modal>
         )}
 
@@ -1021,10 +1038,28 @@ function createStyles(Colors: ColorTokens, isDark: boolean) {
       backgroundColor: Colors.background.surface,
       borderTopLeftRadius: 28,
       borderTopRightRadius: 28,
-      padding: 20,
-      maxHeight: '85%',
+      paddingHorizontal: 20,
+      paddingTop: 20,
+      maxHeight: '88%',
+      width: '100%',
       borderWidth: 1,
       borderColor: Colors.border.subtle,
+    },
+    drawerBody: {
+      flexGrow: 1,
+      flexShrink: 1,
+      minHeight: 180,
+    },
+    drawerBodyContent: {
+      paddingBottom: 20,
+      flexGrow: 1,
+    },
+    drawerFooter: {
+      flexShrink: 0,
+      paddingTop: 10,
+      borderTopWidth: 1,
+      borderTopColor: Colors.border.subtle,
+      backgroundColor: Colors.background.surface,
     },
     drawerHandle: {
       width: 40,
@@ -1265,9 +1300,6 @@ function createStyles(Colors: ColorTokens, isDark: boolean) {
       color: Colors.text.primary,
       fontSize: 13,
       marginLeft: 8,
-    },
-    userPickerList: {
-      maxHeight: 140,
     },
     userPickerItem: {
       flexDirection: 'row',

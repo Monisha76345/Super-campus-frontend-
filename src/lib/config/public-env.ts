@@ -28,9 +28,13 @@ function resolveHost(url: string): string {
     return url;
   }
 
-  // 1. Android emulator must use the special host loopback alias — not the LAN IP.
-  //    Prefer this before Expo hostUri, or Metro's IP (e.g. 10.24.x.x) breaks API calls.
-  if (Platform.OS === 'android' && !Device.isDevice) {
+  // 1. Android emulator: map loopback → 10.0.2.2 (host machine). Keep explicit LAN IPs as-is
+  //    so a Mac Wi‑Fi address still works when the 10.0.2.2 alias fails.
+  if (
+    Platform.OS === 'android' &&
+    !Device.isDevice &&
+    (configuredHost === 'localhost' || configuredHost === '127.0.0.1')
+  ) {
     return url.replace(/:\/\/[^/:]+/, '://10.0.2.2');
   }
 

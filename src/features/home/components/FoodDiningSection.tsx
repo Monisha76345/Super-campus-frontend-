@@ -3,12 +3,12 @@ import { useRouter } from 'expo-router';
 import React, { useEffect, useMemo, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
-import { ColorTokens } from '@/constants/colors';
-import { Typography } from '@/constants/fonts';
+import { ColorTokens, Typography, useAppTheme } from '@/theme';
+
 import { useAuthSession } from '@/features/auth';
-import { fetchFoodBusinessesApi, fetchFoodStatusApi } from '@/features/campus/food-api';
-import { FoodBusiness } from '@/features/campus/food-types';
-import { useAppTheme } from '@/theme/app-theme';
+
+import { resolveTenantId } from '@/lib/config/tenant';
+import { fetchFoodBusinessesApi, fetchFoodStatusApi, FoodBusiness } from '@/features/campus';
 
 export function FoodDiningSection() {
   const { colors: Colors, scheme } = useAppTheme();
@@ -30,7 +30,7 @@ export function FoodDiningSection() {
         return;
       }
       try {
-        const status = await fetchFoodStatusApi(user.token, user.tenantId || 'nmit');
+        const status = await fetchFoodStatusApi(user.token, resolveTenantId(user));
         if (!status.enabled) {
           if (!cancelled) {
             setStores([]);
@@ -38,7 +38,7 @@ export function FoodDiningSection() {
           }
           return;
         }
-        const list = await fetchFoodBusinessesApi(user.token, user.tenantId || 'nmit');
+        const list = await fetchFoodBusinessesApi(user.token, resolveTenantId(user));
         if (!cancelled) {
           setStores(list.slice(0, 6));
           setReady(true);

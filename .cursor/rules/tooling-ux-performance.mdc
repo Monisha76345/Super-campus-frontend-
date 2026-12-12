@@ -1,0 +1,24 @@
+---
+description: Enforcement, UX, and performance rules for the Expo app
+alwaysApply: true
+---
+
+# Tooling, UX & performance
+
+### Enforcement
+
+- Prefer `npx tsc --noEmit` and `npx expo lint` before finishing substantive edits when practical.
+- No `@ts-ignore` / `@ts-expect-error` / broad `eslint-disable` without an inline justification.
+- Do not change working runtime behavior while only "cleaning" structure.
+
+### UX
+
+- Colors through theme tokens when available.
+- Loading and empty states should not flash blank forever — show feedback.
+- Preserve accessibility labels on interactive controls when editing them.
+
+### Performance
+
+- Avoid unnecessary full-list re-renders; keep list `key`s stable.
+- Do not fetch the same endpoint repeatedly from multiple mounted screens without coordination (prefer a shared hook when extracting).
+- Images: use existing Expo Image patterns already in the codebase when adding media.

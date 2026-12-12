@@ -1,0 +1,16 @@
+---
+description: File and export naming conventions for the Expo app
+alwaysApply: true
+---
+
+# Naming
+
+- Folders: `kebab-case`
+- **New** component files: prefer `kebab-case.tsx`, export `PascalCase`. Existing `PascalCase.tsx` files stay until a real edit needs a move — do not mass-rename.
+- Screens: live under `features/<domain>/screens/`; route files under `src/app/` stay thin.
+- Hooks: `use*.ts` / `use-*.ts` (match nearby feature style).
+- API modules: `*-api.ts`
+- Types: `*-types.ts` or `types/*.ts`
+- Constants: `*.constants.ts` or under `constants/`
+- One primary export per file when practical
+- Tests (if added): colocated `*.test.ts(x)`

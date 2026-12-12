@@ -15,16 +15,15 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { ColorTokens } from '@/constants/colors';
-import { Typography } from '@/constants/fonts';
-import { useAppTheme } from '@/theme/app-theme';
+import { ColorTokens, Typography, useAppTheme } from '@/theme';
+
 import { useAuthSession } from '@/features/auth';
-import { CreateOpportunityPayload } from '../types/connect-types';
+import { CreateOpportunityPayload, OpportunityType } from '../types/connect-types';
 import { createOpportunityApi } from '../api/connect-api';
 
 interface CreateOpportunityScreenProps {
   campusName: string;
-  type: 'INTERNSHIP' | 'JOB';
+  type: OpportunityType;
   token: string;
   tenantId: string;
   onBack: () => void;

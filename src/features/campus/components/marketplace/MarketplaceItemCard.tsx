@@ -8,10 +8,10 @@ import {
   View,
 } from 'react-native';
 
-import { ColorTokens } from '@/constants/colors';
-import { Typography } from '@/constants/fonts';
-import { useColors } from '@/theme/app-theme';
-import { MarketplaceItem } from '../../marketplace-types';
+import { ColorTokens, Typography, useColors } from '@/theme';
+
+import {
+  MarketplaceStatus, MarketplaceItem } from '../../types/marketplace-types';
 
 interface MarketplaceItemCardProps {
   item: MarketplaceItem;
@@ -51,23 +51,23 @@ export const MarketplaceItemCard = memo(function MarketplaceItemCard({
   const hasImage = Array.isArray(item.images) && item.images.length > 0 && !!item.images[0];
 
   const renderStatusBadge = () => {
-    if (!showStatusBadge && item.status === 'APPROVED') return null;
+    if (!showStatusBadge && item.status === MarketplaceStatus.Approved) return null;
 
-    if (item.status === 'PENDING_APPROVAL') {
+    if (item.status === MarketplaceStatus.PendingApproval) {
       return (
         <View style={[styles.statusBadge, { backgroundColor: Colors.status.warning + '33', borderColor: Colors.status.warning }]}>
           <Text style={[styles.statusBadgeText, { color: Colors.status.warning }]}>Review Pending</Text>
         </View>
       );
     }
-    if (item.status === 'REJECTED') {
+    if (item.status === MarketplaceStatus.Rejected) {
       return (
         <View style={[styles.statusBadge, { backgroundColor: Colors.status.errorBackground, borderColor: Colors.status.error }]}>
           <Text style={[styles.statusBadgeText, { color: Colors.status.error }]}>Rejected</Text>
         </View>
       );
     }
-    if (item.status === 'SOLD') {
+    if (item.status === MarketplaceStatus.Sold) {
       return (
         <View style={[styles.statusBadge, { backgroundColor: Colors.background.elevated, borderColor: Colors.border.subtle }]}>
           <Text style={[styles.statusBadgeText, { color: Colors.text.tertiary }]}>Sold</Text>

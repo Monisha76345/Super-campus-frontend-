@@ -10,9 +10,7 @@ import {
     ViewStyle,
 } from 'react-native';
 
-import { ColorTokens } from '@/constants/colors';
-import { useColors } from '@/theme/app-theme';
-import { Typography } from '@/constants/fonts';
+import { ColorTokens, useColors, Typography } from '@/theme';
 
 export type ButtonVariant = 'primary' | 'secondary' | 'outline' | 'ghost';
 export type ButtonSize = 'sm' | 'md' | 'lg';

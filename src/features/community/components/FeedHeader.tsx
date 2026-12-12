@@ -2,9 +2,7 @@ import { Ionicons } from '@expo/vector-icons';
 import React, { useMemo } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { ColorTokens } from '@/constants/colors';
-import { Typography } from '@/constants/fonts';
-import { useAppTheme } from '@/theme/app-theme';
+import { ColorTokens, Typography, useAppTheme } from '@/theme';
 
 interface FeedHeaderProps {
   campusName: string;

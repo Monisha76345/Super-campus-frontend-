@@ -1,148 +1,173 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
-import React, { useMemo, useState } from 'react';
-import { Alert, Pressable, StyleSheet, Text, View } from 'react-native';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { Card } from '@/components/ui';
-import { ColorTokens } from '@/constants/colors';
-import { useColors } from '@/theme/app-theme';
-import { Typography } from '@/constants/fonts';
+import { ColorTokens, Typography, useColors } from '@/theme';
+
+import { useAuthSession } from '@/features/auth';
+import { fetchCommunityFeedApi } from '@/features/community';
+import type { CommunityPost } from '@/features/community';
+import { fetchOpportunitiesApi, OpportunityType } from '@/features/connect';
+import type { CampusOpportunity } from '@/features/connect';
+import { resolveCampusDisplayName, resolveTenantId } from '@/lib/config/tenant';
+
+function initialsFromName(name: string): string {
+  const parts = name.trim().split(/\s+/).filter(Boolean);
+  if (parts.length === 0) return '?';
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+  return `${parts[0][0] ?? ''}${parts[1][0] ?? ''}`.toUpperCase();
+}
 
 export function TrendingAndInternships() {
   const Colors = useColors();
   const styles = useMemo(() => createStyles(Colors), [Colors]);
   const router = useRouter();
-  const campusName = 'NMIT';
-  const [likesCount, setLikesCount] = useState(38);
-  const [hasLiked, setHasLiked] = useState(false);
+  const { user } = useAuthSession();
+  const campusName = resolveCampusDisplayName(user);
+  const token = user?.token;
+  const tenantId = resolveTenantId(user);
 
-  const toggleLike = () => {
-    setLikesCount((prev) => (hasLiked ? prev - 1 : prev + 1));
-    setHasLiked(!hasLiked);
-  };
+  const [post, setPost] = useState<CommunityPost | null>(null);
+  const [internships, setInternships] = useState<CampusOpportunity[]>([]);
+  const [loading, setLoading] = useState(true);
+
+  const load = useCallback(async () => {
+    if (!token) {
+      setPost(null);
+      setInternships([]);
+      setLoading(false);
+      return;
+    }
+    setLoading(true);
+    try {
+      const [feed, opps] = await Promise.all([
+        fetchCommunityFeedApi(token, tenantId, undefined, 1, 1).catch(() => [] as CommunityPost[]),
+        fetchOpportunitiesApi(token, tenantId, OpportunityType.Internship).catch(() => [] as CampusOpportunity[]),
+      ]);
+      setPost(feed[0] ?? null);
+      setInternships(opps.slice(0, 2));
+    } finally {
+      setLoading(false);
+    }
+  }, [token, tenantId]);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
 
   return (
     <View style={styles.gridContainer}>
-      {/* Left Column: Campus Buzz / Community */}
       <View style={styles.column}>
         <View style={styles.headerColumn}>
           <Text style={styles.sectionHeaderTitle}>Campus Buzz</Text>
-          <Text style={styles.sectionHeaderSub}>Trending posts</Text>
+          <Text style={styles.sectionHeaderSub}>{`${campusName} trending`}</Text>
         </View>
 
-        {/* Community Post Card */}
-        <Card style={styles.postCard}>
-          <View style={styles.userRow}>
-            <View style={styles.avatarCircle}>
-              <Text style={styles.avatarText}>AM</Text>
+        {loading ? (
+          <Card style={styles.postCard}>
+            <ActivityIndicator color={Colors.primary.main} />
+          </Card>
+        ) : post ? (
+          <Card style={styles.postCard}>
+            <View style={styles.userRow}>
+              <View style={styles.avatarCircle}>
+                <Text style={styles.avatarText}>{initialsFromName(post.authorName)}</Text>
+              </View>
+              <View style={styles.userInfo}>
+                <Text style={styles.userName} numberOfLines={1}>
+                  {post.authorName}
+                </Text>
+                <Text style={styles.userSub} numberOfLines={1}>
+                  {post.authorRole}
+                </Text>
+              </View>
             </View>
-            <View style={styles.userInfo}>
-              <Text style={styles.userName} numberOfLines={1}>
-                Aarav Mehta
-              </Text>
-              <Text style={styles.userSub} numberOfLines={1}>
-                AI Club • 2h ago
-              </Text>
+
+            <Text style={styles.postContent} numberOfLines={3}>
+              {post.content}
+            </Text>
+
+            <View style={styles.statsRow}>
+              <View style={styles.statButton}>
+                <Ionicons
+                  name={post.isLikedByMe ? 'heart' : 'heart-outline'}
+                  size={16}
+                  color={post.isLikedByMe ? Colors.primary.main : Colors.text.secondary}
+                />
+                <Text style={styles.statText}>{post.likeCount}</Text>
+              </View>
+              <View style={styles.statButton}>
+                <Ionicons name="chatbubble-outline" size={14} color={Colors.text.secondary} />
+                <Text style={styles.statText}>{post.commentCount}</Text>
+              </View>
             </View>
-          </View>
+          </Card>
+        ) : (
+          <Card style={styles.postCard}>
+            <Text style={styles.emptyText}>No campus posts yet</Text>
+          </Card>
+        )}
 
-          <Text style={styles.postContent} numberOfLines={3}>
-            SuperHack 2026 is announced! Need 1 React Native dev for our team. DM to join! 🚀
-          </Text>
-
-          {/* Hashtags */}
-          <View style={styles.hashtagRow}>
-            <Text style={styles.hashtag}>#Hackathon</Text>
-            <Text style={styles.hashtag}>#Collab</Text>
-          </View>
-
-          {/* Social Stats Row */}
-          <View style={styles.statsRow}>
-            <Pressable onPress={toggleLike} style={styles.statButton}>
-              <Ionicons
-                name={hasLiked ? 'heart' : 'heart-outline'}
-                size={16}
-                color={hasLiked ? '#6366F1' : '#94A3B8'}
-              />
-              <Text style={[styles.statText, hasLiked && styles.likedText]}>
-                {likesCount}
-              </Text>
-            </Pressable>
-            <Pressable
-              onPress={() => Alert.alert('Comments', '14 campus comments loaded.')}
-              style={styles.statButton}>
-              <Ionicons name="chatbubble-outline" size={14} color={Colors.text.secondary} />
-              <Text style={styles.statText}>14</Text>
-            </Pressable>
-          </View>
-        </Card>
-
-        {/* View All Community Link */}
         <Pressable
           onPress={() => router.push('/buzz')}
           style={({ pressed }) => [styles.seeAllBtn, pressed && styles.pressed]}>
           <Text style={styles.seeAllText}>Explore community</Text>
-          <Ionicons name="arrow-forward" size={13} color="#C084FC" />
+          <Ionicons name="arrow-forward" size={13} color={Colors.primary.light} />
         </Pressable>
       </View>
 
-      {/* Right Column: Career Radar / Internships */}
       <View style={styles.column}>
         <View style={styles.headerColumn}>
           <Text style={styles.sectionHeaderTitle}>Career Radar</Text>
           <Text style={styles.sectionHeaderSub}>Internships & roles</Text>
         </View>
 
-        {/* Internship Card 1 */}
-        <Pressable
-          onPress={() => router.push({ pathname: '/connect', params: { tab: 'internships' } })}
-          style={({ pressed }) => [styles.internshipCard, pressed && styles.cardPressed]}>
-          <View style={styles.cardHeaderSmall}>
-            <View style={styles.briefcaseIconBox}>
-              <Ionicons name="briefcase" size={16} color="#A78BFA" />
-            </View>
-            <View style={styles.stipendPill}>
-              <Text style={styles.stipendText}>₹35k/mo</Text>
-            </View>
+        {loading ? (
+          <View style={styles.internshipCard}>
+            <ActivityIndicator color={Colors.primary.main} />
           </View>
-
-          <Text style={styles.internshipRole} numberOfLines={1}>
-            Frontend Intern
-          </Text>
-          <Text style={styles.internshipCompany} numberOfLines={1}>
-            Razorpay Labs
-          </Text>
-          <Text style={styles.internshipMeta}>Remote • 3 months</Text>
-        </Pressable>
-
-        {/* Internship Card 2 */}
-        <Pressable
-          onPress={() => router.push({ pathname: '/connect', params: { tab: 'internships' } })}
-          style={({ pressed }) => [styles.internshipCard, pressed && styles.cardPressed]}>
-          <View style={styles.cardHeaderSmall}>
-            <View style={[styles.briefcaseIconBox, { backgroundColor: 'rgba(14, 165, 233, 0.2)' }]}>
-              <Ionicons name="color-palette" size={16} color="#38BDF8" />
-            </View>
-            <View style={[styles.stipendPill, { backgroundColor: 'rgba(14, 165, 233, 0.2)' }]}>
-              <Text style={[styles.stipendText, { color: '#38BDF8' }]}>₹20k/mo</Text>
-            </View>
+        ) : internships.length > 0 ? (
+          internships.map((item) => (
+            <Pressable
+              key={item.id}
+              onPress={() => router.push({ pathname: '/connect', params: { tab: 'internships' } })}
+              style={({ pressed }) => [styles.internshipCard, pressed && styles.cardPressed]}>
+              <View style={styles.cardHeaderSmall}>
+                <View style={styles.briefcaseIconBox}>
+                  <Ionicons name="briefcase" size={16} color={Colors.primary.lavender} />
+                </View>
+                {item.stipendOrSalary ? (
+                  <View style={styles.stipendPill}>
+                    <Text style={styles.stipendText} numberOfLines={1}>
+                      {item.stipendOrSalary}
+                    </Text>
+                  </View>
+                ) : null}
+              </View>
+              <Text style={styles.internshipRole} numberOfLines={1}>
+                {item.title}
+              </Text>
+              <Text style={styles.internshipCompany} numberOfLines={1}>
+                {item.company}
+              </Text>
+              <Text style={styles.internshipMeta} numberOfLines={1}>
+                {item.location || item.type || 'Campus opportunity'}
+              </Text>
+            </Pressable>
+          ))
+        ) : (
+          <View style={styles.internshipCard}>
+            <Text style={styles.emptyText}>No internships listed</Text>
           </View>
+        )}
 
-          <Text style={styles.internshipRole} numberOfLines={1}>
-            UI Design Fellow
-          </Text>
-          <Text style={styles.internshipCompany} numberOfLines={1}>
-            Campus Incubator
-          </Text>
-          <Text style={styles.internshipMeta}>On-campus • Flexible</Text>
-        </Pressable>
-
-        {/* View All Internships Link */}
         <Pressable
           onPress={() => router.push({ pathname: '/connect', params: { tab: 'internships' } })}
           style={({ pressed }) => [styles.seeAllBtn, pressed && styles.pressed]}>
-          <Text style={[styles.seeAllText, { color: '#38BDF8' }]}>Explore internships</Text>
-          <Ionicons name="arrow-forward" size={13} color="#38BDF8" />
+          <Text style={[styles.seeAllText, { color: Colors.primary.cyan }]}>Explore internships</Text>
+          <Ionicons name="arrow-forward" size={13} color={Colors.primary.cyan} />
         </Pressable>
       </View>
     </View>
@@ -151,187 +176,173 @@ export function TrendingAndInternships() {
 
 function createStyles(Colors: ColorTokens) {
   return StyleSheet.create({
-  gridContainer: {
-    flexDirection: 'row',
-    gap: 12,
-    marginBottom: 24,
-  },
-  column: {
-    flex: 1,
-  },
-  headerColumn: {
-    marginBottom: 10,
-    minHeight: 38,
-    justifyContent: 'center',
-  },
-  sectionHeaderTitle: {
-    fontFamily: Typography.black,
-    fontSize: 16,
-    fontWeight: '900',
-    color: Colors.text.primary,
-    letterSpacing: -0.3,
-  },
-  sectionHeaderSub: {
-    fontFamily: Typography.regular,
-    fontSize: 11,
-    color: Colors.text.secondary,
-    marginTop: 1,
-  },
-  postCard: {
-    padding: 14,
-    borderRadius: 20,
-    backgroundColor: Colors.background.surface,
-    borderWidth: 1.2,
-    borderColor: Colors.border.subtle,
-    marginBottom: 10,
-  },
-  userRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    marginBottom: 8,
-  },
-  avatarCircle: {
-    width: 32,
-    height: 32,
-    borderRadius: 16,
-    backgroundColor: '#0D9488',
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  avatarText: {
-    fontFamily: Typography.bold,
-    fontSize: 11,
-    fontWeight: '700',
-    color: '#FFFFFF',
-  },
-  userInfo: {
-    flex: 1,
-  },
-  userName: {
-    fontFamily: Typography.bold,
-    fontSize: 12,
-    fontWeight: '700',
-    color: Colors.text.primary,
-  },
-  userSub: {
-    fontFamily: Typography.regular,
-    fontSize: 10,
-    color: Colors.text.secondary,
-  },
-  postContent: {
-    fontFamily: Typography.regular,
-    fontSize: 12,
-    color: Colors.text.primary,
-    marginBottom: 8,
-    lineHeight: 16,
-  },
-  hashtagRow: {
-    flexDirection: 'row',
-    gap: 6,
-    marginBottom: 10,
-  },
-  hashtag: {
-    fontFamily: Typography.semiBold,
-    fontSize: 10,
-    color: Colors.text.accent,
-    backgroundColor: 'rgba(99, 102, 241, 0.15)',
-    paddingHorizontal: 6,
-    paddingVertical: 2,
-    borderRadius: 6,
-  },
-  statsRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 14,
-    paddingTop: 8,
-    borderTopWidth: 1,
-    borderTopColor: Colors.border.subtle,
-  },
-  statButton: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-  },
-  statText: {
-    fontFamily: Typography.medium,
-    fontSize: 11,
-    color: Colors.text.secondary,
-  },
-  likedText: {
-    color: '#6366F1',
-    fontWeight: '700',
-  },
-  seeAllBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    paddingVertical: 4,
-  },
-  seeAllText: {
-    fontFamily: Typography.semiBold,
-    fontSize: 12,
-    color: '#C084FC',
-    fontWeight: '600',
-  },
-  internshipCard: {
-    padding: 12,
-    borderRadius: 18,
-    backgroundColor: Colors.background.surface,
-    borderWidth: 1.2,
-    borderColor: Colors.border.subtle,
-    marginBottom: 10,
-  },
-  cardHeaderSmall: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    marginBottom: 6,
-  },
-  briefcaseIconBox: {
-    width: 28,
-    height: 28,
-    borderRadius: 9,
-    backgroundColor: 'rgba(124, 58, 237, 0.2)',
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  stipendPill: {
-    backgroundColor: 'rgba(16, 185, 129, 0.15)',
-    paddingHorizontal: 6,
-    paddingVertical: 2,
-    borderRadius: 8,
-  },
-  stipendText: {
-    fontFamily: Typography.bold,
-    fontSize: 10,
-    color: '#34D399',
-    fontWeight: '700',
-  },
-  internshipRole: {
-    fontFamily: Typography.bold,
-    fontSize: 12,
-    fontWeight: '700',
-    color: Colors.text.primary,
-    marginBottom: 2,
-  },
-  internshipCompany: {
-    fontFamily: Typography.medium,
-    fontSize: 11,
-    color: Colors.text.secondary,
-    marginBottom: 4,
-  },
-  internshipMeta: {
-    fontFamily: Typography.regular,
-    fontSize: 10,
-    color: Colors.text.accent,
-  },
-  cardPressed: {
-    opacity: 0.82,
-    transform: [{ scale: 0.97 }],
-  },
-  pressed: {
-    opacity: 0.7,
-  },
-});
+    gridContainer: {
+      flexDirection: 'row',
+      gap: 12,
+      marginBottom: 24,
+    },
+    column: {
+      flex: 1,
+    },
+    headerColumn: {
+      marginBottom: 10,
+      minHeight: 38,
+      justifyContent: 'center',
+    },
+    sectionHeaderTitle: {
+      fontFamily: Typography.black,
+      fontSize: 16,
+      fontWeight: '900',
+      color: Colors.text.primary,
+      letterSpacing: -0.3,
+    },
+    sectionHeaderSub: {
+      fontFamily: Typography.regular,
+      fontSize: 11,
+      color: Colors.text.secondary,
+      marginTop: 1,
+    },
+    postCard: {
+      padding: 14,
+      borderRadius: 20,
+      backgroundColor: Colors.background.surface,
+      borderWidth: 1.2,
+      borderColor: Colors.border.subtle,
+      marginBottom: 10,
+      minHeight: 120,
+      justifyContent: 'center',
+    },
+    userRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 8,
+      marginBottom: 8,
+    },
+    avatarCircle: {
+      width: 32,
+      height: 32,
+      borderRadius: 16,
+      backgroundColor: Colors.primary.main,
+      justifyContent: 'center',
+      alignItems: 'center',
+    },
+    avatarText: {
+      fontFamily: Typography.bold,
+      fontSize: 11,
+      fontWeight: '700',
+      color: Colors.text.onBrand,
+    },
+    userInfo: {
+      flex: 1,
+    },
+    userName: {
+      fontFamily: Typography.bold,
+      fontSize: 12,
+      fontWeight: '700',
+      color: Colors.text.primary,
+    },
+    userSub: {
+      fontFamily: Typography.regular,
+      fontSize: 10,
+      color: Colors.text.secondary,
+    },
+    postContent: {
+      fontFamily: Typography.regular,
+      fontSize: 12,
+      color: Colors.text.primary,
+      marginBottom: 8,
+      lineHeight: 16,
+    },
+    statsRow: {
+      flexDirection: 'row',
+      gap: 12,
+    },
+    statButton: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 4,
+    },
+    statText: {
+      fontFamily: Typography.medium,
+      fontSize: 11,
+      color: Colors.text.secondary,
+    },
+    emptyText: {
+      fontFamily: Typography.regular,
+      fontSize: 12,
+      color: Colors.text.secondary,
+      textAlign: 'center',
+    },
+    seeAllBtn: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 4,
+      marginTop: 2,
+    },
+    seeAllText: {
+      fontFamily: Typography.semiBold,
+      fontSize: 12,
+      color: Colors.primary.lavender,
+    },
+    pressed: {
+      opacity: 0.7,
+    },
+    internshipCard: {
+      padding: 12,
+      borderRadius: 18,
+      backgroundColor: Colors.background.surface,
+      borderWidth: 1.2,
+      borderColor: Colors.border.subtle,
+      marginBottom: 10,
+      minHeight: 96,
+      justifyContent: 'center',
+    },
+    cardPressed: {
+      opacity: 0.85,
+    },
+    cardHeaderSmall: {
+      flexDirection: 'row',
+      justifyContent: 'space-between',
+      alignItems: 'center',
+      marginBottom: 8,
+    },
+    briefcaseIconBox: {
+      width: 28,
+      height: 28,
+      borderRadius: 8,
+      backgroundColor: 'rgba(167, 139, 250, 0.2)',
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    stipendPill: {
+      maxWidth: '55%',
+      paddingHorizontal: 8,
+      paddingVertical: 3,
+      borderRadius: 999,
+      backgroundColor: 'rgba(167, 139, 250, 0.2)',
+    },
+    stipendText: {
+      fontFamily: Typography.semiBold,
+      fontSize: 10,
+      color: Colors.primary.lavender,
+    },
+    internshipRole: {
+      fontFamily: Typography.bold,
+      fontSize: 13,
+      fontWeight: '700',
+      color: Colors.text.primary,
+    },
+    internshipCompany: {
+      fontFamily: Typography.medium,
+      fontSize: 11,
+      color: Colors.text.secondary,
+      marginTop: 2,
+    },
+    internshipMeta: {
+      fontFamily: Typography.regular,
+      fontSize: 10,
+      color: Colors.text.tertiary,
+      marginTop: 4,
+    },
+  });
 }

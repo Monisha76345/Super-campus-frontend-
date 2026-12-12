@@ -15,15 +15,15 @@ import {
   View,
 } from 'react-native';
 
-import { ColorTokens } from '@/constants/colors';
-import { Typography } from '@/constants/fonts';
+import { ColorTokens, Typography, useColors } from '@/theme';
+
 import { AppMessageModal, AppMessageType, LogoLoader, openGlobalImageCropper } from '@/components/ui';
-import { useColors } from '@/theme/app-theme';
+
 import {
   CreateMarketplaceItemPayload,
   MarketplaceCategory,
   MarketplaceCondition,
-} from '../../marketplace-types';
+} from '../../types/marketplace-types';
 
 interface CreateListingModalProps {
   visible: boolean;
@@ -32,20 +32,26 @@ interface CreateListingModalProps {
   isAdmin: boolean;
 }
 
-const CONDITIONS: MarketplaceCondition[] = ['new', 'like new', 'good', 'fair', 'poor'];
+const CONDITIONS: MarketplaceCondition[] = [
+  MarketplaceCondition.New,
+  MarketplaceCondition.LikeNew,
+  MarketplaceCondition.Good,
+  MarketplaceCondition.Fair,
+  MarketplaceCondition.Poor,
+];
 
 const CATEGORIES: MarketplaceCategory[] = [
-  'Uncategorized',
-  'Bags & Luggage',
-  'Bicycles',
-  'Books & Study Material',
-  'Clothing & Accessories',
-  'Electronics',
-  'Furniture',
-  'Instruments & Equipment',
-  'Other',
-  'Sports & Fitness',
-  'Stationery',
+  MarketplaceCategory.Uncategorized,
+  MarketplaceCategory.BagsLuggage,
+  MarketplaceCategory.Bicycles,
+  MarketplaceCategory.BooksStudyMaterial,
+  MarketplaceCategory.ClothingAccessories,
+  MarketplaceCategory.Electronics,
+  MarketplaceCategory.Furniture,
+  MarketplaceCategory.InstrumentsEquipment,
+  MarketplaceCategory.Other,
+  MarketplaceCategory.SportsFitness,
+  MarketplaceCategory.Stationery,
 ];
 
 export function CreateListingModal({
@@ -60,8 +66,8 @@ export function CreateListingModal({
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
   const [price, setPrice] = useState('');
-  const [condition, setCondition] = useState<MarketplaceCondition>('good');
-  const [category, setCategory] = useState<MarketplaceCategory>('Uncategorized');
+  const [condition, setCondition] = useState<MarketplaceCondition>(MarketplaceCondition.Good);
+  const [category, setCategory] = useState<MarketplaceCategory>(MarketplaceCategory.Uncategorized);
   const [contactPhone, setContactPhone] = useState('');
   const [contactEmail, setContactEmail] = useState('');
   const [listingType, setListingType] = useState<'CAMPUS_STORE' | 'BUY_SELL'>(isAdmin ? 'CAMPUS_STORE' : 'BUY_SELL');
@@ -171,8 +177,8 @@ export function CreateListingModal({
       setTitle('');
       setDescription('');
       setPrice('');
-      setCondition('good');
-      setCategory('Uncategorized');
+      setCondition(MarketplaceCondition.Good);
+      setCategory(MarketplaceCategory.Uncategorized);
       setContactPhone('');
       setContactEmail('');
       setPhotos([]);

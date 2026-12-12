@@ -1,6 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import { StatusBar } from 'expo-status-bar';
 import React, { useEffect, useMemo, useState } from 'react';
+import { resolveTenantId } from '@/lib/config/tenant';
 import {
   ActivityIndicator,
   Alert,
@@ -14,11 +15,10 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { ColorTokens } from '@/constants/colors';
-import { useAppTheme } from '@/theme/app-theme';
+import { ColorTokens, useAppTheme } from '@/theme';
 
-import { fetchOpenGamesApi, joinGameByCodeApi } from '../../sports-api';
-import { SportsBooking } from '../../sports-types';
+import { fetchOpenGamesApi, joinGameByCodeApi } from '../../api/sports-api';
+import { SportsBooking } from '../../types/sports-types';
 
 interface FindPlayersModalProps {
   visible: boolean;
@@ -77,7 +77,7 @@ export function FindPlayersModal({
 
     try {
       setJoiningCode(true);
-      const booking = await joinGameByCodeApi(token, tenantId || 'nmit', code);
+      const booking = await joinGameByCodeApi(token, resolveTenantId(tenantId), code);
       setInviteCode('');
       onClose();
       onJoinSuccess(booking);

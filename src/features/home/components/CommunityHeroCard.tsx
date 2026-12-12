@@ -4,9 +4,7 @@ import { useMemo } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { Card } from '@/components/ui';
-import { ColorTokens } from '@/constants/colors';
-import { Typography } from '@/constants/fonts';
-import { useColors } from '@/theme/app-theme';
+import { ColorTokens, Typography, useColors } from '@/theme';
 
 interface CommunityHeroCardProps {
   title: string;

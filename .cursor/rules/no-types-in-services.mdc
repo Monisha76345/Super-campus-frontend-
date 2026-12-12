@@ -1,0 +1,43 @@
+---
+description: STRICT — never declare types, constants, or enums inside API modules
+globs: "**/api/**/*.ts,**/*-api.ts,**/services/**/*.ts,**/*service*.ts"
+alwaysApply: false
+---
+
+# No types / constants / enums in API modules
+
+Files that call APIs (`*-api.ts`, `**/api/**`) hold **functions only**.
+
+## Put declarations elsewhere
+
+| Kind | Location |
+|---|---|
+| `type` / `interface` | feature `types/` |
+| Constants | feature `constants/` |
+| Enums / const maps | `constants/` or `types/` (`as const`) |
+
+## Wrong
+
+```ts
+// ❌ connect-api.ts
+type EventDto = { id: string };
+const PAGE_SIZE = 20;
+export async function fetchEvents() { /* ... */ }
+```
+
+## Right
+
+```ts
+// types/connect-types.ts — EventDto
+// constants/connect.constants.ts — PAGE_SIZE
+// api/connect-api.ts — imports types/constants, exports functions only
+```
+
+## Gradual rule
+
+When editing an existing `*-api.ts` that still has inline types, **move types/constants in the same change** if low-risk. Do not break exports the app already imports. Prefer additive moves + re-exports only if required for compatibility — better: update imports in the same PR.
+
+## Exceptions
+
+- React component `*Props` types may stay colocated with the component file.
+- Hook-local ephemeral types used once are discouraged; prefer `types/` when non-trivial.

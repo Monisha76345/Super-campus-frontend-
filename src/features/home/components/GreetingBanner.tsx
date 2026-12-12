@@ -5,9 +5,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { useMemo } from 'react';
 import { Platform, StyleSheet, Text, View } from 'react-native';
 
-import { ColorTokens } from '@/constants/colors';
-import { Typography } from '@/constants/fonts';
-import { useColors } from '@/theme/app-theme';
+import { ColorTokens, Typography, useColors } from '@/theme';
 
 interface GreetingBannerProps {
   userName: string;

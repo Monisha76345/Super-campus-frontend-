@@ -1,8 +1,7 @@
 import React, { ReactNode, useMemo } from 'react';
 import { Platform, StyleProp, StyleSheet, View, ViewStyle } from 'react-native';
 
-import { ColorTokens } from '@/constants/colors';
-import { useColors } from '@/theme/app-theme';
+import { ColorTokens, useColors } from '@/theme';
 
 interface CardProps {
   children: ReactNode;

@@ -1,10 +1,6 @@
 import { apiRequest } from '@/lib/api/api-client';
+import type { SessionAuth } from '@/lib/api/session-auth';
 import { CreateOutpassInput, GateScanResult, OutpassItem } from '../types/outpass.types';
-
-interface SessionAuth {
-  token: string;
-  tenantId: string;
-}
 
 function authHeaders(auth: SessionAuth) {
   return {

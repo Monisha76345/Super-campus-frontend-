@@ -13,10 +13,9 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { ColorTokens } from '@/constants/colors';
-import { Typography } from '@/constants/fonts';
-import { useAppTheme } from '@/theme/app-theme';
-import { profilePhotoUri } from '@/features/profile/api/profile-api';
+import { ColorTokens, Typography, useAppTheme } from '@/theme';
+
+import { profilePhotoUri } from '@/features/profile';
 import { useAuthSession } from '@/features/auth';
 import { ConnectMember, DirectoryRole } from '../types/connect-types';
 import { fetchMembersApi, fetchMyConnectionsApi } from '../api/connect-api';
@@ -28,7 +27,7 @@ interface ConnectDirectoryScreenProps {
   onViewMemberProfile: (member: ConnectMember) => void;
 }
 
-const ROLES: DirectoryRole[] = ['Alumni', 'Students', 'Faculty', 'Connections'];
+const ROLES: DirectoryRole[] = [DirectoryRole.Alumni, DirectoryRole.Students, DirectoryRole.Faculty, DirectoryRole.Connections];
 const BATCHES = ['All batches', '2024', '2023', '2022', '2021', '2020', '2019', '2018', '1996'];
 
 export function ConnectDirectoryScreen({
@@ -42,7 +41,7 @@ export function ConnectDirectoryScreen({
   const styles = useMemo(() => createStyles(Colors, isDark), [Colors, isDark]);
   const insets = useSafeAreaInsets();
 
-  const [selectedRole, setSelectedRole] = useState<DirectoryRole>('Alumni');
+  const [selectedRole, setSelectedRole] = useState<DirectoryRole>(DirectoryRole.Alumni);
   const [selectedBatch, setSelectedBatch] = useState('All batches');
   const [searchQuery, setSearchQuery] = useState('');
   const [members, setMembers] = useState<ConnectMember[]>([]);

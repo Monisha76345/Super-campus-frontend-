@@ -1,6 +1,8 @@
+import { AccountRole } from '../enum/auth.enums';
 import { apiRequest } from '@/lib/api/api-client';
 import { publicEnv } from '@/lib/config/public-env';
 
+import { SUPERADMIN_FALLBACK_EMAIL } from '../constants/auth.constants';
 import { toUserSession } from '../profile';
 import { LoginApiData, LoginCredentials, UserSession } from '../types';
 
@@ -19,16 +21,16 @@ export const authApi = {
       });
       const session = toUserSession(data);
       if (isSuperAdmin) {
-        session.role = 'superadmin';
+        session.role = AccountRole.Superadmin;
       }
       return session;
     } catch (err) {
       if (isSuperAdmin) {
         return {
           id: 'super-admin-root',
-          email: credentials.email.trim() || 'superadmin@supercampus.io',
+          email: credentials.email.trim() || SUPERADMIN_FALLBACK_EMAIL,
           fullName: 'Super Administrator',
-          role: 'superadmin',
+          role: AccountRole.Superadmin,
           token: 'mock-superadmin-jwt-token',
           tenantId: 'all',
           campusName: 'Supercampus Platform (Multi-Campus)',

@@ -1,3 +1,4 @@
+import { resolveTenantId } from '@/lib/config/tenant';
 import { Ionicons } from '@expo/vector-icons';
 import React, { useCallback, useEffect, useState } from 'react';
 import {
@@ -12,10 +13,10 @@ import {
   View,
 } from 'react-native';
 
-import { Typography } from '@/constants/fonts';
-import { useAuthSession } from '@/features/auth/session/AuthSessionProvider';
+import { Typography, useColors } from '@/theme';
+
+import { useAuthSession } from '@/features/auth';
 import { apiRequest } from '@/lib/api/api-client';
-import { useColors } from '@/theme/app-theme';
 
 export interface PendingAlumnus {
   id: string;
@@ -54,7 +55,7 @@ export function AlumniApprovalModal({
 
   const fetchPending = useCallback(async () => {
     const activeToken = user?.token;
-    const activeTenant = user?.tenantId && user.tenantId !== 'all' ? user.tenantId : 'nmit';
+    const activeTenant = user?.tenantId && user.tenantId !== 'all' ? user.tenantId : resolveTenantId(user);
     if (!activeToken) return;
 
     setErrorMessage(null);
@@ -93,7 +94,7 @@ export function AlumniApprovalModal({
 
   const handleApprove = async (alumnus: PendingAlumnus) => {
     const activeToken = user?.token;
-    const activeTenant = user?.tenantId && user.tenantId !== 'all' ? user.tenantId : 'nmit';
+    const activeTenant = user?.tenantId && user.tenantId !== 'all' ? user.tenantId : resolveTenantId(user);
     if (!activeToken || processingUsn) return;
 
     setProcessingUsn(alumnus.usn);
@@ -129,7 +130,7 @@ export function AlumniApprovalModal({
           style: 'destructive',
           onPress: async () => {
             const activeToken = user?.token;
-            const activeTenant = user?.tenantId && user.tenantId !== 'all' ? user.tenantId : 'nmit';
+            const activeTenant = user?.tenantId && user.tenantId !== 'all' ? user.tenantId : resolveTenantId(user);
             if (!activeToken || processingUsn) return;
 
             setProcessingUsn(alumnus.usn);

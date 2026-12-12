@@ -3,10 +3,9 @@ import { useRouter } from 'expo-router';
 import { useMemo } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
-import { ColorTokens } from '@/constants/colors';
-import { Typography } from '@/constants/fonts';
-import { openService } from '@/features/campus/navigation';
-import { useAppTheme } from '@/theme/app-theme';
+import { ColorTokens, Typography, useAppTheme } from '@/theme';
+
+import { openService } from '@/features/campus';
 
 export function QuickActionCategories() {
   const { colors: Colors, scheme } = useAppTheme();

@@ -1,9 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import React, { useMemo } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
-import { Typography } from '@/constants/fonts';
-import { ColorTokens } from '@/constants/colors';
-import { useAppTheme } from '@/theme/app-theme';
+import { Typography, ColorTokens, useAppTheme } from '@/theme';
 
 export function CampusPollsCard() {
   const { scheme, colors: Colors } = useAppTheme();

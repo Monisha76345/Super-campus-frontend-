@@ -9,9 +9,8 @@ import {
   View,
 } from 'react-native';
 
-import { ColorTokens } from '@/constants/colors';
-import { Typography } from '@/constants/fonts';
-import { useAppTheme } from '@/theme/app-theme';
+import { ColorTokens, Typography, useAppTheme } from '@/theme';
+
 import { CommunityPost } from '../types/community-types';
 import { PostVideoPlayer } from './PostVideoPlayer';
 

@@ -1,0 +1,18 @@
+---
+description: Supercampus mobile tech stack and package manager
+alwaysApply: true
+---
+
+# Stack — supercampus_frontend
+
+**Expo (SDK 58) · Expo Router · React Native · TypeScript · React 19**
+
+- Package manager: **npm**
+- Scripts: `npm start` / `npx expo start` · `npx expo run:android` · `npx expo run:ios` · `npx expo lint`
+- Absolute imports via `@/` → `./src/*`
+- Functional React only — no class components
+- Platforms: Android & iOS (web preview optional)
+- Theme tokens: `src/constants/colors.ts`, `src/constants/theme.ts`, `src/theme/`
+- Human summary: `AGENTS.md`
+
+This is **not** a Vite / shadcn / TanStack Router web app. Do not introduce web-only patterns (shadcn, next-themes, TanStack Router file routes) unless explicitly requested.

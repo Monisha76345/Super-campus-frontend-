@@ -1,9 +1,7 @@
 import React, { useMemo } from 'react';
 import { Pressable, StyleSheet, Text, TextInput, TextInputProps, View } from 'react-native';
 
-import { ColorTokens } from '@/constants/colors';
-import { Typography } from '@/constants/fonts';
-import { useColors } from '@/theme/app-theme';
+import { ColorTokens, Typography, useColors } from '@/theme';
 
 function usePartTheme() {
   const Colors = useColors();

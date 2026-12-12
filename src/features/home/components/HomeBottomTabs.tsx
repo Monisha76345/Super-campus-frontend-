@@ -9,18 +9,11 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { ColorTokens } from '@/constants/colors';
-import { Typography } from '@/constants/fonts';
-import { useAppTheme } from '@/theme/app-theme';
+import { ColorTokens, Typography, useAppTheme } from '@/theme';
 
-export type TabKey =
-  | 'home'
-  | 'discover'
-  | 'connect'
-  | 'inbox'
-  | 'profile'
-  | 'services'
-  | 'community';
+import { TabKey } from '../enum/home.enums';
+
+export { TabKey } from '../enum/home.enums';
 
 interface TabItem {
   key: TabKey;
@@ -48,19 +41,19 @@ export function HomeBottomTabs({
 
   const TABS: TabItem[] = useMemo(
     () => [
-      { key: 'home', label: 'Home', icon: 'home-outline', activeIcon: 'home' },
-      { key: 'discover', label: 'Discover', icon: 'compass-outline', activeIcon: 'compass' },
-      { key: 'connect', label: 'Connect', icon: 'people-outline', activeIcon: 'people' },
-      { key: 'inbox', label: 'Inbox', icon: 'chatbubble-outline', activeIcon: 'chatbubble' },
-      { key: 'profile', label: 'Profile', icon: 'person-outline', activeIcon: 'person' },
+      { key: TabKey.Home, label: 'Home', icon: 'home-outline', activeIcon: 'home' },
+      { key: TabKey.Discover, label: 'Discover', icon: 'compass-outline', activeIcon: 'compass' },
+      { key: TabKey.Connect, label: 'Connect', icon: 'people-outline', activeIcon: 'people' },
+      { key: TabKey.Inbox, label: 'Inbox', icon: 'chatbubble-outline', activeIcon: 'chatbubble' },
+      { key: TabKey.Profile, label: 'Profile', icon: 'person-outline', activeIcon: 'person' },
     ],
     [],
   );
 
   const isTabActive = (tabKey: TabKey) => {
     if (activeTab === tabKey) return true;
-    if (tabKey === 'inbox' && activeTab === 'community') return true;
-    if (tabKey === 'discover' && activeTab === 'services') return true;
+    if (tabKey === TabKey.Inbox && activeTab === TabKey.Community) return true;
+    if (tabKey === TabKey.Discover && activeTab === TabKey.Services) return true;
     return false;
   };
 

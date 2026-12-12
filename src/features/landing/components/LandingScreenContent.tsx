@@ -4,7 +4,7 @@ import React, { useEffect, useRef } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { useAuthSession } from '@/features/auth';
-import { Typography } from '@/constants/fonts';
+import { Typography } from '@/theme';
 import { LandingHero } from './LandingHero';
 
 /**

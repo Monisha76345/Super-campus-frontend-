@@ -10,10 +10,9 @@ import {
   View,
 } from 'react-native';
 
-import { ColorTokens } from '@/constants/colors';
-import { useAppTheme } from '@/theme/app-theme';
+import { ColorTokens, useAppTheme } from '@/theme';
 
-import { SportsBooking, SportType } from '../../sports-types';
+import { SportsBooking, SportType } from '../../types/sports-types';
 
 interface BookingSuccessAnimationModalProps {
   visible: boolean;
@@ -48,26 +47,26 @@ export function BookingSuccessAnimationModal({
 
   // Dynamic Sport Detection - NEVER defaults to BASKETBALL for other sports
   const sportType: SportType = useMemo(() => {
-    if (!booking) return 'BADMINTON';
+    if (!booking) return SportType.Badminton;
     const raw = (booking.sportType || '').toString().toUpperCase();
-    if (raw.includes('BASKET')) return 'BASKETBALL';
-    if (raw.includes('BADMINTON')) return 'BADMINTON';
-    if (raw.includes('FOOTBALL') || raw.includes('SOCCER')) return 'FOOTBALL';
-    if (raw.includes('PICKLE')) return 'PICKLEBALL';
-    if (raw.includes('TABLE') || raw.includes('PING')) return 'TABLE_TENNIS';
-    if (raw.includes('TENNIS')) return 'TENNIS';
-    if (raw.includes('CRICKET')) return 'CRICKET';
+    if (raw.includes('BASKET')) return SportType.Basketball;
+    if (raw.includes('BADMINTON')) return SportType.Badminton;
+    if (raw.includes('FOOTBALL') || raw.includes('SOCCER')) return SportType.Football;
+    if (raw.includes('PICKLE')) return SportType.Pickleball;
+    if (raw.includes('TABLE') || raw.includes('PING')) return SportType.TableTennis;
+    if (raw.includes('TENNIS')) return SportType.Tennis;
+    if (raw.includes('CRICKET')) return SportType.Cricket;
 
     // Inspect facilityName if sportType wasn't explicit
     const fn = (booking.facilityName || '').toLowerCase();
-    if (fn.includes('basket')) return 'BASKETBALL';
-    if (fn.includes('badminton')) return 'BADMINTON';
-    if (fn.includes('football') || fn.includes('turf') || fn.includes('soccer')) return 'FOOTBALL';
-    if (fn.includes('pickle')) return 'PICKLEBALL';
-    if (fn.includes('table') || fn.includes('ping') || fn.includes('tt')) return 'TABLE_TENNIS';
-    if (fn.includes('tennis')) return 'TENNIS';
+    if (fn.includes('basket')) return SportType.Basketball;
+    if (fn.includes('badminton')) return SportType.Badminton;
+    if (fn.includes('football') || fn.includes('turf') || fn.includes('soccer')) return SportType.Football;
+    if (fn.includes('pickle')) return SportType.Pickleball;
+    if (fn.includes('table') || fn.includes('ping') || fn.includes('tt')) return SportType.TableTennis;
+    if (fn.includes('tennis')) return SportType.Tennis;
 
-    return (raw as SportType) || 'BADMINTON';
+    return (raw as SportType) || SportType.Badminton;
   }, [booking]);
 
   useEffect(() => {

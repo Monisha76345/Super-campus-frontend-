@@ -1,6 +1,6 @@
 import React from 'react';
 
-import { ProjectsScreen } from '@/features/campus/screens';
+import { ProjectsScreen } from '@/features/campus';
 import { ScreenContainer } from '@/layouts';
 
 export default function ProjectsRoute() {

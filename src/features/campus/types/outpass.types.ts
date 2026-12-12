@@ -1,13 +1,6 @@
-export type OutpassStatus =
-  | 'PENDING'
-  | 'APPROVED'
-  | 'REJECTED'
-  | 'ACTIVE'
-  | 'COMPLETED'
-  | 'CANCELLED'
-  | 'OVERDUE';
+export { GateScanAction, OutpassStatus, PassType } from '../enum/outpass.enums';
 
-export type PassType = 'OUTPASS' | 'LEAVE';
+import type { GateScanAction, OutpassStatus, PassType } from '../enum/outpass.enums';
 
 export interface OutpassItem {
   id: string;
@@ -43,7 +36,7 @@ export interface CreateOutpassInput {
 }
 
 export interface GateScanResult {
-  actionTaken: 'EXIT' | 'ENTRY';
+  actionTaken: GateScanAction;
   outpass: OutpassItem;
   parentPhone: string | null;
   smsSent: boolean;

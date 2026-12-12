@@ -3,6 +3,7 @@ import { AppState } from 'react-native';
 
 import { useAuthSession } from '@/features/auth';
 import { notificationApi } from '../api/notification-api';
+import { resolveTenantId } from '@/lib/config/tenant';
 
 export function useUnreadNotificationCount(pollMs = 45000) {
   const { user, isReady } = useAuthSession();
@@ -16,7 +17,7 @@ export function useUnreadNotificationCount(pollMs = 45000) {
     try {
       const res = await notificationApi.unreadCount({
         token: user.token,
-        tenantId: user.tenantId || 'nmit',
+        tenantId: resolveTenantId(user),
       });
       setCount(res?.count ?? 0);
     } catch {

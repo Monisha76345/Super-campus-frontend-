@@ -1,46 +1,48 @@
 /**
- * Below are the colors that are used in the app. The colors are defined in the light and dark mode.
- * There are many other ways to style your app. For example, [Nativewind](https://www.nativewind.dev/), [Tamagui](https://tamagui.dev/), [unistyles](https://reactnativeunistyles.vercel.app), etc.
+ * Layout spacing and legacy Expo color aliases.
+ * Prefer `@/theme` (`useColors`, `Typography`, `Spacing`) in app UI.
+ * Brand palettes live in `colors.ts`; fonts in `fonts.ts`.
  */
 
 import '@/global.css';
 
 import { Platform } from 'react-native';
 
+import { darkColors, lightColors } from './colors';
+import { Typography } from './fonts';
+
+/** @deprecated Prefer `useColors()` / `darkColors` / `lightColors` from `@/theme`. */
 export const Colors = {
   light: {
-    text: '#000000',
-    background: '#ffffff',
-    backgroundElement: '#F0F0F3',
-    backgroundSelected: '#E0E1E6',
-    textSecondary: '#60646C',
+    text: lightColors.text.primary,
+    background: lightColors.background.canvas,
+    backgroundElement: lightColors.background.surfaceHover,
+    backgroundSelected: lightColors.border.subtle,
+    textSecondary: lightColors.text.secondary,
   },
   dark: {
-    text: '#ffffff',
-    background: '#000000',
-    backgroundElement: '#212225',
-    backgroundSelected: '#2E3135',
-    textSecondary: '#B0B4BA',
+    text: darkColors.text.primary,
+    background: darkColors.background.canvas,
+    backgroundElement: darkColors.background.surfaceHover,
+    backgroundSelected: darkColors.border.subtle,
+    textSecondary: darkColors.text.secondary,
   },
 } as const;
 
 export type ThemeColor = keyof typeof Colors.light & keyof typeof Colors.dark;
 
+/** Platform font stacks for web/system fallbacks. App UI uses `Typography` (Outfit). */
 export const Fonts = Platform.select({
   ios: {
-    /** iOS `UIFontDescriptorSystemDesignDefault` */
-    sans: 'system-ui',
-    /** iOS `UIFontDescriptorSystemDesignSerif` */
+    sans: Typography.regular,
     serif: 'ui-serif',
-    /** iOS `UIFontDescriptorSystemDesignRounded` */
-    rounded: 'ui-rounded',
-    /** iOS `UIFontDescriptorSystemDesignMonospaced` */
+    rounded: Typography.regular,
     mono: 'ui-monospace',
   },
   default: {
-    sans: 'normal',
+    sans: Typography.regular,
     serif: 'serif',
-    rounded: 'normal',
+    rounded: Typography.regular,
     mono: 'monospace',
   },
   web: {

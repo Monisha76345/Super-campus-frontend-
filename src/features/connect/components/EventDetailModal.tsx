@@ -14,9 +14,10 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { ColorTokens } from '@/constants/colors';
-import { Typography } from '@/constants/fonts';
-import { useAppTheme } from '@/theme/app-theme';
+import { ColorTokens, Typography, useAppTheme } from '@/theme';
+
+import { useAuthSession } from '@/features/auth';
+import { resolveCampusLabel } from '@/lib/config/tenant';
 import { CampusEvent } from '../types/connect-types';
 
 interface EventDetailModalProps {
@@ -36,6 +37,8 @@ export function EventDetailModal({
   const isDark = scheme === 'dark';
   const styles = createStyles(Colors, isDark);
   const insets = useSafeAreaInsets();
+  const { user } = useAuthSession();
+  const campusLabel = resolveCampusLabel(user);
 
   const [isRegistered, setIsRegistered] = useState(false);
 
@@ -157,7 +160,7 @@ export function EventDetailModal({
                 </View>
                 <View style={styles.infoCol}>
                   <Text style={styles.infoLabel}>Host</Text>
-                  <Text style={styles.infoValue}>Nitte Meenakshi Institute of Technology (NMIT)</Text>
+                  <Text style={styles.infoValue}>{campusLabel}</Text>
                 </View>
               </View>
             </View>
@@ -173,7 +176,7 @@ export function EventDetailModal({
               <Text style={styles.sectionHeading}>Participation & Entry</Text>
               <View style={styles.guidelineRow}>
                 <Ionicons name="checkmark-circle" size={16} color="#10B981" style={{ marginRight: 8, marginTop: 2 }} />
-                <Text style={styles.guidelineText}>Open to all registered NMIT students, faculty, and alumni.</Text>
+                <Text style={styles.guidelineText}>{`Open to all registered ${campusLabel} students, faculty, and alumni.`}</Text>
               </View>
               <View style={styles.guidelineRow}>
                 <Ionicons name="checkmark-circle" size={16} color="#10B981" style={{ marginRight: 8, marginTop: 2 }} />

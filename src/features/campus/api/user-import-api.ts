@@ -4,32 +4,14 @@ import { Platform } from 'react-native';
 
 import { publicEnv } from '@/lib/config/public-env';
 
+import { resolveTenantId } from '@/lib/config/tenant';
+import {
+  DIRECTORY_EXCEL_TEMPLATE_FILENAME,
+  DIRECTORY_TEMPLATE_HEADERS,
+  XLSX_MIME,
+} from '../constants/user-import.constants';
+import type { ImportBatchResult } from '../types/user-import.types';
 import { DIRECTORY_TEMPLATE_XLSX_BASE64 } from './directory-template.base64';
-
-export interface ImportRowError {
-  row: number;
-  message: string;
-}
-
-export interface ImportBatchResult {
-  id: string;
-  fileName: string;
-  status: string;
-  totalRows: number;
-  createdCount: number;
-  updatedCount: number;
-  skippedCount: number;
-  errorCount: number;
-  errors: ImportRowError[];
-}
-
-/** Column headers shown in the UI (template itself is empty Excel like CDRMS). */
-export const DIRECTORY_TEMPLATE_HEADERS =
-  'usn,fullName,collegeEmail,password,department,batch,program,hostelite,role,mobile';
-
-export const DIRECTORY_EXCEL_TEMPLATE_FILENAME = 'campus-directory-template.xlsx';
-
-const XLSX_MIME = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
 
 function triggerWebBlobDownload(base64: string, filename: string) {
   const binary = globalThis.atob(base64);
@@ -108,7 +90,7 @@ async function fetchRemoteTemplateBase64(token?: string, tenantId?: string): Pro
         headers: {
           Authorization: `Bearer ${token}`,
           Accept: XLSX_MIME,
-          'X-Tenant-Id': tenantId || publicEnv.tenantId || 'nmit',
+          'X-Tenant-Id': resolveTenantId(tenantId),
         },
       },
     );
@@ -184,7 +166,7 @@ export async function uploadDirectoryCsvApi(
   file?: { uri: string; name: string; size?: number; mimeType?: string },
   _fallbackContent?: string,
 ): Promise<ImportBatchResult> {
-  const effectiveTenant = tenantId || publicEnv.tenantId || 'nmit';
+  const effectiveTenant = resolveTenantId(tenantId);
 
   if (!file?.uri) {
     throw new Error('Please select a directory file first');

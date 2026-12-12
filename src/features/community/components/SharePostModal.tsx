@@ -14,11 +14,19 @@ import {
   View,
 } from 'react-native';
 
-import { ColorTokens } from '@/constants/colors';
-import { Typography } from '@/constants/fonts';
-import { fetchThreadsApi, searchUsersApi, sendMessageApi, startDirectChatApi } from '@/features/chat/chat-api';
-import { ChatThread, SearchUser } from '@/features/chat/types';
-import { useAppTheme } from '@/theme/app-theme';
+import { ColorTokens, Typography, useAppTheme } from '@/theme';
+
+import {
+  ChatThread,
+  SearchUser,
+  fetchThreadsApi,
+  searchUsersApi,
+  sendMessageApi,
+  startDirectChatApi,
+} from '@/features/chat';
+
+import { SHARE_POST_BASE_URL } from '@/constants/links';
+
 import { CommunityPost } from '../types/community-types';
 
 interface SharePostModalProps {
@@ -81,7 +89,7 @@ export function SharePostModal({
 
   if (!post) return null;
 
-  const postShareUrl = `https://supercampus.io/posts/${post.id}`;
+  const postShareUrl = `${SHARE_POST_BASE_URL}/${post.id}`;
   const shareText = `Check out this campus post by ${post.authorName} on Supercampus:\n\n"${post.content?.slice(0, 160)}${
     (post.content?.length || 0) > 160 ? '...' : ''
   }"\n\n${postShareUrl}`;

@@ -18,25 +18,25 @@ import {
 } from 'react-native';
 
 import { AppMessageModal, AppMessageType, LogoLoader } from '@/components/ui';
-import { ColorTokens } from '@/constants/colors';
-import { Typography } from '@/constants/fonts';
-import { useAuthSession } from '@/features/auth/session/AuthSessionProvider';
-import { startDirectChatApi } from '@/features/chat/chat-api';
-import { useColors } from '@/theme/app-theme';
+import { ColorTokens, Typography, useColors } from '@/theme';
+
+import { useAuthSession } from '@/features/auth';
+import { startDirectChatApi } from '@/features/chat';
+
 import { mediaPreviewUrl } from '@/lib/api/media-upload';
 import {
   applyToProjectApi,
   fetchProjectApplicationsApi,
   fetchProjectContributionsApi,
   fundProjectApi,
-} from '../../project-api';
+} from '../../api/project-api';
 import {
   Project,
   ProjectApplication,
   ProjectContribution,
   ProjectStatus,
   ProjectSupportItem,
-} from '../../project-types';
+} from '../../types/project-types';
 
 interface ProjectDetailModalProps {
   project: Project | null;
@@ -391,11 +391,11 @@ export function ProjectDetailModal({
 
   const getStatusBadge = (status: ProjectStatus) => {
     switch (status) {
-      case 'OPEN':
+      case ProjectStatus.Open:
         return { label: 'Open', bg: 'rgba(16, 185, 129, 0.16)', color: '#10B981' };
-      case 'ACTIVE':
+      case ProjectStatus.Active:
         return { label: 'Active', bg: 'rgba(59, 130, 246, 0.16)', color: '#3B82F6' };
-      case 'COMPLETED':
+      case ProjectStatus.Completed:
         return { label: 'Completed', bg: 'rgba(129, 140, 248, 0.16)', color: '#818CF8' };
       default:
         return { label: status, bg: 'rgba(148, 163, 184, 0.16)', color: '#94A3B8' };
@@ -754,9 +754,9 @@ export function ProjectDetailModal({
                   <LogoLoader size={32} text="Updating status..." style={{ marginVertical: 8 }} />
                 ) : (
                   <View style={styles.statusButtonsRow}>
-                    {project.status !== 'OPEN' && (
+                    {project.status !== ProjectStatus.Open && (
                       <Pressable
-                        onPress={() => handleUpdateStatus('OPEN')}
+                        onPress={() => handleUpdateStatus(ProjectStatus.Open)}
                         style={[styles.statusActionBtn, { borderColor: '#10B981' }]}
                       >
                         <Text style={[styles.statusActionText, { color: '#10B981' }]}>
@@ -765,9 +765,9 @@ export function ProjectDetailModal({
                       </Pressable>
                     )}
 
-                    {project.status !== 'ACTIVE' && (
+                    {project.status !== ProjectStatus.Active && (
                       <Pressable
-                        onPress={() => handleUpdateStatus('ACTIVE')}
+                        onPress={() => handleUpdateStatus(ProjectStatus.Active)}
                         style={[styles.statusActionBtn, { borderColor: '#3B82F6' }]}
                       >
                         <Text style={[styles.statusActionText, { color: '#3B82F6' }]}>
@@ -776,9 +776,9 @@ export function ProjectDetailModal({
                       </Pressable>
                     )}
 
-                    {project.status !== 'COMPLETED' && (
+                    {project.status !== ProjectStatus.Completed && (
                       <Pressable
-                        onPress={() => handleUpdateStatus('COMPLETED')}
+                        onPress={() => handleUpdateStatus(ProjectStatus.Completed)}
                         style={[styles.statusActionBtn, { borderColor: '#818CF8' }]}
                       >
                         <Text style={[styles.statusActionText, { color: '#818CF8' }]}>

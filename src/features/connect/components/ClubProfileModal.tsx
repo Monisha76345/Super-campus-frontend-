@@ -17,12 +17,16 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 
-import { ColorTokens } from '@/constants/colors';
-import { Typography } from '@/constants/fonts';
-import { useAppTheme } from '@/theme/app-theme';
-import { CampusClub, ClubAchievement, ClubMember, ClubPost } from '../types/connect-types';
+import { ColorTokens, Typography, useAppTheme } from '@/theme';
+
+import { startDirectChatApi } from '@/features/chat';
+import { useAuthSession } from '@/features/auth';
+import { resolveCampusDisplayName, resolveCampusLabel } from '@/lib/config/tenant';
+
 import { fetchClubDetailsApi, toggleJoinClubApi } from '../api/connect-api';
-import { startDirectChatApi } from '@/features/chat/chat-api';
+import {
+  ClubRosterFilter, ClubChannelTab } from '../enum/connect.enums';
+import { CampusClub, ClubAchievement, ClubMember, ClubPost } from '../types/connect-types';
 
 interface ClubProfileModalProps {
   visible: boolean;
@@ -33,7 +37,7 @@ interface ClubProfileModalProps {
   onClubUpdated?: (updatedClub: CampusClub) => void;
 }
 
-type ChannelTab = 'OVERVIEW' | 'FEED' | 'ACHIEVEMENTS' | 'ROSTER';
+type ChannelTab = ClubChannelTab;
 
 export function ClubProfileModal({
   visible,
@@ -47,13 +51,16 @@ export function ClubProfileModal({
   const isDark = scheme === 'dark';
   const insets = useSafeAreaInsets();
   const router = useRouter();
+  const { user } = useAuthSession();
+  const campusLabel = resolveCampusLabel(user);
+  const campusShort = resolveCampusDisplayName(user);
 
   const [club, setClub] = useState<CampusClub | null>(initialClub);
-  const [activeTab, setActiveTab] = useState<ChannelTab>('OVERVIEW');
+  const [activeTab, setActiveTab] = useState<ChannelTab>(ClubChannelTab.Overview);
   const [loading, setLoading] = useState(false);
   const [joining, setJoining] = useState(false);
   const [searchMemberQuery, setSearchMemberQuery] = useState('');
-  const [filterRole, setFilterRole] = useState<'ALL' | 'LEADS' | 'MEMBERS'>('ALL');
+  const [filterRole, setFilterRole] = useState<ClubRosterFilter>(ClubRosterFilter.All);
   const [messagingUserId, setMessagingUserId] = useState<string | null>(null);
 
   // New post / achievement modal states
@@ -94,8 +101,8 @@ export function ClubProfileModal({
     if (visible && initialClub?.id) {
       loadFullProfile();
       setSearchMemberQuery('');
-      setFilterRole('ALL');
-      setActiveTab('OVERVIEW');
+      setFilterRole(ClubRosterFilter.All);
+      setActiveTab(ClubChannelTab.Overview);
     }
   }, [visible, initialClub?.id, loadFullProfile]);
 
@@ -286,10 +293,10 @@ export function ClubProfileModal({
 
       if (!matchesQuery) return false;
 
-      if (filterRole === 'LEADS') {
+      if (filterRole === ClubRosterFilter.Leads) {
         return m.isLead;
       }
-      if (filterRole === 'MEMBERS') {
+      if (filterRole === ClubRosterFilter.Members) {
         return !m.isLead;
       }
       return true;
@@ -350,7 +357,7 @@ export function ClubProfileModal({
 
             <Text style={styles.clubTitle}>{club.name}</Text>
             <Text style={styles.clubSubtitle} numberOfLines={2}>
-              Official Collegiate Organization · NMIT Campus
+              {`Official Collegiate Organization · ${campusLabel}`}
             </Text>
 
             <View style={styles.statsRow}>
@@ -394,40 +401,40 @@ export function ClubProfileModal({
           {/* 4-Tab Channel Segment Navigation */}
           <View style={styles.channelTabsRow}>
             <Pressable
-              onPress={() => setActiveTab('OVERVIEW')}
-              style={[styles.channelTabPill, activeTab === 'OVERVIEW' && styles.channelTabPillActive]}>
-              <Text style={[styles.channelTabText, activeTab === 'OVERVIEW' && styles.channelTabTextActive]}>
+              onPress={() => setActiveTab(ClubChannelTab.Overview)}
+              style={[styles.channelTabPill, activeTab === ClubChannelTab.Overview && styles.channelTabPillActive]}>
+              <Text style={[styles.channelTabText, activeTab === ClubChannelTab.Overview && styles.channelTabTextActive]}>
                 Overview
               </Text>
             </Pressable>
 
             <Pressable
-              onPress={() => setActiveTab('FEED')}
-              style={[styles.channelTabPill, activeTab === 'FEED' && styles.channelTabPillActive]}>
-              <Text style={[styles.channelTabText, activeTab === 'FEED' && styles.channelTabTextActive]}>
+              onPress={() => setActiveTab(ClubChannelTab.Feed)}
+              style={[styles.channelTabPill, activeTab === ClubChannelTab.Feed && styles.channelTabPillActive]}>
+              <Text style={[styles.channelTabText, activeTab === ClubChannelTab.Feed && styles.channelTabTextActive]}>
                 Feed ({allPosts.length})
               </Text>
             </Pressable>
 
             <Pressable
-              onPress={() => setActiveTab('ACHIEVEMENTS')}
-              style={[styles.channelTabPill, activeTab === 'ACHIEVEMENTS' && styles.channelTabPillActive]}>
-              <Text style={[styles.channelTabText, activeTab === 'ACHIEVEMENTS' && styles.channelTabTextActive]}>
+              onPress={() => setActiveTab(ClubChannelTab.Achievements)}
+              style={[styles.channelTabPill, activeTab === ClubChannelTab.Achievements && styles.channelTabPillActive]}>
+              <Text style={[styles.channelTabText, activeTab === ClubChannelTab.Achievements && styles.channelTabTextActive]}>
                 Achievements ({allAchievements.length})
               </Text>
             </Pressable>
 
             <Pressable
-              onPress={() => setActiveTab('ROSTER')}
-              style={[styles.channelTabPill, activeTab === 'ROSTER' && styles.channelTabPillActive]}>
-              <Text style={[styles.channelTabText, activeTab === 'ROSTER' && styles.channelTabTextActive]}>
+              onPress={() => setActiveTab(ClubChannelTab.Roster)}
+              style={[styles.channelTabPill, activeTab === ClubChannelTab.Roster && styles.channelTabPillActive]}>
+              <Text style={[styles.channelTabText, activeTab === ClubChannelTab.Roster && styles.channelTabTextActive]}>
                 Members ({club.members?.length || club.memberCount})
               </Text>
             </Pressable>
           </View>
 
           {/* TAB 1: OVERVIEW */}
-          {activeTab === 'OVERVIEW' && (
+          {activeTab === ClubChannelTab.Overview && (
             <View>
               {/* Quick Info Grid */}
               <View style={styles.infoGrid}>
@@ -503,7 +510,7 @@ export function ClubProfileModal({
           )}
 
           {/* TAB 2: CHANNEL POSTS FEED */}
-          {activeTab === 'FEED' && (
+          {activeTab === ClubChannelTab.Feed && (
             <View style={styles.feedTabContainer}>
               <Pressable
                 onPress={() => setShowCreatePostModal(true)}
@@ -544,7 +551,7 @@ export function ClubProfileModal({
           )}
 
           {/* TAB 3: ACHIEVEMENTS & TROPHIES */}
-          {activeTab === 'ACHIEVEMENTS' && (
+          {activeTab === ClubChannelTab.Achievements && (
             <View style={styles.achievementsTabContainer}>
               <Pressable
                 onPress={() => setShowAddAchievementModal(true)}
@@ -570,7 +577,7 @@ export function ClubProfileModal({
           )}
 
           {/* TAB 4: MEMBERS & LEADS ROSTER */}
-          {activeTab === 'ROSTER' && (
+          {activeTab === ClubChannelTab.Roster && (
             <View style={styles.rosterTabContainer}>
               {/* Member Search Bar */}
               <View style={styles.searchBarWrap}>
@@ -588,23 +595,23 @@ export function ClubProfileModal({
               {/* Filter Pills */}
               <View style={styles.filterRow}>
                 <Pressable
-                  onPress={() => setFilterRole('ALL')}
-                  style={[styles.filterPill, filterRole === 'ALL' && styles.filterPillActive]}>
-                  <Text style={[styles.filterPillText, filterRole === 'ALL' && styles.filterPillTextActive]}>
+                  onPress={() => setFilterRole(ClubRosterFilter.All)}
+                  style={[styles.filterPill, filterRole === ClubRosterFilter.All && styles.filterPillActive]}>
+                  <Text style={[styles.filterPillText, filterRole === ClubRosterFilter.All && styles.filterPillTextActive]}>
                     All ({club.members?.length || 0})
                   </Text>
                 </Pressable>
                 <Pressable
-                  onPress={() => setFilterRole('LEADS')}
-                  style={[styles.filterPill, filterRole === 'LEADS' && styles.filterPillActive]}>
-                  <Text style={[styles.filterPillText, filterRole === 'LEADS' && styles.filterPillTextActive]}>
+                  onPress={() => setFilterRole(ClubRosterFilter.Leads)}
+                  style={[styles.filterPill, filterRole === ClubRosterFilter.Leads && styles.filterPillActive]}>
+                  <Text style={[styles.filterPillText, filterRole === ClubRosterFilter.Leads && styles.filterPillTextActive]}>
                     Leads
                   </Text>
                 </Pressable>
                 <Pressable
-                  onPress={() => setFilterRole('MEMBERS')}
-                  style={[styles.filterPill, filterRole === 'MEMBERS' && styles.filterPillActive]}>
-                  <Text style={[styles.filterPillText, filterRole === 'MEMBERS' && styles.filterPillTextActive]}>
+                  onPress={() => setFilterRole(ClubRosterFilter.Members)}
+                  style={[styles.filterPill, filterRole === ClubRosterFilter.Members && styles.filterPillActive]}>
+                  <Text style={[styles.filterPillText, filterRole === ClubRosterFilter.Members && styles.filterPillTextActive]}>
                     Members
                   </Text>
                 </Pressable>
@@ -625,7 +632,7 @@ export function ClubProfileModal({
                       )}
                     </View>
                     <Text style={styles.memberSubText}>
-                      {m.clubRole} · {m.department || 'NMIT'} {m.usn ? `(${m.usn})` : ''}
+                      {m.clubRole} · {m.department || campusShort} {m.usn ? `(${m.usn})` : ''}
                     </Text>
                   </View>
                   <Pressable

@@ -1,6 +1,20 @@
-export type ConnectTab = 'events' | 'clubs' | 'internships' | 'jobs';
+export {
+  ClubChannelTab,
+  ClubRosterFilter,
+  ConnectionStatus,
+  ConnectTab,
+  DirectoryRole,
+  EventStatus,
+  OpportunityType,
+} from '../enum/connect.enums';
 
-export type DirectoryRole = 'Alumni' | 'Students' | 'Faculty' | 'Connections';
+import type {
+  ConnectionStatus,
+  ConnectTab,
+  DirectoryRole,
+  EventStatus,
+  OpportunityType,
+} from '../enum/connect.enums';
 
 export interface CampusEvent {
   id: string;
@@ -13,7 +27,7 @@ export interface CampusEvent {
   registeredCount: number;
   bannerKey: string | null;
   bannerUrl?: string | null;
-  status: 'UPCOMING' | 'ONGOING' | 'COMPLETED' | 'CANCELLED';
+  status: EventStatus;
   formattedDate: string;
   formattedTime: string;
   createdBy: string;
@@ -78,7 +92,7 @@ export interface CampusOpportunity {
   id: string;
   title: string;
   company: string;
-  type: 'INTERNSHIP' | 'JOB';
+  type: OpportunityType;
   location: string;
   stipendOrSalary: string | null;
   description: string;
@@ -107,7 +121,7 @@ export interface ConnectMember {
   email?: string | null;
   handle?: string;
   connectionId?: string | null;
-  connectionStatus?: 'NONE' | 'PENDING' | 'INCOMING_REQUEST' | 'ACCEPTED';
+  connectionStatus?: ConnectionStatus;
 }
 
 export interface IncomingConnectionRequest {
@@ -137,7 +151,7 @@ export interface CreateEventPayload {
 export interface CreateOpportunityPayload {
   title: string;
   company: string;
-  type: 'INTERNSHIP' | 'JOB';
+  type: OpportunityType;
   location: string;
   description: string;
   skillsAndEligibility?: string;

@@ -1,4 +1,4 @@
-export * from './types';
-export * from './referralStorage';
-export * from './referralUtils';
 export * from './components/ReferralInputSection';
+export * from './types/referral-types';
+export * from './utils/referral-storage';
+export * from './utils/referral-utils';

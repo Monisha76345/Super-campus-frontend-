@@ -11,16 +11,16 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { ColorTokens } from '@/constants/colors';
-import { Typography } from '@/constants/fonts';
-import { useAppTheme } from '@/theme/app-theme';
-import { startDirectChatApi } from '@/features/chat/chat-api';
+import { ColorTokens, Typography, useAppTheme } from '@/theme';
+
+import { startDirectChatApi } from '@/features/chat';
 import {
   fetchMemberProfileApi,
   sendConnectionRequestApi,
   respondConnectionRequestApi,
 } from '../api/connect-api';
-import { ConnectMember } from '../types/connect-types';
+import {
+  ConnectionStatus, ConnectMember } from '../types/connect-types';
 
 interface MemberProfileScreenProps {
   member: ConnectMember;
@@ -49,9 +49,7 @@ export function MemberProfileScreen({
   const styles = useMemo(() => createStyles(Colors, isDark), [Colors, isDark]);
 
   const [member, setMember] = useState<ConnectMember>(initialMember);
-  const [connectionStatus, setConnectionStatus] = useState<
-    'NONE' | 'PENDING' | 'INCOMING_REQUEST' | 'ACCEPTED'
-  >(initialMember.connectionStatus || 'NONE');
+  const [connectionStatus, setConnectionStatus] = useState<ConnectionStatus>(initialMember.connectionStatus || ConnectionStatus.None);
   const [connecting, setConnecting] = useState(false);
   const [responding, setResponding] = useState(false);
   const [messaging, setMessaging] = useState(false);
@@ -79,14 +77,14 @@ export function MemberProfileScreen({
   }, [loadDynamicProfile]);
 
   const handleSendConnect = async () => {
-    if (connecting || connectionStatus !== 'NONE') return;
+    if (connecting || connectionStatus !== ConnectionStatus.None) return;
     setConnecting(true);
     try {
       await sendConnectionRequestApi(token, tenantId, member.userId);
-      setConnectionStatus('PENDING');
+      setConnectionStatus(ConnectionStatus.Pending);
     } catch (err) {
       console.error('Failed to send connection request:', err);
-      setConnectionStatus('NONE');
+      setConnectionStatus(ConnectionStatus.None);
     } finally {
       setConnecting(false);
     }
@@ -100,7 +98,7 @@ export function MemberProfileScreen({
       if (targetConnId) {
         await respondConnectionRequestApi(token, tenantId, targetConnId, action);
       }
-      setConnectionStatus(action === 'ACCEPT' ? 'ACCEPTED' : 'NONE');
+      setConnectionStatus(action === 'ACCEPT' ? ConnectionStatus.Accepted : ConnectionStatus.None);
     } catch (err) {
       console.warn('Failed to respond to connection request:', err);
     } finally {
@@ -202,7 +200,7 @@ export function MemberProfileScreen({
         <View style={styles.cardContainer}>
           <Text style={styles.cardSectionTitle}>Connection</Text>
 
-          {connectionStatus === 'INCOMING_REQUEST' ? (
+          {connectionStatus === ConnectionStatus.IncomingRequest ? (
             <View style={styles.incomingRequestCard}>
               <View style={styles.incomingHeader}>
                 <View style={styles.incomingIconBox}>
@@ -252,7 +250,7 @@ export function MemberProfileScreen({
                 </Pressable>
               </View>
             </View>
-          ) : connectionStatus === 'PENDING' ? (
+          ) : connectionStatus === ConnectionStatus.Pending ? (
             <View style={styles.requestSentCard}>
               <View style={styles.requestSentIconBox}>
                 <Ionicons name="person-add" size={22} color="#38BDF8" />
@@ -262,7 +260,7 @@ export function MemberProfileScreen({
                 <Text style={styles.requestSentSub}>We'll let you know when they respond.</Text>
               </View>
             </View>
-          ) : connectionStatus === 'ACCEPTED' ? (
+          ) : connectionStatus === ConnectionStatus.Accepted ? (
             <View style={styles.connectedCard}>
               <Ionicons name="checkmark-circle" size={22} color="#34D399" />
               <View style={styles.requestSentTextCol}>

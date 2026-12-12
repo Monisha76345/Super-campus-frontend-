@@ -3,10 +3,9 @@ import { useRouter } from 'expo-router';
 import { ReactNode, useMemo } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
-import { ColorTokens } from '@/constants/colors';
-import { useColors } from '@/theme/app-theme';
-import { Typography } from '@/constants/fonts';
-import { HomeBottomTabs, TabKey } from '@/features/home/components/HomeBottomTabs';
+import { ColorTokens, useColors, Typography } from '@/theme';
+
+import { HomeBottomTabs, TabKey } from '@/features/home';
 
 import { openTab } from '../navigation';
 

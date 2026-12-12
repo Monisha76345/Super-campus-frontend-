@@ -2,8 +2,8 @@ import { Ionicons } from '@expo/vector-icons';
 import React, { useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
-import { Typography } from '@/constants/fonts';
-import { useColors } from '@/theme/app-theme';
+import { Typography, useColors } from '@/theme';
+
 import { CalendarPickerModal } from './CalendarPickerModal';
 
 interface DatePickerFieldProps {

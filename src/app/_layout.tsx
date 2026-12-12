@@ -13,8 +13,8 @@ import { useEffect, useMemo } from 'react';
 import { BackHandler, Platform } from 'react-native';
 
 import { AuthSessionProvider, useAuthSession } from '@/features/auth';
-import { usePushNotifications } from '@/features/notifications/hooks/usePushNotifications';
-import { AppThemeProvider, useAppTheme } from '@/theme/app-theme';
+import { usePushNotifications } from '@/features/notifications';
+import { AppThemeProvider, useAppTheme } from '@/theme';
 import { AlertModalProvider } from '@/components/ui';
 
 SplashScreen.hideAsync().catch(() => {});

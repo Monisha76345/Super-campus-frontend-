@@ -9,16 +9,16 @@ import {
   View,
 } from 'react-native';
 
-import { ColorTokens } from '@/constants/colors';
-import { Typography } from '@/constants/fonts';
-import { useColors } from '@/theme/app-theme';
-import { referralStorage } from '../referralStorage';
+import { ColorTokens, Typography, useColors } from '@/theme';
+
+import { DEFAULT_REFERRAL_CODE } from '../constants/referral.constants';
+import { referralStorage } from '../utils/referral-storage';
 import {
   copyReferralLink,
   generateReferralLink,
   parseReferralCode,
   shareReferralInvite,
-} from '../referralUtils';
+} from '../utils/referral-utils';
 
 interface ReferralInputSectionProps {
   initialCode?: string;
@@ -90,12 +90,12 @@ export function ReferralInputSection({
   };
 
   const handleShare = async () => {
-    const code = appliedCode || inputText.trim() || 'CAMPUS2026';
+    const code = appliedCode || inputText.trim() || DEFAULT_REFERRAL_CODE;
     await shareReferralInvite(code);
   };
 
   const handleCopyLink = async () => {
-    const code = appliedCode || inputText.trim() || 'CAMPUS2026';
+    const code = appliedCode || inputText.trim() || DEFAULT_REFERRAL_CODE;
     const link = await copyReferralLink(code);
     Alert.alert('Referral Link Copied! 📋', `Your referral link has been copied to your clipboard:\n\n${link}`);
   };
@@ -175,7 +175,7 @@ export function ReferralInputSection({
           <View style={styles.inputRow}>
             <TextInput
               style={styles.input}
-              placeholder="e.g. SC-NMIT2026 or paste invite link"
+              placeholder="e.g. SC-INVITE2026 or paste invite link"
               placeholderTextColor="#64748B"
               autoCapitalize="characters"
               autoCorrect={false}

@@ -1,0 +1,12 @@
+---
+description: Typography and text hierarchy for Supercampus mobile
+globs: "**/*.{tsx,ts}"
+alwaysApply: false
+---
+
+# Typography
+
+- Prefer existing theme typography / fonts already wired in the app (e.g. Outfit via Expo Google Fonts when used).
+- Hierarchy: screen title → section title → body → caption/meta. Do not invent a second competing scale on one screen.
+- Keep body readable on dark backgrounds; use `text.secondary` / muted tokens for supporting copy.
+- Do not force Ticketor web type scales (SF Pro / 17px body) onto React Native screens.

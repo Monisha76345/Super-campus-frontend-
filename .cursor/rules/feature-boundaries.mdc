@@ -1,0 +1,13 @@
+---
+description: Hard boundaries for features, barrels, and imports
+alwaysApply: true
+---
+
+# Hard boundaries
+
+1. **Feature isolation.** A feature may import `@/components`, `@/hooks`, `@/lib`, `@/constants`, `@/theme`, shared UI. It **must not** import another feature's internals (`api/`, `screens/`, `components/` deep paths). Cross-feature use → that feature's root `index.ts` only (create the barrel when needed). Promote shared code on the second consumer.
+2. **One barrel per feature (when used).** At most one `index.ts` at the feature root. Do not sprinkle `index.ts` in every subfolder.
+3. **Types at the edge.** Keep request/response shapes in `types/` (or schemas later). Do not declare types inside `*-api.ts` — see `no-types-in-services.mdc`.
+4. **Absolute imports** via `@/` preferred. Avoid deep `../../../` climbs for new code.
+5. **Routes stay thin** — `src/app/*` wires to feature screens; no business logic.
+6. **Gradual migration.** Do not break working imports with a bulk restructure. Fix boundaries when touching the files for a real task.

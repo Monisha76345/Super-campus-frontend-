@@ -1,4 +1,4 @@
-import { authEvents } from '@/features/auth/session/auth-events';
+import { authEvents } from '@/features/auth';
 import { publicEnv } from '@/lib/config/public-env';
 import { sessionStorage } from '@/lib/storage/session-storage';
 import { ApiError } from './api-error';

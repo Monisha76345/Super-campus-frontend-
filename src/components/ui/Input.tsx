@@ -13,9 +13,7 @@ import {
   ViewStyle,
 } from 'react-native';
 
-import { ColorTokens } from '@/constants/colors';
-import { useColors } from '@/theme/app-theme';
-import { Typography } from '@/constants/fonts';
+import { ColorTokens, useColors, Typography } from '@/theme';
 
 export interface InputProps extends Omit<TextInputProps, 'style'> {
   label?: string;

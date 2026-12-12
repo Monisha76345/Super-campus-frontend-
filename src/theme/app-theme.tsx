@@ -2,10 +2,8 @@ import { createContext, ReactNode, useCallback, useContext, useEffect, useMemo, 
 import { Appearance, ColorSchemeName, StyleSheet, type ImageStyle, type TextStyle, type ViewStyle } from 'react-native';
 
 import { ColorTokens, darkColors, lightColors } from '@/constants/colors';
-import { AuthSessionContext } from '@/features/auth/session/AuthSessionProvider';
-import { profileApi } from '@/features/profile/api/profile-api';
-import { AppTheme } from '@/features/profile/enums';
-import { themePreference } from '@/features/profile/theme-preference';
+import { AuthSessionContext } from '@/features/auth';
+import { AppTheme, profileApi, themePreference } from '@/features/profile';
 
 type NamedStyles<T> = { [P in keyof T]: ViewStyle | TextStyle | ImageStyle };
 
@@ -34,7 +32,9 @@ export function AppThemeProvider({ children }: { children: ReactNode }) {
   const userId = user?.id || user?.email || null;
 
   const [preference, setPreferenceState] = useState<AppTheme>(AppTheme.Dark);
-  const [systemScheme, setSystemScheme] = useState<ColorSchemeName>(Appearance.getColorScheme() ?? 'dark');
+  const [systemScheme, setSystemScheme] = useState<ColorSchemeName>(
+    Appearance.getColorScheme() === 'light' ? 'light' : 'dark',
+  );
 
   // When user logs in, load their saved theme from database or storage.
   // When user logs out, reset to default Dark theme.
@@ -76,7 +76,7 @@ export function AppThemeProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     const subscription = Appearance.addChangeListener(({ colorScheme }) => {
-      setSystemScheme(colorScheme);
+      setSystemScheme(colorScheme === 'light' ? 'light' : 'dark');
     });
     return () => subscription.remove();
   }, []);

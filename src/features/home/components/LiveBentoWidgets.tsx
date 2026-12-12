@@ -3,9 +3,7 @@ import { useRouter } from 'expo-router';
 import React, { useMemo } from 'react';
 import { Alert, Pressable, StyleSheet, Text, View } from 'react-native';
 
-import { ColorTokens } from '@/constants/colors';
-import { Typography } from '@/constants/fonts';
-import { useColors } from '@/theme/app-theme';
+import { ColorTokens, Typography, useColors } from '@/theme';
 
 export function LiveBentoWidgets() {
   const Colors = useColors();

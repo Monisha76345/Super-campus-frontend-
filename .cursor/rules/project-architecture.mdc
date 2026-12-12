@@ -1,0 +1,50 @@
+---
+description: Feature-based architecture, file placement, and gradual feature anatomy
+alwaysApply: true
+---
+
+# Project architecture
+
+Organize **by feature/domain**, not by dumping everything into global folders.
+Do **not** mass-rename or rewrite working screens. Align structure **gradually** when touching a feature or adding a new one.
+
+## Before creating a file (in order)
+
+1. **Route?** → `src/app/` — thin only (import feature screen, wire params). No business logic or heavy UI.
+2. **One domain only?** → `src/features/<domain>/` (correct subfolder).
+3. **UI primitive?** → `src/components/ui` (or existing shared `src/components/`).
+4. **Generic app-wide hook?** → `src/hooks`.
+5. **API client / env / storage infra?** → `src/lib`.
+6. **Design tokens?** → `src/constants` / `src/theme`.
+7. **Type used by 2+ features?** → shared types under `src/` (else feature `types/`).
+
+## Target feature anatomy (add folders only when needed)
+
+```
+features/<domain>/
+├── api/             # *-api.ts — fetch/functions only, no React
+├── types/           # feature types (required when API/UI share shapes)
+├── hooks/           # use*.ts — screens call hooks; hooks call api
+├── components/      # feature-only UI
+├── screens/         # feature screens imported by src/app
+├── constants/       # optional
+├── utils/           # optional pure helpers
+└── index.ts         # optional public barrel (add when cross-feature import needed)
+```
+
+Existing features that only have `api/`, `components/`, `screens/`, `types/` are valid. When you next edit that feature for a real task:
+
+- Prefer adding `hooks/` instead of fetching inside screens.
+- Prefer a root `index.ts` only if another feature must consume a public export.
+- Do not relocate or rename files solely for aesthetics.
+
+## Data flow (downhill)
+
+`api → hooks → screens/components`
+
+- Screens/components should not call `fetch` directly when a feature `api/` + hook exists or is being added.
+- Until hooks exist, keep current working patterns; extract on the next meaningful change.
+
+## Routes (`src/app/`)
+
+Stay thin: declare the route and render a feature screen. No domain fetch or large JSX blocks in route files when avoidable.

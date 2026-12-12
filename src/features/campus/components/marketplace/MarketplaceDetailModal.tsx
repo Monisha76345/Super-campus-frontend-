@@ -16,11 +16,13 @@ import {
   View,
 } from 'react-native';
 
-import { ColorTokens } from '@/constants/colors';
-import { Typography } from '@/constants/fonts';
+import { ColorTokens, Typography, useColors } from '@/theme';
+
 import { AppMessageModal, AppMessageType, LogoLoader } from '@/components/ui';
-import { useColors } from '@/theme/app-theme';
-import { MarketplaceItem } from '../../marketplace-types';
+
+import { WHATSAPP_WEB_BASE } from '../../constants/app-links.constants';
+import {
+  MarketplaceStatus, MarketplaceItem } from '../../types/marketplace-types';
 
 interface MarketplaceDetailModalProps {
   visible: boolean;
@@ -203,7 +205,7 @@ export function MarketplaceDetailModal({
       `Hi ${item.sellerName}, I saw your listing for "${item.title}" (₹${item.price}) on Supercampus Marketplace. Is it still available?`
     );
     const waUrl = `whatsapp://send?phone=${cleanNumber}&text=${message}`;
-    const webWaUrl = `https://wa.me/${cleanNumber.replace('+', '')}?text=${message}`;
+    const webWaUrl = `${WHATSAPP_WEB_BASE}/${cleanNumber.replace('+', '')}?text=${message}`;
     Linking.canOpenURL(waUrl)
       .then((supported) => {
         if (supported) {
@@ -303,17 +305,17 @@ export function MarketplaceDetailModal({
             {/* Price & Status Row */}
             <View style={styles.priceRow}>
               <Text style={styles.price}>₹{Number(item.price).toFixed(2)}</Text>
-              {item.status === 'PENDING_APPROVAL' && (
+              {item.status === MarketplaceStatus.PendingApproval && (
                 <View style={[styles.badge, { backgroundColor: Colors.status.warning + '33' }]}>
                   <Text style={[styles.badgeText, { color: Colors.status.warning }]}>Review Pending</Text>
                 </View>
               )}
-              {item.status === 'REJECTED' && (
+              {item.status === MarketplaceStatus.Rejected && (
                 <View style={[styles.badge, { backgroundColor: Colors.status.errorBackground }]}>
                   <Text style={[styles.badgeText, { color: Colors.status.error }]}>Rejected</Text>
                 </View>
               )}
-              {item.status === 'SOLD' && (
+              {item.status === MarketplaceStatus.Sold && (
                 <View style={[styles.badge, { backgroundColor: Colors.background.elevated }]}>
                   <Text style={[styles.badgeText, { color: Colors.text.tertiary }]}>Sold</Text>
                 </View>
@@ -346,7 +348,7 @@ export function MarketplaceDetailModal({
             <Text style={styles.description}>{item.description}</Text>
 
             {/* Rejection notice if rejected */}
-            {item.status === 'REJECTED' && item.rejectionReason && (
+            {item.status === MarketplaceStatus.Rejected && item.rejectionReason && (
               <View style={styles.rejectionBox}>
                 <Text style={styles.rejectionTitle}>Admin Feedback:</Text>
                 <Text style={styles.rejectionBody}>{item.rejectionReason}</Text>
@@ -429,7 +431,7 @@ export function MarketplaceDetailModal({
             {/* Actions Toolbar */}
             <View style={styles.actionsContainer}>
               {/* If Admin and item is PENDING_APPROVAL -> Approve & Reject buttons */}
-              {isAdmin && item.status === 'PENDING_APPROVAL' && !rejectPrompt && (
+              {isAdmin && item.status === MarketplaceStatus.PendingApproval && !rejectPrompt && (
                 <View style={styles.adminActionRow}>
                   <Pressable
                     style={[styles.actionBtn, styles.approveBtn]}
@@ -458,7 +460,7 @@ export function MarketplaceDetailModal({
               )}
 
               {/* Mark as sold (Seller or Admin) */}
-              {(isSeller || isAdmin) && item.status !== 'SOLD' && (
+              {(isSeller || isAdmin) && item.status !== MarketplaceStatus.Sold && (
                 <Pressable
                   style={[styles.actionBtn, styles.markSoldBtn]}
                   onPress={handleMarkSold}
@@ -470,7 +472,7 @@ export function MarketplaceDetailModal({
               )}
 
               {/* Contact Seller (for other campus users) */}
-              {!isSeller && item.status === 'APPROVED' && (
+              {!isSeller && item.status === MarketplaceStatus.Approved && (
                 <Pressable
                   style={[styles.actionBtn, styles.contactBtn]}
                   onPress={() => setContactSheetVisible(true)}

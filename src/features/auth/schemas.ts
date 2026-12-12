@@ -1,7 +1,11 @@
-export interface ValidationErrors {
+import { publicEnv } from '@/lib/config/public-env';
+
+import { CAMPUS_EMAIL_SUFFIX } from './constants/auth.constants';
+
+export type ValidationErrors = {
   email?: string;
   password?: string;
-}
+};
 
 export function validateLoginForm(
   email: string,
@@ -11,12 +15,12 @@ export function validateLoginForm(
   const errors: ValidationErrors = {};
 
   const cleanEmail = email.trim().toLowerCase();
-  const domain = (process.env.EXPO_PUBLIC_EMAIL_DOMAIN || 'nmit.ac.in').trim().toLowerCase();
+  const domain = publicEnv.emailDomain;
 
   const isSuperAdminEmail =
     isSuperAdmin ||
     cleanEmail.includes('superadmin') ||
-    cleanEmail.endsWith('@supercampus.io') ||
+    cleanEmail.endsWith(CAMPUS_EMAIL_SUFFIX) ||
     cleanEmail.endsWith('@supercampus.edu') ||
     cleanEmail === 'dr@supercampus.edu';
 

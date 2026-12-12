@@ -1,14 +1,14 @@
-export { ConnectScreen } from './connect-screen';
-export { MessagesScreen } from './chat-screen';
-export { MarketplaceScreen } from './market-screen';
-export { SportsScreen } from './sports-screen';
-export { ProjectsScreen } from './projects-screen';
-export { OutpassScreen } from './outpass-screen';
+export { ConnectScreen } from './screens/connect-screen';
+export { MessagesScreen } from './screens/chat-screen';
+export { MarketplaceScreen } from './screens/market-screen';
+export { SportsScreen } from './screens/sports-screen';
+export { ProjectsScreen } from './screens/projects-screen';
+export { OutpassScreen } from './screens/outpass-screen';
 export {
   BuzzScreen,
   FoodScreen,
   NotificationsScreen,
   ScanScreen,
   ServicesScreen,
-} from './more-screens';
-export { ProfileScreen } from './profile-screen';
+} from './screens/more-screens';
+export { ProfileScreen } from './screens/profile-screen';

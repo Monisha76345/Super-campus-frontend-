@@ -1,5 +1,6 @@
-export type PostVisibility = 'ONLY_ME' | 'CAMPUS' | 'PUBLIC';
-export type PostStatus = 'PENDING_APPROVAL' | 'APPROVED' | 'REJECTED';
+export { FeedFilterType, PostStatus, PostVisibility } from '../enum/community.enums';
+
+import type { PostStatus, PostVisibility } from '../enum/community.enums';
 
 export interface PostComment {
   id: string;

@@ -3,11 +3,11 @@ import { AppState, AppStateStatus } from 'react-native';
 
 import { sessionStorage } from '@/lib/storage/session-storage';
 
+import { SEVEN_DAYS_MS } from '../constants/auth.constants';
 import { UserSession } from '../types';
 import { authEvents } from './auth-events';
 
-// 7 days in milliseconds: 7 * 24 * 60 * 60 * 1000 = 604,800,000 ms
-export const SEVEN_DAYS_MS = 7 * 24 * 60 * 60 * 1000;
+export { SEVEN_DAYS_MS } from '../constants/auth.constants';
 
 interface AuthSessionContextValue {
   user: UserSession | null;

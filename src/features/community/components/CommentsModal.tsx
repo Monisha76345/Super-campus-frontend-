@@ -12,9 +12,8 @@ import {
   TextInput,
   View,
 } from 'react-native';
-import { Typography } from '@/constants/fonts';
-import { ColorTokens } from '@/constants/colors';
-import { useAppTheme } from '@/theme/app-theme';
+import { Typography, ColorTokens, useAppTheme } from '@/theme';
+
 import { CommunityPost, PostComment } from '../types/community-types';
 
 interface CommentsModalProps {

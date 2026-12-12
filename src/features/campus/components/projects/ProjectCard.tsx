@@ -2,10 +2,9 @@ import { Ionicons } from '@expo/vector-icons';
 import React, { useMemo } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
-import { ColorTokens } from '@/constants/colors';
-import { Typography } from '@/constants/fonts';
-import { useColors } from '@/theme/app-theme';
-import { Project, ProjectStatus } from '../../project-types';
+import { ColorTokens, Typography, useColors } from '@/theme';
+
+import { Project, ProjectStatus } from '../../types/project-types';
 
 interface ProjectCardProps {
   project: Project;

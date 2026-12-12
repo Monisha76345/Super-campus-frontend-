@@ -2,9 +2,7 @@ import { Ionicons } from '@expo/vector-icons';
 import React, { useMemo } from 'react';
 import { Alert, Pressable, StyleSheet, Text, View } from 'react-native';
 
-import { ColorTokens } from '@/constants/colors';
-import { useColors } from '@/theme/app-theme';
-import { Typography } from '@/constants/fonts';
+import { ColorTokens, useColors, Typography } from '@/theme';
 
 interface DigitalStudentIDCardProps {
   studentName: string;

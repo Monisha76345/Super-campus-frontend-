@@ -3,18 +3,11 @@ import { useRouter } from 'expo-router';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 
-import { ColorTokens } from '@/constants/colors';
-import { Typography } from '@/constants/fonts';
-import { useAuthSession } from '@/features/auth/session/AuthSessionProvider';
-import { outpassApi } from '@/features/campus/api/outpass-api';
-import { CourtPassModal } from '@/features/campus/components/sports/CourtPassModal';
-import {
-  cancelSportsBookingApi,
-  fetchMySportsBookingsApi,
-} from '@/features/campus/sports-api';
-import { SportsBooking } from '@/features/campus/sports-types';
-import { OutpassItem } from '@/features/campus/types/outpass.types';
-import { useAppTheme } from '@/theme/app-theme';
+import { ColorTokens, Typography, useAppTheme } from '@/theme';
+
+import { useAuthSession } from '@/features/auth';
+import { resolveTenantId } from '@/lib/config/tenant';
+import { outpassApi, CourtPassModal, cancelSportsBookingApi, fetchMySportsBookingsApi, SportsBooking, OutpassItem, BookingStatus, OutpassStatus } from '@/features/campus';
 
 interface StatusCardsGridProps {
   refreshTrigger?: boolean;
@@ -28,7 +21,7 @@ export function StatusCardsGrid({ refreshTrigger }: StatusCardsGridProps) {
   const { user } = useAuthSession();
 
   const token = user?.token;
-  const tenantId = user?.tenantId || 'nmit';
+  const tenantId = resolveTenantId(user);
 
   const [upcomingBooking, setUpcomingBooking] = useState<SportsBooking | null>(null);
   const [activeOutpass, setActiveOutpass] = useState<OutpassItem | null>(null);
@@ -46,7 +39,7 @@ export function StatusCardsGrid({ refreshTrigger }: StatusCardsGridProps) {
 
       // 1. Pick the earliest active upcoming booking
       const todayStr = new Date().toISOString().slice(0, 10);
-      const confirmed = bookings.filter((b) => b.status === 'CONFIRMED' && b.bookingDate >= todayStr);
+      const confirmed = bookings.filter((b) => b.status === BookingStatus.Confirmed && b.bookingDate >= todayStr);
       confirmed.sort((a, b) => {
         if (a.bookingDate !== b.bookingDate) {
           return a.bookingDate.localeCompare(b.bookingDate);
@@ -211,14 +204,14 @@ export function StatusCardsGrid({ refreshTrigger }: StatusCardsGridProps) {
             style={[
               styles.iconBox,
               {
-                backgroundColor: activeOutpass?.status === 'ACTIVE'
+                backgroundColor: activeOutpass?.status === OutpassStatus.Active
                   ? 'rgba(16, 185, 129, 0.16)'
-                  : activeOutpass?.status === 'APPROVED'
+                  : activeOutpass?.status === OutpassStatus.Approved
                     ? 'rgba(56, 189, 248, 0.16)'
                     : isDark ? 'rgba(139, 92, 246, 0.14)' : '#EEF2FF',
-                borderColor: activeOutpass?.status === 'ACTIVE'
+                borderColor: activeOutpass?.status === OutpassStatus.Active
                   ? '#10B981'
-                  : activeOutpass?.status === 'APPROVED'
+                  : activeOutpass?.status === OutpassStatus.Approved
                     ? '#38BDF8'
                     : isDark ? 'rgba(139, 92, 246, 0.35)' : 'rgba(99, 102, 241, 0.2)',
               },
@@ -226,38 +219,38 @@ export function StatusCardsGrid({ refreshTrigger }: StatusCardsGridProps) {
           >
             <Ionicons
               name={
-                activeOutpass?.status === 'ACTIVE'
+                activeOutpass?.status === OutpassStatus.Active
                   ? 'log-out-outline'
-                  : activeOutpass?.status === 'APPROVED'
+                  : activeOutpass?.status === OutpassStatus.Approved
                     ? 'qr-code-outline'
                     : 'timer-outline'
               }
               size={18}
               color={
-                activeOutpass?.status === 'ACTIVE'
+                activeOutpass?.status === OutpassStatus.Active
                   ? '#10B981'
-                  : activeOutpass?.status === 'APPROVED'
+                  : activeOutpass?.status === OutpassStatus.Approved
                     ? '#38BDF8'
                     : isDark ? '#A78BFA' : '#4338CA'
               }
             />
           </View>
 
-          {activeOutpass?.status === 'ACTIVE' && (
+          {activeOutpass?.status === OutpassStatus.Active && (
             <View style={[styles.approvedBadge, { backgroundColor: 'rgba(16, 185, 129, 0.15)', borderColor: '#10B981' }]}>
               <Ionicons name="radio-button-on" size={11} color="#10B981" />
               <Text style={[styles.approvedBadgeText, { color: '#10B981' }]}>Out</Text>
             </View>
           )}
 
-          {activeOutpass?.status === 'APPROVED' && (
+          {activeOutpass?.status === OutpassStatus.Approved && (
             <View style={styles.approvedBadge}>
               <Ionicons name="checkmark-circle" size={11} color="#38BDF8" />
               <Text style={styles.approvedBadgeText}>Ready</Text>
             </View>
           )}
 
-          {activeOutpass?.status === 'PENDING' && (
+          {activeOutpass?.status === OutpassStatus.Pending && (
             <View style={[styles.approvedBadge, { backgroundColor: 'rgba(245, 158, 11, 0.15)', borderColor: '#F59E0B' }]}>
               <Ionicons name="hourglass-outline" size={11} color="#F59E0B" />
               <Text style={[styles.approvedBadgeText, { color: '#F59E0B' }]}>Review</Text>
@@ -277,9 +270,9 @@ export function StatusCardsGrid({ refreshTrigger }: StatusCardsGridProps) {
                   styles.statusDot,
                   {
                     backgroundColor:
-                      activeOutpass.status === 'ACTIVE'
+                      activeOutpass.status === OutpassStatus.Active
                         ? '#10B981'
-                        : activeOutpass.status === 'APPROVED'
+                        : activeOutpass.status === OutpassStatus.Approved
                           ? '#38BDF8'
                           : '#F59E0B',
                   },
@@ -288,14 +281,14 @@ export function StatusCardsGrid({ refreshTrigger }: StatusCardsGridProps) {
               <Text
                 style={[
                   styles.statusConfirmed,
-                  activeOutpass.status === 'ACTIVE' && { color: '#10B981' },
-                  activeOutpass.status === 'APPROVED' && { color: '#38BDF8' },
-                  activeOutpass.status === 'PENDING' && { color: '#F59E0B' },
+                  activeOutpass.status === OutpassStatus.Active && { color: '#10B981' },
+                  activeOutpass.status === OutpassStatus.Approved && { color: '#38BDF8' },
+                  activeOutpass.status === OutpassStatus.Pending && { color: '#F59E0B' },
                 ]}
               >
-                {activeOutpass.status === 'ACTIVE'
+                {activeOutpass.status === OutpassStatus.Active
                   ? 'Checked Out'
-                  : activeOutpass.status === 'APPROVED'
+                  : activeOutpass.status === OutpassStatus.Approved
                     ? 'Gate Pass Ready'
                     : 'Pending Warden'}
               </Text>

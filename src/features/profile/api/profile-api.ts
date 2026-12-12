@@ -3,12 +3,8 @@ import { File, UploadType } from 'expo-file-system';
 import { apiRequest } from '@/lib/api/api-client';
 import { publicEnv } from '@/lib/config/public-env';
 
-import { CampusProfile, EducationInput, ExperienceInput, ProfileUpdate } from '../types';
-
-interface SessionAuth {
-  token: string;
-  tenantId: string;
-}
+import type { SessionAuth } from '@/lib/api/session-auth';
+import { CampusProfile, EducationInput, ExperienceInput, ProfileUpdate } from '../types/profile-types';
 
 function authHeaders(auth: SessionAuth): { token: string; tenantId: string } {
   return { token: auth.token, tenantId: auth.tenantId };

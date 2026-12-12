@@ -13,12 +13,12 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { ColorTokens } from '@/constants/colors';
-import { Typography } from '@/constants/fonts';
-import { useAppTheme } from '@/theme/app-theme';
-import { profilePhotoUri } from '@/features/profile/api/profile-api';
+import { ColorTokens, Typography, useAppTheme } from '@/theme';
+
+import { profilePhotoUri } from '@/features/profile';
 import { useAuthSession } from '@/features/auth';
 import {
+  ConnectionStatus,
   CampusClub,
   ConnectMember,
   ConnectTab,
@@ -46,7 +46,7 @@ interface ConnectHomeScreenProps {
   onViewMemberProfile: (member: ConnectMember) => void;
 }
 
-const ROLES: DirectoryRole[] = ['Alumni', 'Students', 'Faculty', 'Connections'];
+const ROLES: DirectoryRole[] = [DirectoryRole.Alumni, DirectoryRole.Students, DirectoryRole.Faculty, DirectoryRole.Connections];
 const BATCHES = ['All batches', '2024', '2023', '2022', '2021', '2020', '2019', '2018', '1996'];
 
 export function ConnectHomeScreen({
@@ -67,7 +67,7 @@ export function ConnectHomeScreen({
   const { width: windowWidth } = useWindowDimensions();
   const cardWidth = Math.max(150, Math.floor((windowWidth - 32 - 12) / 2));
 
-  const [selectedRole, setSelectedRole] = useState<DirectoryRole>('Alumni');
+  const [selectedRole, setSelectedRole] = useState<DirectoryRole>(DirectoryRole.Alumni);
   const [selectedBatch, setSelectedBatch] = useState('All batches');
   const [searchQuery, setSearchQuery] = useState('');
   const [members, setMembers] = useState<ConnectMember[]>([]);
@@ -242,7 +242,7 @@ export function ConnectHomeScreen({
       <View style={styles.tilesRow}>
         <Pressable
           accessibilityRole="button"
-          onPress={() => onSelectCategory('events')}
+          onPress={() => onSelectCategory(ConnectTab.Events)}
           style={({ pressed }) => [styles.tileCard, pressed && styles.cardPressed]}>
           <View style={styles.tileIconWrap}>
             <Ionicons name="calendar-outline" size={22} color={Colors.primary.cyan} />
@@ -253,7 +253,7 @@ export function ConnectHomeScreen({
 
         <Pressable
           accessibilityRole="button"
-          onPress={() => onSelectCategory('clubs')}
+          onPress={() => onSelectCategory(ConnectTab.Clubs)}
           style={({ pressed }) => [styles.tileCard, pressed && styles.cardPressed]}>
           <View style={styles.tileIconWrap}>
             <Ionicons name="people-outline" size={22} color={Colors.primary.cyan} />
@@ -264,7 +264,7 @@ export function ConnectHomeScreen({
 
         <Pressable
           accessibilityRole="button"
-          onPress={() => onSelectCategory('internships')}
+          onPress={() => onSelectCategory(ConnectTab.Internships)}
           style={({ pressed }) => [styles.tileCard, pressed && styles.cardPressed]}>
           <View style={styles.tileIconWrap}>
             <Ionicons name="briefcase-outline" size={22} color={Colors.primary.cyan} />
@@ -275,7 +275,7 @@ export function ConnectHomeScreen({
 
         <Pressable
           accessibilityRole="button"
-          onPress={() => onSelectCategory('jobs')}
+          onPress={() => onSelectCategory(ConnectTab.Jobs)}
           style={({ pressed }) => [styles.tileCard, pressed && styles.cardPressed]}>
           <View style={styles.tileIconWrap}>
             <Ionicons name="bag-outline" size={22} color={Colors.primary.cyan} />
@@ -464,7 +464,7 @@ export function ConnectHomeScreen({
                           program: req.program,
                           handle: req.handle,
                           connectionId: req.connectionId,
-                          connectionStatus: 'INCOMING_REQUEST',
+                          connectionStatus: ConnectionStatus.IncomingRequest,
                         })
                       }
                       style={styles.incomingCardTop}>

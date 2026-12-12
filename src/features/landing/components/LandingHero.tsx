@@ -15,9 +15,7 @@ import Animated, {
   ZoomIn,
 } from 'react-native-reanimated';
 
-import { ColorTokens } from '@/constants/colors';
-import { useColors } from '@/theme/app-theme';
-import { Typography } from '@/constants/fonts';
+import { ColorTokens, useColors, Typography } from '@/theme';
 
 const TARGET_LINE_WIDTH = 230;
 

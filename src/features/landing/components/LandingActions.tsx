@@ -3,7 +3,7 @@ import React from 'react';
 import { StyleSheet, View } from 'react-native';
 
 import { Button } from '@/components/ui';
-import { useColors } from '@/theme/app-theme';
+import { useColors } from '@/theme';
 
 interface LandingActionsProps {
   onSignIn: () => void;

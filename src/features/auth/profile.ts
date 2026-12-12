@@ -1,15 +1,6 @@
-import { AccountRole, LoginApiData, UserSession } from './types';
-
-const ACCOUNT_ROLES: AccountRole[] = ['student', 'faculty', 'alumni', 'warden', 'superadmin', 'admin'];
-
-const ROLE_LABEL: Record<AccountRole, string> = {
-  student: 'Student',
-  faculty: 'Faculty',
-  admin: 'Super Admin',
-  alumni: 'Alumni',
-  warden: 'Hostel Warden',
-  superadmin: 'Super Admin',
-};
+import { ACCOUNT_ROLES, ROLE_LABEL } from './constants/auth.constants';
+import { AccountRole } from './enum/auth.enums';
+import { LoginApiData, UserSession } from './types';
 
 export function toUserSession(data: LoginApiData): UserSession {
   let role = data.role?.trim().toLowerCase();

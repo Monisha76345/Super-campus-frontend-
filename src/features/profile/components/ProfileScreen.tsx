@@ -17,17 +17,15 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { ColorTokens } from '@/constants/colors';
-import { useAppTheme } from '@/theme/app-theme';
-import { Typography } from '@/constants/fonts';
+import { ColorTokens, useAppTheme, Typography } from '@/theme';
+
 import { useAuthSession } from '@/features/auth';
 import { DatePickerField, openGlobalImageCropper } from '@/components/ui';
-import { HomeBottomTabs } from '@/features/home/components/HomeBottomTabs';
-import { openTab } from '@/features/campus/navigation';
-import { CsvDirectoryImportModal } from '@/features/campus/components/admin/CsvDirectoryImportModal';
+import { HomeBottomTabs, TabKey } from '@/features/home';
+import { openTab } from '@/features/campus';
+import { CsvDirectoryImportModal } from '@/features/campus';
 
 import { profileApi, profilePhotoUri } from '../api/profile-api';
-import { ProfileVisibility, ResidencyStatus } from '../enums';
 import {
   RESIDENCY_OPTIONS,
   THEME_OPTIONS,
@@ -37,17 +35,16 @@ import {
   themeDetail,
   themeLabel,
   visibilityLabel,
-} from '../labels';
-import { CampusProfile, EducationInput, ExperienceInput } from '../types';
-import { SUGGESTED_SKILLS } from '../suggested-skills';
+} from '../constants/profile.labels';
+import { DEFAULT_COVER_URI, SUGGESTED_SKILLS } from '../constants/suggested-skills';
+import { ProfileVisibility, ResidencyStatus } from '../enum/profile.enums';
+import { ProfileSheet } from '../enum/profile-sheet.enums';
+import { CampusProfile, EducationInput, ExperienceInput } from '../types/profile-types';
 
-type Sheet = 'edit' | 'theme' | 'education' | 'experience' | 'photo' | null;
+type Sheet = ProfileSheet | null;
 
 const EMPTY_EDUCATION: EducationInput = { school: '', degree: '', visibility: ProfileVisibility.Campus };
 const EMPTY_EXPERIENCE: ExperienceInput = { employer: '', title: '', current: false, visibility: ProfileVisibility.Public };
-
-const DEFAULT_COVER_URI =
-  'https://images.unsplash.com/photo-1541339907198-e08756dedf3f?q=80&w=1200&auto=format&fit=crop';
 
 function useProfileStyles() {
   const theme = useAppTheme();
@@ -145,7 +142,7 @@ export function ProfileScreen() {
       if (!enriched.photoKey && !photoPromptShown) {
         setPhotoPromptShown(true);
         setTimeout(() => {
-          setSheet('photo');
+          setSheet(ProfileSheet.Photo);
         }, 600);
       }
     } catch (cause) {
@@ -309,7 +306,7 @@ export function ProfileScreen() {
       endDate: item.endDate ?? undefined,
       visibility: item.visibility,
     });
-    setSheet('education');
+    setSheet(ProfileSheet.Education);
   };
 
   const saveExperience = () => {
@@ -362,7 +359,7 @@ export function ProfileScreen() {
       current: item.current,
       visibility: item.visibility,
     });
-    setSheet('experience');
+    setSheet(ProfileSheet.Experience);
   };
 
   const addSkill = (name: string) => {
@@ -414,7 +411,7 @@ export function ProfileScreen() {
               <Pressable
                 accessibilityRole="button"
                 accessibilityLabel="Appearance"
-                onPress={() => setSheet('theme')}
+                onPress={() => setSheet(ProfileSheet.Theme)}
                 style={styles.heroActionBtn}>
                 <Ionicons name="color-palette-outline" size={19} color="#FFFFFF" />
               </Pressable>
@@ -433,7 +430,7 @@ export function ProfileScreen() {
             <Pressable
               accessibilityRole="button"
               accessibilityLabel="Change profile photo"
-              onPress={() => setSheet('photo')}
+              onPress={() => setSheet(ProfileSheet.Photo)}
               style={[styles.avatarWrap, !profile?.photoKey && styles.avatarMissingPhoto]}>
               {photoUri && auth ? (
                 <Image
@@ -477,7 +474,7 @@ export function ProfileScreen() {
               onPress={() => {
                 if (profile) {
                   setDraft(profile);
-                  setSheet('edit');
+                  setSheet(ProfileSheet.Edit);
                 }
               }}
               style={({ pressed }) => [styles.editProfileBtn, pressed && styles.pressed]}>
@@ -497,7 +494,7 @@ export function ProfileScreen() {
               accessibilityRole="button"
               accessibilityLabel="Upload Mandatory Profile Photo"
               style={styles.mandatoryPhotoBanner}
-              onPress={() => setSheet('photo')}
+              onPress={() => setSheet(ProfileSheet.Photo)}
             >
               <View style={styles.mandatoryPhotoIconWrap}>
                 <Ionicons name="camera" size={24} color="#EF4444" />
@@ -586,7 +583,7 @@ export function ProfileScreen() {
           {/* 1. Appearance Card */}
           <Pressable
             accessibilityRole="button"
-            onPress={() => setSheet('theme')}
+            onPress={() => setSheet(ProfileSheet.Theme)}
             style={({ pressed }) => [styles.sectionCard, pressed && styles.pressed]}>
             <View style={styles.appearanceRow}>
               <View style={styles.paletteIconWrap}>
@@ -609,7 +606,7 @@ export function ProfileScreen() {
                 onPress={() => {
                   setEditingEducationId(null);
                   setEducationDraft(EMPTY_EDUCATION);
-                  setSheet('education');
+                  setSheet(ProfileSheet.Education);
                 }}
                 style={({ pressed }) => [styles.addPillBtn, pressed && styles.pressed]}>
                 <Ionicons name="add" size={16} color={Colors.primary.light} />
@@ -662,7 +659,7 @@ export function ProfileScreen() {
                 onPress={() => {
                   setEditingExperienceId(null);
                   setExperienceDraft(EMPTY_EXPERIENCE);
-                  setSheet('experience');
+                  setSheet(ProfileSheet.Experience);
                 }}
                 style={({ pressed }) => [styles.addPillBtn, pressed && styles.pressed]}>
                 <Ionicons name="add" size={16} color={Colors.primary.light} />
@@ -810,10 +807,10 @@ export function ProfileScreen() {
         </View>
       </ScrollView>
 
-      <HomeBottomTabs activeTab="profile" onTabChange={(tab) => openTab(router, tab)} onCenterActionPress={() => router.push('/scan')} />
+      <HomeBottomTabs activeTab={TabKey.Profile} onTabChange={(tab) => openTab(router, tab)} onCenterActionPress={() => router.push('/scan')} />
       {busy ? <ActivityIndicator color={Colors.primary.light} style={styles.busy} /> : null}
 
-      <Modal visible={sheet === 'edit'} animationType="slide" transparent statusBarTranslucent onRequestClose={() => setSheet(null)}>
+      <Modal visible={sheet === ProfileSheet.Edit} animationType="slide" transparent statusBarTranslucent onRequestClose={() => setSheet(null)}>
         <View style={styles.modalBackdrop}>
           <View style={styles.sheet}>
           <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.sheetBody}>
@@ -915,7 +912,7 @@ export function ProfileScreen() {
         </View>
       </Modal>
 
-      <Modal visible={sheet === 'photo'} animationType="fade" transparent statusBarTranslucent onRequestClose={() => setSheet(null)}>
+      <Modal visible={sheet === ProfileSheet.Photo} animationType="fade" transparent statusBarTranslucent onRequestClose={() => setSheet(null)}>
         <View style={styles.modalBackdrop}>
           <View style={styles.dialog}>
             <Text style={styles.sheetTitle}>Profile photo</Text>
@@ -934,7 +931,7 @@ export function ProfileScreen() {
         </View>
       </Modal>
 
-      <Modal visible={sheet === 'theme'} animationType="fade" transparent statusBarTranslucent onRequestClose={() => setSheet(null)}>
+      <Modal visible={sheet === ProfileSheet.Theme} animationType="fade" transparent statusBarTranslucent onRequestClose={() => setSheet(null)}>
         <View style={styles.modalBackdrop}>
           <View style={styles.dialog}>
             <Text style={styles.sheetTitle}>Theme</Text>
@@ -961,7 +958,7 @@ export function ProfileScreen() {
         </View>
       </Modal>
 
-      <Modal visible={sheet === 'education'} animationType="slide" transparent statusBarTranslucent onRequestClose={() => setSheet(null)}>
+      <Modal visible={sheet === ProfileSheet.Education} animationType="slide" transparent statusBarTranslucent onRequestClose={() => setSheet(null)}>
         <View style={styles.modalBackdrop}>
           <View style={styles.dialog}>
             <Text style={styles.sheetTitle}>{editingEducationId ? 'Edit education' : 'Add education'}</Text>
@@ -1001,7 +998,7 @@ export function ProfileScreen() {
         </View>
       </Modal>
 
-      <Modal visible={sheet === 'experience'} animationType="slide" transparent statusBarTranslucent onRequestClose={() => setSheet(null)}>
+      <Modal visible={sheet === ProfileSheet.Experience} animationType="slide" transparent statusBarTranslucent onRequestClose={() => setSheet(null)}>
         <View style={styles.modalBackdrop}>
           <View style={styles.dialog}>
           <ScrollView keyboardShouldPersistTaps="handled">

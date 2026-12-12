@@ -6,6 +6,7 @@ import {
   ConnectMember,
   CreateEventPayload,
   IncomingConnectionRequest,
+  OpportunityType,
 } from '../types/connect-types';
 
 export async function fetchEventsApi(token: string, tenantId: string): Promise<CampusEvent[]> {
@@ -77,7 +78,7 @@ export async function toggleJoinClubApi(
 export async function fetchOpportunitiesApi(
   token: string,
   tenantId: string,
-  type?: 'INTERNSHIP' | 'JOB',
+  type?: OpportunityType,
 ): Promise<CampusOpportunity[]> {
   const qs = type ? `?type=${type}` : '';
   return apiRequest<CampusOpportunity[]>(`/connect/opportunities${qs}`, {

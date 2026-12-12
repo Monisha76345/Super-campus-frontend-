@@ -9,3 +9,4 @@ export * from './components/TrendingAndInternships';
 export * from './components/HomeBottomTabs';
 export * from './components/GreetingBanner';
 export * from './components/StatusCardsGrid';
+export { TabKey } from './enum/home.enums';

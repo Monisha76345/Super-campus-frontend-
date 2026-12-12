@@ -1,6 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import { StatusBar } from 'expo-status-bar';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { resolveTenantId } from '@/lib/config/tenant';
 import {
   ActivityIndicator,
   Alert,
@@ -16,11 +17,10 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { ColorTokens } from '@/constants/colors';
-import { useAuthSession } from '@/features/auth/session/AuthSessionProvider';
-import { searchUsersApi } from '@/features/chat/chat-api';
-import { SearchUser } from '@/features/chat/types';
-import { useAppTheme } from '@/theme/app-theme';
+import { ColorTokens, useAppTheme } from '@/theme';
+
+import { useAuthSession } from '@/features/auth';
+import { SearchUser, searchUsersApi } from '@/features/chat';
 
 import { AdminSportsControlsModal } from './AdminSportsControlsModal';
 
@@ -28,66 +28,19 @@ import {
   createSportsBookingApi,
   fetchSlotAvailabilityApi,
   fetchSportsFacilitiesApi,
-} from '../../sports-api';
+} from '../../api/sports-api';
+import { CAMPUS_SPORTS_LIST } from '../../constants/sports.constants';
 import {
+  SlotStatus,
   SlotAvailability,
+  SportCardItem,
   SportsBooking,
   SportsFacility,
   SportType,
-} from '../../sports-types';
+} from '../../types/sports-types';
 
-export interface SportCardItem {
-  sportType: SportType;
-  title: string;
-  subtitle: string;
-  tag: 'Indoor' | 'Outdoor';
-  icon: keyof typeof Ionicons.glyphMap;
-}
-
-export const CAMPUS_SPORTS_LIST: SportCardItem[] = [
-  {
-    sportType: 'BADMINTON',
-    title: 'Badminton',
-    subtitle: '1 court · Indoor Stadium',
-    tag: 'Indoor',
-    icon: 'tennisball-outline',
-  },
-  {
-    sportType: 'BASKETBALL',
-    title: 'Basketball',
-    subtitle: '1 court · Main Sports Complex',
-    tag: 'Outdoor',
-    icon: 'basketball-outline',
-  },
-  {
-    sportType: 'FOOTBALL',
-    title: 'Football',
-    subtitle: '1 turf · Main Athletic Ground',
-    tag: 'Outdoor',
-    icon: 'football-outline',
-  },
-  {
-    sportType: 'PICKLEBALL',
-    title: 'Pickleball',
-    subtitle: '2 courts · NMIT Pickleball Courts',
-    tag: 'Outdoor',
-    icon: 'tennisball',
-  },
-  {
-    sportType: 'TENNIS',
-    title: 'Tennis',
-    subtitle: '1 court · NMIT Tennis Arena',
-    tag: 'Outdoor',
-    icon: 'tennisball-outline',
-  },
-  {
-    sportType: 'TABLE_TENNIS',
-    title: 'Table Tennis',
-    subtitle: '1 table · Indoor Stadium',
-    tag: 'Indoor',
-    icon: 'disc-outline',
-  },
-];
+export type { SportCardItem };
+export { CAMPUS_SPORTS_LIST };
 
 interface ChooseSportModalProps {
   visible: boolean;
@@ -262,7 +215,7 @@ export function ChooseSportModal({
       facilities.find((f) => f.name.toLowerCase().includes(sport.title.toLowerCase())) ||
       {
         id: `fac-${sport.sportType.toLowerCase()}-1`,
-        campusId: 'nmit',
+        campusId: resolveTenantId(),
         name: `${sport.title} Court`,
         sportType: sport.sportType,
         venueType: (sport.tag === 'Indoor' ? 'INDOOR' : 'OUTDOOR') as any,
@@ -307,7 +260,7 @@ export function ChooseSportModal({
     if (!token) return;
     try {
       setIsSearchingUsers(true);
-      const res = await searchUsersApi(token, tenantId || 'nmit', query);
+      const res = await searchUsersApi(token, resolveTenantId(tenantId), query);
       const filtered = res.filter(
         (u) => !selectedTeammates.some((t) => t.userId === u.userId),
       );
@@ -341,7 +294,7 @@ export function ChooseSportModal({
 
     try {
       setBookingInProgress(true);
-      const newBooking = await createSportsBookingApi(token, tenantId || 'nmit', {
+      const newBooking = await createSportsBookingApi(token, resolveTenantId(tenantId), {
         facilityId: activeFacility.id,
         bookingDate: selectedDate,
         startTime: selectedSlot.startTime,
@@ -444,7 +397,7 @@ export function ChooseSportModal({
                 style={styles.sportItemCard}
               >
                 <View style={styles.sportItemIconCircle}>
-                  <Ionicons name={sport.icon} size={22} color="#FFFFFF" />
+                  <Ionicons name={sport.icon as keyof typeof Ionicons.glyphMap} size={22} color="#FFFFFF" />
                 </View>
                 <View style={styles.sportItemMeta}>
                   <Text style={styles.sportItemTitle}>{sport.title}</Text>
@@ -498,7 +451,6 @@ export function ChooseSportModal({
                     2-Day Booking Window: Dates automatically roll. Slots bookable up to 2 days only.
                   </Text>
                 </View>
-
 
                 {/* Multiple Courts Switcher (e.g. Pickleball Court 1 vs Court 2) */}
                 {availableCourtsForSport.length > 1 && (
@@ -569,7 +521,7 @@ export function ChooseSportModal({
                 </View>
 
                 {/* If day is completely called off */}
-                {slots.length > 0 && slots.every((s) => s.status === 'BLOCKED') && (
+                {slots.length > 0 && slots.every((s) => s.status === SlotStatus.Blocked) && (
                   <View style={styles.calledOffBanner}>
                     <Ionicons name="ban" size={20} color="#EF4444" />
                     <View style={{ flex: 1 }}>
@@ -609,8 +561,8 @@ export function ChooseSportModal({
                       <View style={styles.slotsGrid}>
                         {slots.map((slot) => {
                           const isSelected = selectedSlot?.startTime === slot.startTime;
-                          const isAvailable = slot.status === 'AVAILABLE';
-                          const isBlocked = slot.status === 'BLOCKED';
+                          const isAvailable = slot.status === SlotStatus.Available;
+                          const isBlocked = slot.status === SlotStatus.Blocked;
                           return (
                             <Pressable
                               key={slot.startTime}
@@ -641,9 +593,9 @@ export function ChooseSportModal({
                                 ]}
                                 numberOfLines={1}
                               >
-                                {slot.status === 'AVAILABLE'
+                                {slot.status === SlotStatus.Available
                                   ? 'Available'
-                                  : slot.status === 'BOOKED'
+                                  : slot.status === SlotStatus.Booked
                                   ? 'Booked'
                                   : isBlocked
                                   ? 'Called Off'

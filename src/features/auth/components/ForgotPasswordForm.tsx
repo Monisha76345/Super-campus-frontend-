@@ -1,3 +1,4 @@
+import { publicEnv } from '@/lib/config/public-env';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import React, { useEffect, useMemo, useState } from 'react';
@@ -12,13 +13,14 @@ import {
 } from 'react-native';
 
 import { Button, Input } from '@/components/ui';
-import { ColorTokens } from '@/constants/colors';
-import { Typography } from '@/constants/fonts';
-import { useAppTheme } from '@/theme/app-theme';
+import { ColorTokens, Typography, useAppTheme } from '@/theme';
+
 import { authApi } from '../api/authApi';
 import { useAuthSession } from '../session/AuthSessionProvider';
 
-type Step = 'email' | 'otp' | 'password' | 'success';
+import { AuthFormStep } from '../enum/auth.enums';
+
+type Step = AuthFormStep;
 
 export function ForgotPasswordForm() {
   const router = useRouter();
@@ -27,7 +29,7 @@ export function ForgotPasswordForm() {
   const styles = useMemo(() => createStyles(Colors, isDark), [Colors, isDark]);
   const { signIn } = useAuthSession();
 
-  const [step, setStep] = useState<Step>('email');
+  const [step, setStep] = useState<Step>(AuthFormStep.Email);
   const [email, setEmail] = useState('');
   const [otp, setOtp] = useState('');
   const [debugOtp, setDebugOtp] = useState<string | null>(null);
@@ -73,7 +75,7 @@ export function ForgotPasswordForm() {
         setDebugOtp(res.debugOtp);
       }
       setResendCooldown(45);
-      setStep('otp');
+      setStep(AuthFormStep.Otp);
     } catch (err: any) {
       setError(err?.message || 'Failed to send verification code. Please check your USN or email.');
     } finally {
@@ -94,7 +96,7 @@ export function ForgotPasswordForm() {
     try {
       const res = await authApi.verifyForgotPasswordOtp(email.trim(), trimmedOtp);
       setResetToken(res.resetToken);
-      setStep('password');
+      setStep(AuthFormStep.Password);
     } catch (err: any) {
       setError(err?.message || 'Invalid or expired verification code');
     } finally {
@@ -118,7 +120,7 @@ export function ForgotPasswordForm() {
     try {
       const session = await authApi.resetPassword(resetToken, newPassword);
       await signIn(session, true);
-      setStep('success');
+      setStep(AuthFormStep.Success);
       setTimeout(() => {
         router.replace('/home');
       }, 1500);
@@ -235,7 +237,7 @@ export function ForgotPasswordForm() {
         <View style={styles.formSection}>
           <Input
             label="USN / Username"
-            placeholder="1NT22AD015 or student@nmit.ac.in"
+            placeholder={`USN or student@${publicEnv.emailDomain}`}
             leftIcon="school-outline"
             keyboardType="default"
             autoCapitalize="none"
@@ -296,7 +298,7 @@ export function ForgotPasswordForm() {
 
             <Pressable
               onPress={() => {
-                setStep('email');
+                setStep(AuthFormStep.Email);
                 setError(null);
               }}
               hitSlop={8}>

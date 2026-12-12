@@ -1,3 +1,4 @@
+import { publicEnv } from '@/lib/config/public-env';
 import { Ionicons } from '@expo/vector-icons';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import React, { useMemo } from 'react';
@@ -5,9 +6,7 @@ import { Alert, Pressable, StyleSheet, Text, View } from 'react-native';
 import Animated, { FadeInDown } from 'react-native-reanimated';
 
 import { Button, Card, Checkbox, Input } from '@/components/ui';
-import { ColorTokens } from '@/constants/colors';
-import { useColors } from '@/theme/app-theme';
-import { Typography } from '@/constants/fonts';
+import { ColorTokens, useColors, Typography } from '@/theme';
 
 import { authApi } from '../api/authApi';
 import { useLogin } from '../hooks/useLogin';
@@ -15,7 +14,7 @@ import { useAuthSession } from '../session/AuthSessionProvider';
 import { AuthHeader } from './AuthHeader';
 import { SocialLoginRow } from './SocialLoginRow';
 import { ReferralInputSection } from '@/features/referral';
-import { copyReferralLink } from '@/features/referral/referralUtils';
+import { copyReferralLink } from '@/features/referral';
 
 export function LoginForm() {
   const Colors = useColors();
@@ -243,7 +242,7 @@ export function LoginForm() {
           <>
             <Input
               label="USN / Username"
-              placeholder="1NT22AD015 or student@nmit.ac.in"
+              placeholder={`USN or student@${publicEnv.emailDomain}`}
               leftIcon="person-outline"
               keyboardType="email-address"
               autoCapitalize="none"

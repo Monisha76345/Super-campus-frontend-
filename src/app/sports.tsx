@@ -1,6 +1,6 @@
 import React from 'react';
 
-import { SportsScreen } from '@/features/campus/screens';
+import { SportsScreen } from '@/features/campus';
 import { ScreenContainer } from '@/layouts';
 
 export default function SportsRoute() {

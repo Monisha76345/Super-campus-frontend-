@@ -8,8 +8,7 @@ import {
   View,
 } from 'react-native';
 
-import { Typography } from '@/constants/fonts';
-import { useColors } from '@/theme/app-theme';
+import { Typography, useColors } from '@/theme';
 
 export type AppMessageType = 'error' | 'success' | 'warning' | 'info';
 

@@ -2,10 +2,9 @@ import { Ionicons } from '@expo/vector-icons';
 import { useMemo } from 'react';
 import { Alert, Pressable, StyleSheet, Text, View } from 'react-native';
 
-import { ColorTokens } from '@/constants/colors';
-import { Typography } from '@/constants/fonts';
-import { initials } from '@/features/auth/profile';
-import { useColors } from '@/theme/app-theme';
+import { ColorTokens, Typography, useColors } from '@/theme';
+
+import { initials } from '@/features/auth';
 
 interface HomeHeaderProps {
   campusName: string;

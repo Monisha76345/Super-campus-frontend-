@@ -4,7 +4,9 @@ export interface LoginCredentials {
   rememberMe: boolean;
 }
 
-export type AccountRole = 'student' | 'faculty' | 'alumni' | 'warden' | 'superadmin' | 'admin';
+export { AccountRole, AuthFormStep } from './enum/auth.enums';
+
+import type { AccountRole } from './enum/auth.enums';
 
 export interface UserSession {
   id: string;

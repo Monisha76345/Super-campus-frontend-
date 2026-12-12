@@ -8,9 +8,8 @@ import {
   Text,
   View,
 } from 'react-native';
-import { Typography } from '@/constants/fonts';
-import { ColorTokens } from '@/constants/colors';
-import { useAppTheme } from '@/theme/app-theme';
+import { Typography, ColorTokens, useAppTheme } from '@/theme';
+
 import { CommunityPost, MySubmissionsData, PostStatus } from '../types/community-types';
 
 interface SubmissionsModalProps {
@@ -40,19 +39,19 @@ export function SubmissionsModal({
 
   const renderStatusBadge = (status: PostStatus) => {
     switch (status) {
-      case 'APPROVED':
+      case PostStatus.Approved:
         return (
           <View style={[styles.statusBadge, styles.statusApproved]}>
             <Text style={styles.statusApprovedText}>Approved</Text>
           </View>
         );
-      case 'PENDING_APPROVAL':
+      case PostStatus.PendingApproval:
         return (
           <View style={[styles.statusBadge, styles.statusPending]}>
             <Text style={styles.statusPendingText}>Pending Review</Text>
           </View>
         );
-      case 'REJECTED':
+      case PostStatus.Rejected:
         return (
           <View style={[styles.statusBadge, styles.statusRejected]}>
             <Text style={styles.statusRejectedText}>Rejected</Text>
@@ -105,16 +104,16 @@ export function SubmissionsModal({
               </Text>
             </Pressable>
             <Pressable
-              onPress={() => setFilter('PENDING_APPROVAL')}
-              style={[styles.filterChip, filter === 'PENDING_APPROVAL' && styles.filterChipActive]}>
-              <Text style={[styles.filterText, filter === 'PENDING_APPROVAL' && styles.filterTextActive]}>
+              onPress={() => setFilter(PostStatus.PendingApproval)}
+              style={[styles.filterChip, filter === PostStatus.PendingApproval && styles.filterChipActive]}>
+              <Text style={[styles.filterText, filter === PostStatus.PendingApproval && styles.filterTextActive]}>
                 Pending ({data?.pendingCount || 0})
               </Text>
             </Pressable>
             <Pressable
-              onPress={() => setFilter('APPROVED')}
-              style={[styles.filterChip, filter === 'APPROVED' && styles.filterChipActive]}>
-              <Text style={[styles.filterText, filter === 'APPROVED' && styles.filterTextActive]}>
+              onPress={() => setFilter(PostStatus.Approved)}
+              style={[styles.filterChip, filter === PostStatus.Approved && styles.filterChipActive]}>
+              <Text style={[styles.filterText, filter === PostStatus.Approved && styles.filterTextActive]}>
                 Approved ({data?.approvedCount || 0})
               </Text>
             </Pressable>

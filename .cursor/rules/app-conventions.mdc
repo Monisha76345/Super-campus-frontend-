@@ -1,0 +1,40 @@
+---
+description: State, forms, loading/error, env, and mobile UX conventions
+alwaysApply: true
+---
+
+# App conventions
+
+### State
+
+- **Server/remote data** → feature `api/` (+ `hooks/` when present). Do not invent a global store for server lists unless re-render pain is proven.
+- **Local UI state** → `useState` / `useReducer` in the component/screen.
+- **Global client state** → React Context first (existing auth/theme patterns).
+
+### Forms
+
+- Validate user input; show clear inline errors.
+- Keep form UI in feature `components/` or screens; shared inputs in `src/components/ui`.
+
+### Loading & errors
+
+- Every fetching screen handles loading, error, and success.
+- Prefer existing UI patterns in the feature; do not swap libraries casually.
+
+### Environment
+
+- Public env via `src/lib/config/public-env.ts` (and `.env` / `EXPO_PUBLIC_*`).
+- Do not scatter raw `process.env.EXPO_PUBLIC_*` reads in screens — import typed/config helpers.
+
+### Mobile UX (Android & iOS)
+
+- Respect safe area (`SafeAreaView` / `useSafeAreaInsets`).
+- Light status bar icons on dark canvas: `<StatusBar style="light" />` where applicable.
+- Forms: `KeyboardAvoidingView` with `behavior={Platform.OS === 'ios' ? 'padding' : 'height'}`; dismiss keyboard on outside tap when practical.
+- Touch: `Pressable` pressed styles or `TouchableOpacity` `activeOpacity={0.8}`.
+- Account for Android system nav / gesture inset padding.
+
+### `lib/` vs feature `utils/`
+
+- `src/lib/` = infra (API client, storage, env).
+- `features/*/utils/` = pure domain helpers. No network, no React.

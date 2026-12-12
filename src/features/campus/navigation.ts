@@ -1,6 +1,6 @@
 import { useRouter } from 'expo-router';
 
-import { TabKey } from '@/features/home/components/HomeBottomTabs';
+import { TabKey } from '@/features/home';
 
 type AppRouter = ReturnType<typeof useRouter>;
 

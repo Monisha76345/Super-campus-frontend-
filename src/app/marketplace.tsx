@@ -1,6 +1,6 @@
 import React from 'react';
 
-import { MarketplaceScreen } from '@/features/campus/screens';
+import { MarketplaceScreen } from '@/features/campus';
 import { ScreenContainer } from '@/layouts';
 
 export default function MarketplaceRoute() {

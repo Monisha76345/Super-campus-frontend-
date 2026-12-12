@@ -1,6 +1,8 @@
 import { useRouter } from 'expo-router';
 
-import { openService } from '@/features/campus/navigation';
+import { openService } from '@/features/campus';
+
+import { NOTIFICATION_CATEGORY_ACCENT } from '../constants/notification.constants';
 
 type AppRouter = ReturnType<typeof useRouter>;
 
@@ -56,22 +58,7 @@ export function categoryIcon(
 }
 
 export function categoryAccent(category: string): string {
-  switch (category) {
-    case 'MESSAGES':
-      return '#60A5FA';
-    case 'OUTPASS':
-      return '#F59E0B';
-    case 'SPORTS':
-      return '#A78BFA';
-    case 'PROJECTS':
-      return '#818CF8';
-    case 'MARKETPLACE':
-      return '#34D399';
-    case 'CONNECT':
-      return '#C084FC';
-    default:
-      return '#38BDF8';
-  }
+  return NOTIFICATION_CATEGORY_ACCENT[category] ?? NOTIFICATION_CATEGORY_ACCENT.DEFAULT;
 }
 
 export function formatRelativeTime(iso: string): string {

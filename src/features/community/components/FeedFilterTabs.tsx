@@ -1,10 +1,10 @@
 import React, { useMemo } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { Typography } from '@/constants/fonts';
-import { ColorTokens } from '@/constants/colors';
-import { useAppTheme } from '@/theme/app-theme';
+import { Typography, ColorTokens, useAppTheme } from '@/theme';
 
-export type FeedFilterType = 'campus' | 'following' | 'clubs';
+import { FeedFilterType } from '../enum/community.enums';
+
+export { FeedFilterType } from '../enum/community.enums';
 
 interface FeedFilterTabsProps {
   selectedFilter: FeedFilterType;
@@ -20,9 +20,9 @@ export function FeedFilterTabs({
   const styles = useMemo(() => createStyles(Colors, isDark), [Colors, isDark]);
 
   const TABS: { id: FeedFilterType; label: string }[] = [
-    { id: 'campus', label: 'Campus' },
-    { id: 'following', label: 'Following' },
-    { id: 'clubs', label: 'Clubs' },
+    { id: FeedFilterType.Campus, label: 'Campus' },
+    { id: FeedFilterType.Following, label: 'Following' },
+    { id: FeedFilterType.Clubs, label: 'Clubs' },
   ];
 
   return (

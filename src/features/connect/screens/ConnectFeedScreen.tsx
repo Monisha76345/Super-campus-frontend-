@@ -18,16 +18,16 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { ColorTokens } from '@/constants/colors';
-import { Typography } from '@/constants/fonts';
-import { useAppTheme } from '@/theme/app-theme';
+import { ColorTokens, Typography, useAppTheme } from '@/theme';
+
 import { useAuthSession } from '@/features/auth';
-import { startDirectChatApi } from '@/features/chat/chat-api';
+import { startDirectChatApi } from '@/features/chat';
 import {
   CampusClub,
   CampusEvent,
   CampusOpportunity,
   ConnectTab,
+  OpportunityType,
 } from '../types/connect-types';
 import {
   fetchClubsApi,
@@ -45,19 +45,19 @@ interface ConnectFeedScreenProps {
   onBack: () => void;
   onOpenCreateEvent: () => void;
   onOpenCreateClub: () => void;
-  onOpenCreateOpportunity: (type: 'INTERNSHIP' | 'JOB') => void;
+  onOpenCreateOpportunity: (type: OpportunityType) => void;
 }
 
 const TABS: { key: ConnectTab; label: string }[] = [
-  { key: 'events', label: 'Events' },
-  { key: 'clubs', label: 'Clubs' },
-  { key: 'internships', label: 'Internships' },
-  { key: 'jobs', label: 'Jobs' },
+  { key: ConnectTab.Events, label: 'Events' },
+  { key: ConnectTab.Clubs, label: 'Clubs' },
+  { key: ConnectTab.Internships, label: 'Internships' },
+  { key: ConnectTab.Jobs, label: 'Jobs' },
 ];
 
 export function ConnectFeedScreen({
   campusName,
-  initialTab = 'events',
+  initialTab = ConnectTab.Events,
   token,
   tenantId,
   onBack,
@@ -165,17 +165,17 @@ export function ConnectFeedScreen({
   const loadData = useCallback(async () => {
     setLoading(true);
     try {
-      if (activeTab === 'events') {
+      if (activeTab === ConnectTab.Events) {
         const data = await fetchEventsApi(token, tenantId);
         setEvents(data);
-      } else if (activeTab === 'clubs') {
+      } else if (activeTab === ConnectTab.Clubs) {
         const data = await fetchClubsApi(token, tenantId);
         setClubs(data);
-      } else if (activeTab === 'internships') {
-        const data = await fetchOpportunitiesApi(token, tenantId, 'INTERNSHIP');
+      } else if (activeTab === ConnectTab.Internships) {
+        const data = await fetchOpportunitiesApi(token, tenantId, OpportunityType.Internship);
         setOpportunities(data);
-      } else if (activeTab === 'jobs') {
-        const data = await fetchOpportunitiesApi(token, tenantId, 'JOB');
+      } else if (activeTab === ConnectTab.Jobs) {
+        const data = await fetchOpportunitiesApi(token, tenantId, OpportunityType.Job);
         setOpportunities(data);
       }
     } catch (err) {
@@ -392,15 +392,15 @@ export function ConnectFeedScreen({
   );
 
   const currentList = useMemo(() => {
-    if (activeTab === 'events') return events;
-    if (activeTab === 'clubs') return clubs;
+    if (activeTab === ConnectTab.Events) return events;
+    if (activeTab === ConnectTab.Clubs) return clubs;
     return opportunities;
   }, [activeTab, events, clubs, opportunities]);
 
   // Determine if post button should show
   const showPostButton = useMemo(() => {
-    if (activeTab === 'jobs') return canPostJob;
-    if (activeTab === 'clubs') return canCreateClub;
+    if (activeTab === ConnectTab.Jobs) return canPostJob;
+    if (activeTab === ConnectTab.Clubs) return canCreateClub;
     return true; // events and internships are open to campus
   }, [activeTab, canPostJob, canCreateClub]);
 
@@ -452,23 +452,23 @@ export function ConnectFeedScreen({
           <Pressable
             accessibilityRole="button"
             onPress={() => {
-              if (activeTab === 'events') {
+              if (activeTab === ConnectTab.Events) {
                 onOpenCreateEvent();
-              } else if (activeTab === 'clubs') {
+              } else if (activeTab === ConnectTab.Clubs) {
                 onOpenCreateClub();
-              } else if (activeTab === 'internships') {
-                onOpenCreateOpportunity('INTERNSHIP');
-              } else if (activeTab === 'jobs') {
-                onOpenCreateOpportunity('JOB');
+              } else if (activeTab === ConnectTab.Internships) {
+                onOpenCreateOpportunity(OpportunityType.Internship);
+              } else if (activeTab === ConnectTab.Jobs) {
+                onOpenCreateOpportunity(OpportunityType.Job);
               }
             }}
             style={({ pressed }) => [styles.postEventBtn, pressed && styles.btnPressed]}>
             <Text style={styles.postEventText}>
-              {activeTab === 'events'
+              {activeTab === ConnectTab.Events
                 ? 'Post event'
-                : activeTab === 'clubs'
+                : activeTab === ConnectTab.Clubs
                   ? 'Register club'
-                  : activeTab === 'internships'
+                  : activeTab === ConnectTab.Internships
                     ? 'Post internship'
                     : 'Post job'}
             </Text>
@@ -494,8 +494,8 @@ export function ConnectFeedScreen({
           data={currentList as any[]}
           keyExtractor={(item) => item.id}
           renderItem={({ item }) => {
-            if (activeTab === 'events') return renderEventItem({ item: item as CampusEvent });
-            if (activeTab === 'clubs') return renderClubItem({ item: item as CampusClub });
+            if (activeTab === ConnectTab.Events) return renderEventItem({ item: item as CampusEvent });
+            if (activeTab === ConnectTab.Clubs) return renderClubItem({ item: item as CampusClub });
             return renderOpportunityItem({ item: item as CampusOpportunity });
           }}
           contentContainerStyle={styles.listContent}

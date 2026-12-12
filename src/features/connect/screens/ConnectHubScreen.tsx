@@ -3,9 +3,9 @@ import React, { useEffect, useState } from 'react';
 import { View } from 'react-native';
 
 import { useAuthSession } from '@/features/auth';
-import { HomeBottomTabs } from '@/features/home/components/HomeBottomTabs';
-import { openTab } from '@/features/campus/navigation';
-import { useAppTheme } from '@/theme/app-theme';
+import { openTab } from '@/features/campus';
+import { HomeBottomTabs, TabKey } from '@/features/home';
+import { useAppTheme } from '@/theme';
 import { LogoLoader } from '@/components/ui/LogoLoader';
 import { ConnectHomeScreen } from './ConnectHomeScreen';
 import { ConnectDirectoryScreen } from './ConnectDirectoryScreen';
@@ -14,7 +14,12 @@ import { CreateEventScreen } from './CreateEventScreen';
 import { CreateClubScreen } from './CreateClubScreen';
 import { CreateOpportunityScreen } from './CreateOpportunityScreen';
 import { MemberProfileScreen } from './MemberProfileScreen';
-import { ConnectMember, ConnectTab } from '../types/connect-types';
+import {
+  ConnectMember,
+  ConnectTab,
+  OpportunityType,
+} from '../types/connect-types';
+import { resolveCampusDisplayName, resolveTenantId } from '@/lib/config/tenant';
 
 type ConnectViewMode =
   | 'hub'
@@ -30,15 +35,15 @@ export function ConnectHubScreen() {
   const { colors: Colors } = useAppTheme();
   const { user } = useAuthSession();
   const token = user?.token || '';
-  const tenantId = user?.tenantId || 'nmit';
-  const campusName = user?.campusName?.replace(/\s*campus\s*/i, '').trim() || 'NMIT';
+  const tenantId = resolveTenantId(user);
+  const campusName = resolveCampusDisplayName(user);
 
   const params = useLocalSearchParams<{ tab?: ConnectTab; mode?: ConnectViewMode }>();
   const [mode, setMode] = useState<ConnectViewMode>(params.mode || (params.tab ? 'feed' : 'hub'));
   const [previousMode, setPreviousMode] = useState<ConnectViewMode>('hub');
   const [selectedMember, setSelectedMember] = useState<ConnectMember | null>(null);
-  const [selectedFeedTab, setSelectedFeedTab] = useState<ConnectTab>(params.tab || 'events');
-  const [opportunityType, setOpportunityType] = useState<'INTERNSHIP' | 'JOB'>('INTERNSHIP');
+  const [selectedFeedTab, setSelectedFeedTab] = useState<ConnectTab>(params.tab || ConnectTab.Events);
+  const [opportunityType, setOpportunityType] = useState<OpportunityType>(OpportunityType.Internship);
 
   useEffect(() => {
     if (params.tab) {
@@ -58,7 +63,7 @@ export function ConnectHubScreen() {
     transitionTo('feed', tab);
   };
 
-  const handleOpenCreateOpportunity = (type: 'INTERNSHIP' | 'JOB') => {
+  const handleOpenCreateOpportunity = (type: OpportunityType) => {
     setOpportunityType(type);
     transitionTo('create_opportunity');
   };
@@ -79,8 +84,8 @@ export function ConnectHubScreen() {
           onRefresh={() => transitionTo('hub')}
           onOpenNotifications={() => router.push('/notifications')}
           onSelectCategory={handleSelectCategory}
-          onOpenClubsFeed={() => transitionTo('feed', 'clubs')}
-          onOpenEventsFeed={() => transitionTo('feed', 'events')}
+          onOpenClubsFeed={() => transitionTo('feed', ConnectTab.Clubs)}
+          onOpenEventsFeed={() => transitionTo('feed', ConnectTab.Events)}
           onViewMemberProfile={handleViewMemberProfile}
         />
       )}
@@ -112,8 +117,8 @@ export function ConnectHubScreen() {
           campusName={campusName}
           token={token}
           tenantId={tenantId}
-          onBack={() => transitionTo('feed', 'events')}
-          onEventCreated={() => transitionTo('feed', 'events')}
+          onBack={() => transitionTo('feed', ConnectTab.Events)}
+          onEventCreated={() => transitionTo('feed', ConnectTab.Events)}
         />
       )}
 
@@ -122,8 +127,8 @@ export function ConnectHubScreen() {
           campusName={campusName}
           token={token}
           tenantId={tenantId}
-          onBack={() => transitionTo('feed', 'clubs')}
-          onClubCreated={() => transitionTo('feed', 'clubs')}
+          onBack={() => transitionTo('feed', ConnectTab.Clubs)}
+          onClubCreated={() => transitionTo('feed', ConnectTab.Clubs)}
         />
       )}
 
@@ -133,8 +138,8 @@ export function ConnectHubScreen() {
           type={opportunityType}
           token={token}
           tenantId={tenantId}
-          onBack={() => transitionTo('feed', opportunityType === 'INTERNSHIP' ? 'internships' : 'jobs')}
-          onOpportunityCreated={() => transitionTo('feed', opportunityType === 'INTERNSHIP' ? 'internships' : 'jobs')}
+          onBack={() => transitionTo('feed', opportunityType === OpportunityType.Internship ? ConnectTab.Internships : ConnectTab.Jobs)}
+          onOpportunityCreated={() => transitionTo('feed', opportunityType === OpportunityType.Internship ? ConnectTab.Internships : ConnectTab.Jobs)}
         />
       )}
 
@@ -153,7 +158,7 @@ export function ConnectHubScreen() {
         mode !== 'create_club' &&
         mode !== 'create_opportunity' && (
         <HomeBottomTabs
-          activeTab="connect"
+          activeTab={TabKey.Connect}
           onTabChange={(tab) => openTab(router, tab)}
         />
       )}

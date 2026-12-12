@@ -1,3 +1,4 @@
+import { publicEnv } from '@/lib/config/public-env';
 import { Ionicons } from '@expo/vector-icons';
 import React, { useEffect, useState } from 'react';
 import {
@@ -14,9 +15,8 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { ColorTokens } from '@/constants/colors';
-import { Typography } from '@/constants/fonts';
-import { useAppTheme } from '@/theme/app-theme';
+import { ColorTokens, Typography, useAppTheme } from '@/theme';
+
 import { useAuthSession } from '@/features/auth';
 import { CreateClubAchievementPayload, CreateClubPayload } from '../types/connect-types';
 import { createClubApi } from '../api/connect-api';
@@ -283,7 +283,7 @@ export function CreateClubScreen({
         <View style={styles.fieldGroup}>
           <Text style={styles.fieldLabel}>Official Contact Email</Text>
           <TextInput
-            placeholder="e.g. club.gdsc@nmit.ac.in"
+            placeholder={`e.g. club@${publicEnv.emailDomain}`}
             placeholderTextColor={Colors.text.tertiary}
             value={contactEmail}
             onChangeText={setContactEmail}

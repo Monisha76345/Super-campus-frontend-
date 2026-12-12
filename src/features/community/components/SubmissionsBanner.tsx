@@ -1,8 +1,6 @@
 import React, { useMemo } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { Typography } from '@/constants/fonts';
-import { ColorTokens } from '@/constants/colors';
-import { useAppTheme } from '@/theme/app-theme';
+import { Typography, ColorTokens, useAppTheme } from '@/theme';
 
 interface SubmissionsBannerProps {
   count?: number;

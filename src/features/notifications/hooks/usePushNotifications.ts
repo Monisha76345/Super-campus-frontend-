@@ -7,6 +7,7 @@ import { useRouter } from 'expo-router';
 import { useAuthSession } from '@/features/auth';
 import { notificationApi } from '../api/notification-api';
 import { routeFromNotificationData } from '../utils/notification-routing';
+import { resolveTenantId } from '@/lib/config/tenant';
 
 // Safely resolve Notifications to prevent crashes in Expo Go, Web, or environments lacking ExpoApplication native module
 type NotificationsModule = typeof import('expo-notifications');
@@ -98,7 +99,7 @@ export function usePushNotifications() {
       tokenRef.current = pushToken;
       try {
         await notificationApi.registerDeviceToken(
-          { token: user.token, tenantId: user.tenantId || 'nmit' },
+          { token: user.token, tenantId: resolveTenantId(user) },
           pushToken,
           resolvePlatform(),
         );
@@ -120,7 +121,7 @@ export function usePushNotifications() {
       if (state === 'active' && tokenRef.current && user?.token) {
         notificationApi
           .registerDeviceToken(
-            { token: user.token, tenantId: user.tenantId || 'nmit' },
+            { token: user.token, tenantId: resolveTenantId(user) },
             tokenRef.current,
             resolvePlatform(),
           )

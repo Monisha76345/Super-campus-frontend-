@@ -1,3 +1,5 @@
+import { useAuthSession } from '@/features/auth';
+import { resolveCampusDisplayName, resolveCampusLabel } from '@/lib/config/tenant';
 import { Ionicons } from '@expo/vector-icons';
 import React, { useMemo, useState } from 'react';
 import {
@@ -14,10 +16,10 @@ import {
 } from 'react-native';
 import * as DocumentPicker from 'expo-document-picker';
 
-import { ColorTokens } from '@/constants/colors';
-import { Typography } from '@/constants/fonts';
+import { ColorTokens, Typography, useColors } from '@/theme';
+
 import { AppMessageModal, AppMessageType, LogoLoader } from '@/components/ui';
-import { useColors } from '@/theme/app-theme';
+
 import {
   CreateProjectPayload,
   Project,
@@ -26,7 +28,7 @@ import {
   ProjectSupportItem,
   ProjectSupportType,
   ProjectVisibility,
-} from '../../project-types';
+} from '../../types/project-types';
 
 interface CreateProjectWizardProps {
   onClose: () => void;
@@ -35,20 +37,20 @@ interface CreateProjectWizardProps {
 }
 
 const CATEGORIES: ProjectCategory[] = [
-  'Academic',
-  'Hackathon',
-  'Startup',
-  'Research',
-  'Social impact',
-  'Open source',
+  ProjectCategory.Academic,
+  ProjectCategory.Hackathon,
+  ProjectCategory.Startup,
+  ProjectCategory.Research,
+  ProjectCategory.SocialImpact,
+  ProjectCategory.OpenSource,
 ];
 
 const STAGES: ProjectStage[] = [
-  'Idea',
-  'Planning',
-  'Prototype',
-  'In Progress',
-  'Completed',
+  ProjectStage.Idea,
+  ProjectStage.Planning,
+  ProjectStage.Prototype,
+  ProjectStage.InProgress,
+  ProjectStage.Completed,
 ];
 
 const EXPECTED_DURATIONS = [
@@ -73,25 +75,25 @@ const SUPPORT_SERVICES: {
   icon: keyof typeof Ionicons.glyphMap;
 }[] = [
   {
-    type: 'HIRE_STUDENTS',
+    type: ProjectSupportType.HireStudents,
     title: 'Hire students',
     description: 'Find talented students to join your project',
     icon: 'people',
   },
   {
-    type: 'HIRE_MENTOR',
+    type: ProjectSupportType.HireMentor,
     title: 'Hire a mentor',
     description: 'Get guidance from faculty, alumni or industry experts',
     icon: 'school',
   },
   {
-    type: 'COLLEGE_FUNDING',
+    type: ProjectSupportType.CollegeFunding,
     title: 'College funding',
     description: 'Apply for internal college grants and support',
     icon: 'business',
   },
   {
-    type: 'CROWDFUNDING',
+    type: ProjectSupportType.Crowdfunding,
     title: 'Crowdfunding',
     description: 'Request community support; payments are not enabled',
     icon: 'wallet',
@@ -103,6 +105,10 @@ export function CreateProjectWizard({
   onSubmit,
   initialProject,
 }: CreateProjectWizardProps) {
+  const { user } = useAuthSession();
+  const campusLabel = resolveCampusLabel(user);
+  const campusShort = resolveCampusDisplayName(user);
+
   const isEditing = !!initialProject;
   const Colors = useColors();
   const styles = useMemo(() => createStyles(Colors), [Colors]);
@@ -114,8 +120,8 @@ export function CreateProjectWizard({
   const [title, setTitle] = useState(initialProject?.title || '');
   const [shortDesc, setShortDesc] = useState(initialProject?.shortDescription || '');
   const [moreDetails, setMoreDetails] = useState(initialProject?.moreDetails || '');
-  const [category, setCategory] = useState<ProjectCategory>(initialProject?.category || 'Academic');
-  const [stage, setStage] = useState<ProjectStage>(initialProject?.stage || 'Idea');
+  const [category, setCategory] = useState<ProjectCategory>(initialProject?.category || ProjectCategory.Academic);
+  const [stage, setStage] = useState<ProjectStage>(initialProject?.stage || ProjectStage.Idea);
   const [expectedDuration, setExpectedDuration] = useState(initialProject?.duration || '1-3 months');
   const [durationDropdownOpen, setDurationDropdownOpen] = useState(false);
   const [skillInput, setSkillInput] = useState('');
@@ -127,7 +133,7 @@ export function CreateProjectWizard({
   );
 
   // 1. Hire Students
-  const initialStudents = initialProject?.supportNeeds?.find((s) => s.serviceType === 'HIRE_STUDENTS');
+  const initialStudents = initialProject?.supportNeeds?.find((s) => s.serviceType === ProjectSupportType.HireStudents);
   const [rolesNeeded, setRolesNeeded] = useState(initialStudents?.rolesNeeded || '');
   const [numberOfStudents, setNumberOfStudents] = useState(initialStudents?.numberOfStudents || '1');
   const [studentsDropdownOpen, setStudentsDropdownOpen] = useState(false);
@@ -139,23 +145,23 @@ export function CreateProjectWizard({
   );
 
   // 2. Hire a Mentor
-  const initialMentor = initialProject?.supportNeeds?.find((s) => s.serviceType === 'HIRE_MENTOR');
+  const initialMentor = initialProject?.supportNeeds?.find((s) => s.serviceType === ProjectSupportType.HireMentor);
   const [mentorExpertise, setMentorExpertise] = useState(initialMentor?.rolesNeeded || '');
   const [mentorEngagement, setMentorEngagement] = useState(initialMentor?.commitment || 'One session');
   const [mentorEngagementDropdownOpen, setMentorEngagementDropdownOpen] = useState(false);
 
   // 3. College Funding
-  const initialFunding = initialProject?.supportNeeds?.find((s) => s.serviceType === 'COLLEGE_FUNDING');
+  const initialFunding = initialProject?.supportNeeds?.find((s) => s.serviceType === ProjectSupportType.CollegeFunding);
   const [collegeFundingAmount, setCollegeFundingAmount] = useState('');
   const [collegeFundingPurpose, setCollegeFundingPurpose] = useState(initialFunding?.fundingDetails || '');
 
   // 4. Crowdfunding
-  const initialCrowd = initialProject?.supportNeeds?.find((s) => s.serviceType === 'CROWDFUNDING');
+  const initialCrowd = initialProject?.supportNeeds?.find((s) => s.serviceType === ProjectSupportType.Crowdfunding);
   const [crowdfundingAmount, setCrowdfundingAmount] = useState('');
   const [crowdfundingReason, setCrowdfundingReason] = useState(initialCrowd?.fundingDetails || '');
 
   // Step 3: Review & Publish
-  const [visibility, setVisibility] = useState<ProjectVisibility>(initialProject?.visibility || 'CAMPUS_ONLY');
+  const [visibility, setVisibility] = useState<ProjectVisibility>(initialProject?.visibility || ProjectVisibility.CampusOnly);
   const [pdfFile, setPdfFile] = useState<{
     name: string;
     size?: number;
@@ -285,7 +291,7 @@ export function CreateProjectWizard({
     try {
       setSubmitting(true);
       const supportNeedsPayload: ProjectSupportItem[] = selectedServices.map((srv) => {
-        if (srv === 'HIRE_STUDENTS') {
+        if (srv === ProjectSupportType.HireStudents) {
           return {
             serviceType: srv,
             rolesNeeded: rolesNeeded.trim() || null,
@@ -294,7 +300,7 @@ export function CreateProjectWizard({
             preferredSkills: prefSkills.length > 0 ? prefSkills.join(', ') : null,
           };
         }
-        if (srv === 'HIRE_MENTOR') {
+        if (srv === ProjectSupportType.HireMentor) {
           return {
             serviceType: srv,
             rolesNeeded: mentorExpertise.trim() || null,
@@ -305,7 +311,7 @@ export function CreateProjectWizard({
           };
           
         }
-        if (srv === 'COLLEGE_FUNDING') {
+        if (srv === ProjectSupportType.CollegeFunding) {
           const details = [
             collegeFundingAmount ? `Amount: ₹${collegeFundingAmount.trim()}` : '',
             collegeFundingPurpose ? `Purpose: ${collegeFundingPurpose.trim()}` : '',
@@ -317,7 +323,7 @@ export function CreateProjectWizard({
             fundingDetails: details || null,
           };
         }
-        if (srv === 'CROWDFUNDING') {
+        if (srv === ProjectSupportType.Crowdfunding) {
           const details = [
             crowdfundingAmount ? `Target: ₹${crowdfundingAmount.trim()}` : '',
             crowdfundingReason ? `Why: ${crowdfundingReason.trim()}` : '',
@@ -339,7 +345,7 @@ export function CreateProjectWizard({
         category,
         stage,
         duration: expectedDuration,
-        location: 'NMIT North Campus',
+        location: campusLabel,
         visibility,
         skills,
         supportNeeds: supportNeedsPayload,
@@ -663,7 +669,7 @@ export function CreateProjectWizard({
                 </Text>
 
                 {/* 1. Hire Students Card */}
-                {selectedServices.includes('HIRE_STUDENTS') && (
+                {selectedServices.includes(ProjectSupportType.HireStudents) && (
                   <View style={styles.subServiceCard}>
                     <View style={styles.subServiceHeader}>
                       <View style={styles.subServiceHeaderLeft}>
@@ -671,7 +677,7 @@ export function CreateProjectWizard({
                         <Text style={styles.subServiceTitle}>Hire Students</Text>
                       </View>
                       <Pressable
-                        onPress={() => toggleService('HIRE_STUDENTS')}
+                        onPress={() => toggleService(ProjectSupportType.HireStudents)}
                         hitSlop={8}
                         accessibilityLabel="Remove Hire Students"
                       >
@@ -837,7 +843,7 @@ export function CreateProjectWizard({
                 )}
 
                 {/* 2. Hire a Mentor Card */}
-                {selectedServices.includes('HIRE_MENTOR') && (
+                {selectedServices.includes(ProjectSupportType.HireMentor) && (
                   <View style={styles.subServiceCard}>
                     <View style={styles.subServiceHeader}>
                       <View style={styles.subServiceHeaderLeft}>
@@ -845,7 +851,7 @@ export function CreateProjectWizard({
                         <Text style={styles.subServiceTitle}>Hire a Mentor</Text>
                       </View>
                       <Pressable
-                        onPress={() => toggleService('HIRE_MENTOR')}
+                        onPress={() => toggleService(ProjectSupportType.HireMentor)}
                         hitSlop={8}
                         accessibilityLabel="Remove Hire Mentor"
                       >
@@ -921,7 +927,7 @@ export function CreateProjectWizard({
                 )}
 
                 {/* 3. College Funding Card */}
-                {selectedServices.includes('COLLEGE_FUNDING') && (
+                {selectedServices.includes(ProjectSupportType.CollegeFunding) && (
                   <View style={styles.subServiceCard}>
                     <View style={styles.subServiceHeader}>
                       <View style={styles.subServiceHeaderLeft}>
@@ -929,7 +935,7 @@ export function CreateProjectWizard({
                         <Text style={styles.subServiceTitle}>College Funding</Text>
                       </View>
                       <Pressable
-                        onPress={() => toggleService('COLLEGE_FUNDING')}
+                        onPress={() => toggleService(ProjectSupportType.CollegeFunding)}
                         hitSlop={8}
                         accessibilityLabel="Remove College Funding"
                       >
@@ -967,7 +973,7 @@ export function CreateProjectWizard({
                 )}
 
                 {/* 4. Crowdfunding Card */}
-                {selectedServices.includes('CROWDFUNDING') && (
+                {selectedServices.includes(ProjectSupportType.Crowdfunding) && (
                   <View style={styles.subServiceCard}>
                     <View style={styles.subServiceHeader}>
                       <View style={styles.subServiceHeaderLeft}>
@@ -975,7 +981,7 @@ export function CreateProjectWizard({
                         <Text style={styles.subServiceTitle}>Crowdfunding</Text>
                       </View>
                       <Pressable
-                        onPress={() => toggleService('CROWDFUNDING')}
+                        onPress={() => toggleService(ProjectSupportType.Crowdfunding)}
                         hitSlop={8}
                         accessibilityLabel="Remove Crowdfunding"
                       >
@@ -1052,7 +1058,7 @@ export function CreateProjectWizard({
                 <View style={styles.previewMetaRow}>
                   <View style={styles.previewMetaItem}>
                     <Ionicons name="location-outline" size={14} color="#94A3B8" />
-                    <Text style={styles.previewMetaText}>NMIT North Campus</Text>
+                    <Text style={styles.previewMetaText}>{campusLabel}</Text>
                   </View>
                   <View style={styles.previewMetaItem}>
                     <Ionicons name="calendar-outline" size={14} color="#94A3B8" />
@@ -1081,11 +1087,11 @@ export function CreateProjectWizard({
                     <View key={srv} style={styles.supportBadge}>
                       <Ionicons name="people-outline" size={14} color="#C4B5FD" />
                       <Text style={styles.supportBadgeText}>
-                        {srv === 'HIRE_STUDENTS'
+                        {srv === ProjectSupportType.HireStudents
                           ? 'Hire students'
-                          : srv === 'HIRE_MENTOR'
+                          : srv === ProjectSupportType.HireMentor
                           ? 'Hire a mentor'
-                          : srv === 'COLLEGE_FUNDING'
+                          : srv === ProjectSupportType.CollegeFunding
                           ? 'College funding'
                           : 'Crowdfunding'}
                       </Text>
@@ -1164,19 +1170,19 @@ export function CreateProjectWizard({
 
               {/* Option 1: Campus Only */}
               <Pressable
-                onPress={() => setVisibility('CAMPUS_ONLY')}
+                onPress={() => setVisibility(ProjectVisibility.CampusOnly)}
                 style={styles.visibilityOption}
               >
                 <View
                   style={[
                     styles.radioOuter,
-                    visibility === 'CAMPUS_ONLY' && styles.radioOuterSelected,
+                    visibility === ProjectVisibility.CampusOnly && styles.radioOuterSelected,
                   ]}
                 >
-                  {visibility === 'CAMPUS_ONLY' && <View style={styles.radioInner} />}
+                  {visibility === ProjectVisibility.CampusOnly && <View style={styles.radioInner} />}
                 </View>
                 <View style={styles.visibilityCopy}>
-                  <Text style={styles.visibilityLabel}>NMIT only</Text>
+                  <Text style={styles.visibilityLabel}>{`${campusShort} only`}</Text>
                   <Text style={styles.visibilitySub}>Visible to every active campus role</Text>
                 </View>
               </Pressable>

@@ -13,9 +13,8 @@ import {
   TextInput,
   View,
 } from 'react-native';
-import { Typography } from '@/constants/fonts';
-import { ColorTokens } from '@/constants/colors';
-import { useAppTheme } from '@/theme/app-theme';
+import { Typography, ColorTokens, useAppTheme } from '@/theme';
+
 import { openGlobalImageCropper } from '@/components/ui';
 import { PostVisibility } from '../types/community-types';
 
@@ -37,7 +36,7 @@ export function PostComposer({
   const styles = useMemo(() => createStyles(Colors, isDark), [Colors, isDark]);
 
   const [content, setContent] = useState('');
-  const [visibility, setVisibility] = useState<PostVisibility>('CAMPUS');
+  const [visibility, setVisibility] = useState<PostVisibility>(PostVisibility.Campus);
   const [selectedMedia, setSelectedMedia] = useState<Array<{ uri: string; type: 'image' | 'video'; duration?: number }>>([]);
   const [showMediaChoiceModal, setShowMediaChoiceModal] = useState(false);
 
@@ -180,7 +179,7 @@ export function PostComposer({
     if (success) {
       setContent('');
       setSelectedMedia([]);
-      setVisibility('CAMPUS');
+      setVisibility(PostVisibility.Campus);
       onClose?.();
     }
   };
@@ -244,45 +243,45 @@ export function PostComposer({
       {/* Visibility Selectors: Only me, Campus, Public */}
       <View style={styles.visibilityRow}>
         <Pressable
-          onPress={() => setVisibility('ONLY_ME')}
+          onPress={() => setVisibility(PostVisibility.OnlyMe)}
           style={[
             styles.visibilityPill,
-            visibility === 'ONLY_ME' && styles.visibilityPillActive,
+            visibility === PostVisibility.OnlyMe && styles.visibilityPillActive,
           ]}>
           <Text
             style={[
               styles.visibilityText,
-              visibility === 'ONLY_ME' && styles.visibilityTextActive,
+              visibility === PostVisibility.OnlyMe && styles.visibilityTextActive,
             ]}>
             Only me
           </Text>
         </Pressable>
 
         <Pressable
-          onPress={() => setVisibility('CAMPUS')}
+          onPress={() => setVisibility(PostVisibility.Campus)}
           style={[
             styles.visibilityPill,
-            visibility === 'CAMPUS' && styles.visibilityPillActive,
+            visibility === PostVisibility.Campus && styles.visibilityPillActive,
           ]}>
           <Text
             style={[
               styles.visibilityText,
-              visibility === 'CAMPUS' && styles.visibilityTextActive,
+              visibility === PostVisibility.Campus && styles.visibilityTextActive,
             ]}>
             Campus
           </Text>
         </Pressable>
 
         <Pressable
-          onPress={() => setVisibility('PUBLIC')}
+          onPress={() => setVisibility(PostVisibility.Public)}
           style={[
             styles.visibilityPill,
-            visibility === 'PUBLIC' && styles.visibilityPillActive,
+            visibility === PostVisibility.Public && styles.visibilityPillActive,
           ]}>
           <Text
             style={[
               styles.visibilityText,
-              visibility === 'PUBLIC' && styles.visibilityTextActive,
+              visibility === PostVisibility.Public && styles.visibilityTextActive,
             ]}>
             Public
           </Text>

@@ -1,0 +1,31 @@
+---
+description: Supercampus mobile design tokens — black & electric blue
+globs: "**/*.{tsx,ts,css}"
+alwaysApply: false
+---
+
+# Design system
+
+**Single import for UI tokens and theme hooks:** `@/theme`
+
+```ts
+import { Typography, useAppTheme, useColors, useThemedStyles, Spacing } from '@/theme';
+```
+
+Source files (edit these to change the whole app):
+
+| Concern | File |
+|---|---|
+| Brand palettes | `src/constants/colors.ts` (`darkColors` / `lightColors`) |
+| Fonts (Outfit) | `src/constants/fonts.ts` (`Typography`) |
+| Spacing / layout | `src/constants/theme.ts` (`Spacing`, …) |
+| Runtime scheme + hooks | `src/theme/app-theme.tsx` |
+
+## Non-negotiables
+
+- Premium **dark** campus UI: deep canvas + electric blue accents.
+- New UI must use `@/theme` tokens / `useColors()` — do not invent one-off hex when a token exists.
+- Prefer `useThemedStyles((colors) => …)` for StyleSheets that must follow light/dark.
+- Primary interactive blue = `colors.primary.main` (and related primary tokens).
+- Text: `colors.text.primary` / `.secondary` / `.accent`; errors: `colors.status.error`.
+- Do not restyle the whole app to Ticketor's light parchment / SF Pro web look.

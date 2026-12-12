@@ -12,10 +12,11 @@ import {
   View,
 } from 'react-native';
 
-import { ColorTokens } from '@/constants/colors';
-import { useAppTheme } from '@/theme/app-theme';
+import { ColorTokens, useAppTheme } from '@/theme';
 
-import { SportsBooking } from '../../sports-types';
+import { QR_CODE_API_BASE } from '../../constants/app-links.constants';
+import {
+  BookingStatus, SportsBooking } from '../../types/sports-types';
 
 interface CourtPassModalProps {
   visible: boolean;
@@ -51,12 +52,10 @@ export function CourtPassModal({
     token: booking.myQrToken || booking.qrToken,
   });
 
-  const qrUri = `https://api.qrserver.com/v1/create-qr-code/?size=250x250&data=${encodeURIComponent(
-    qrData,
-  )}`;
+  const qrUri = `${QR_CODE_API_BASE}/?size=250x250&data=${encodeURIComponent(qrData)}`;
 
   const isHost = (booking.myRole || 'HOST') === 'HOST';
-  const isConfirmed = booking.status === 'CONFIRMED';
+  const isConfirmed = booking.status === BookingStatus.Confirmed;
 
   const handleCopyCode = () => {
     setCopied(true);

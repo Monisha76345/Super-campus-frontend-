@@ -2,6 +2,10 @@
 
 This is an Expo / React Native mobile application built for both **iOS** and **Android**. Prioritize cross-platform compatibility, mobile ergonomics, performance, and modern aesthetics.
 
+Agent rules (always-on / path-scoped) live in [`.cursor/rules/`](.cursor/rules/). They encode Ticketor-style discipline adapted for Expo: feature boundaries, thin routes, types out of `*-api.ts`, and **gradual** feature folder alignment — never break working screens for a mass restructure.
+
+Public env is Zod-validated in `src/lib/config/public-env.ts`. See [`docs/ENV.md`](docs/ENV.md) and `.env.example`.
+
 ---
 
 ## 1. Core Stack & Environment

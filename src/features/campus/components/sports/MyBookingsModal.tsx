@@ -9,10 +9,10 @@ import {
   View,
 } from 'react-native';
 
-import { ColorTokens } from '@/constants/colors';
-import { useAppTheme } from '@/theme/app-theme';
+import { ColorTokens, useAppTheme } from '@/theme';
 
-import { SportsBooking } from '../../sports-types';
+import {
+  BookingStatus, SportsBooking } from '../../types/sports-types';
 
 interface MyBookingsModalProps {
   visible: boolean;
@@ -55,7 +55,7 @@ export function MyBookingsModal({
             contentContainerStyle={styles.listContent}
           >
             {bookings.map((item) => {
-              const isConfirmed = item.status === 'CONFIRMED';
+              const isConfirmed = item.status === BookingStatus.Confirmed;
               return (
                 <Pressable
                   key={item.id}

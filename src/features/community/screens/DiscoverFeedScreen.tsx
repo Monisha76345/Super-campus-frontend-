@@ -1,6 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { resolveCampusLabel, resolveTenantId } from '@/lib/config/tenant';
 import {
   ActivityIndicator,
   Alert,
@@ -13,11 +14,10 @@ import {
   View,
 } from 'react-native';
 import { useAuthSession } from '@/features/auth';
-import { openTab } from '@/features/campus/navigation';
-import { HomeBottomTabs } from '@/features/home/components/HomeBottomTabs';
-import { ColorTokens } from '@/constants/colors';
-import { Typography } from '@/constants/fonts';
-import { useAppTheme } from '@/theme/app-theme';
+import { openTab } from '@/features/campus';
+import { HomeBottomTabs, TabKey } from '@/features/home';
+import { ColorTokens, Typography, useAppTheme } from '@/theme';
+
 import {
   addPostCommentApi,
   createCommunityPostApi,
@@ -52,8 +52,8 @@ export function DiscoverFeedScreen() {
 
   const { user } = useAuthSession();
   const token = user?.token || '';
-  const tenantId = user?.tenantId || 'nmit';
-  const campusName = user?.campusName || 'NMIT Campus';
+  const tenantId = resolveTenantId(user);
+  const campusName = resolveCampusLabel(user);
 
   const [posts, setPosts] = useState<CommunityPost[]>([]);
   const [submissions, setSubmissions] = useState<MySubmissionsData | null>(null);
@@ -61,7 +61,7 @@ export function DiscoverFeedScreen() {
   const [refreshing, setRefreshing] = useState(false);
   const [isSubmittingPost, setIsSubmittingPost] = useState(false);
 
-  const [selectedFilter, setSelectedFilter] = useState<FeedFilterType>('campus');
+  const [selectedFilter, setSelectedFilter] = useState<FeedFilterType>(FeedFilterType.Campus);
   const [activePostForComments, setActivePostForComments] = useState<CommunityPost | null>(null);
   const [activePostForShare, setActivePostForShare] = useState<CommunityPost | null>(null);
   const [showCommentsModal, setShowCommentsModal] = useState(false);
@@ -395,7 +395,7 @@ export function DiscoverFeedScreen() {
 
       {/* Floating Bottom Nav with Discover Active */}
       <HomeBottomTabs
-        activeTab="discover"
+        activeTab={TabKey.Discover}
         onTabChange={(tab) => openTab(router, tab)}
         onCenterActionPress={() => router.push('/scan')}
       />

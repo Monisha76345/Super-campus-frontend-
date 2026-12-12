@@ -11,7 +11,7 @@ import {
   ViewStyle,
 } from 'react-native';
 
-import { Typography } from '@/constants/fonts';
+import { Typography } from '@/theme';
 
 const LOGO_SOURCE = require('@/assets/images/nmit-logo-transparent.png');
 

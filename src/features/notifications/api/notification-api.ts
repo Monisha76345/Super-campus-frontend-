@@ -1,56 +1,9 @@
 import { apiRequest } from '@/lib/api/api-client';
-
-export type NotificationCategory =
-  | 'MESSAGES'
-  | 'PROJECTS'
-  | 'OUTPASS'
-  | 'SPORTS'
-  | 'MARKETPLACE'
-  | 'CONNECT'
-  | 'CAMPUS';
-
-export type NotificationType =
-  | 'CHAT_MESSAGE'
-  | 'CONNECTION_REQUEST'
-  | 'CONNECTION_ACCEPTED'
-  | 'OUTPASS_SUBMITTED'
-  | 'OUTPASS_APPROVED'
-  | 'OUTPASS_REJECTED'
-  | 'OUTPASS_OVERDUE'
-  | 'SPORTS_PLAYER_JOINED'
-  | 'SPORTS_TEAMMATE_ADDED'
-  | 'SPORTS_BOOKING_CANCELLED'
-  | 'PROJECT_APPLICATION'
-  | 'MARKETPLACE_LISTING_APPROVED'
-  | 'MARKETPLACE_LISTING_REJECTED'
-  | 'CAMPUS_ANNOUNCEMENT';
-
-export interface AppNotificationItem {
-  id: string;
-  category: NotificationCategory;
-  type: NotificationType;
-  title: string;
-  body: string;
-  data: Record<string, unknown> | null;
-  actorId: string | null;
-  isRead: boolean;
-  createdAt: string;
-}
-
-export interface NotificationPreference {
-  messagesEnabled: boolean;
-  projectsEnabled: boolean;
-  outpassEnabled: boolean;
-  sportsEnabled: boolean;
-  marketplaceEnabled: boolean;
-  connectEnabled: boolean;
-  campusEnabled: boolean;
-}
-
-interface SessionAuth {
-  token: string;
-  tenantId: string;
-}
+import type { SessionAuth } from '@/lib/api/session-auth';
+import type {
+  AppNotificationItem,
+  NotificationPreference,
+} from '../types/notification-types';
 
 function auth(authSession: SessionAuth) {
   return { token: authSession.token, tenantId: authSession.tenantId };

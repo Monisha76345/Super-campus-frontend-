@@ -13,8 +13,7 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { ColorTokens } from '@/constants/colors';
-import { useAppTheme } from '@/theme/app-theme';
+import { ColorTokens, useAppTheme } from '@/theme';
 
 import {
   callOffSportsDayApi,
@@ -22,8 +21,8 @@ import {
   fetchSportsFacilitiesApi,
   reopenSportsDayApi,
   updateSportsFacilityTimingApi,
-} from '../../sports-api';
-import { SportsFacility, SportsFacilityClosure } from '../../sports-types';
+} from '../../api/sports-api';
+import { SportsFacility, SportsFacilityClosure } from '../../types/sports-types';
 
 interface AdminSportsControlsModalProps {
   visible: boolean;

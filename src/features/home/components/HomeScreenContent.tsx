@@ -3,19 +3,14 @@ import { useRouter } from 'expo-router';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 
-import { ColorTokens } from '@/constants/colors';
-import { Typography } from '@/constants/fonts';
-import { useAuthSession } from '@/features/auth';
-import { outpassApi } from '@/features/campus/api/outpass-api';
-import { openTab } from '@/features/campus/navigation';
-import { OutpassItem } from '@/features/campus/types/outpass.types';
-import { useUnreadNotificationCount } from '@/features/notifications/hooks/useUnreadNotificationCount';
-import { profileApi } from '@/features/profile/api/profile-api';
-import { CampusProfile } from '@/features/profile/types';
-import { useColors } from '@/theme/app-theme';
+import { ColorTokens, Typography, useColors } from '@/theme';
 
-import { AlumniApprovalModal } from '@/features/campus/components/admin/AlumniApprovalModal';
-import { CsvDirectoryImportModal } from '@/features/campus/components/admin/CsvDirectoryImportModal';
+import { useAuthSession } from '@/features/auth';
+import { useUnreadNotificationCount } from '@/features/notifications';
+import { profileApi } from '@/features/profile';
+import { CampusProfile } from '@/features/profile';
+import { resolveCampusLabel } from '@/lib/config/tenant';
+
 import { CommunityHeroCard } from './CommunityHeroCard';
 import { FoodDiningSection } from './FoodDiningSection';
 import { GreetingBanner } from './GreetingBanner';
@@ -23,6 +18,7 @@ import { HomeBottomTabs, TabKey } from './HomeBottomTabs';
 import { HomeHeader } from './HomeHeader';
 import { QuickActionCategories } from './QuickActionCategories';
 import { StatusCardsGrid } from './StatusCardsGrid';
+import { outpassApi, openTab, OutpassItem, AlumniApprovalModal, CsvDirectoryImportModal, OutpassStatus } from '@/features/campus';
 
 function formatPassTime(isoString: string): string {
   try {
@@ -49,7 +45,7 @@ export function HomeScreenContent() {
   const [profile, setProfile] = useState<CampusProfile | null>(null);
   const [activeOutpass, setActiveOutpass] = useState<OutpassItem | null>(null);
   const [refreshing, setRefreshing] = useState(false);
-  const [activeTab] = useState<TabKey>('home');
+  const [activeTab] = useState<TabKey>(TabKey.Home);
   const [showCsvModal, setShowCsvModal] = useState(false);
   const [showAlumniModal, setShowAlumniModal] = useState(false);
 
@@ -104,7 +100,7 @@ export function HomeScreenContent() {
     user?.fullName ||
     'Student';
 
-  const campusDisplayName = user?.campusName || 'NMIT Bengaluru';
+  const campusDisplayName = resolveCampusLabel(user);
   const studentId = profile?.usn || (user?.email ? user.email.split('@')[0].toUpperCase() : 'STUDENT');
   const department =
     profile?.department ||
@@ -208,23 +204,23 @@ export function HomeScreenContent() {
         <QuickActionCategories />
 
         {/* Live Upcoming / Active Outpass Gate Card */}
-        {activeOutpass && (activeOutpass.status === 'APPROVED' || activeOutpass.status === 'ACTIVE') && (
+        {activeOutpass && (activeOutpass.status === OutpassStatus.Approved || activeOutpass.status === OutpassStatus.Active) && (
           <Pressable
             onPress={() => router.push('/outpass')}
             style={({ pressed }) => [
               styles.activePassBanner,
-              activeOutpass.status === 'ACTIVE' && styles.activePassBannerGreen,
+              activeOutpass.status === OutpassStatus.Active && styles.activePassBannerGreen,
               pressed && styles.pressed,
             ]}>
             <View
               style={[
                 styles.activePassIconBox,
-                activeOutpass.status === 'ACTIVE' && styles.activePassIconBoxGreen,
+                activeOutpass.status === OutpassStatus.Active && styles.activePassIconBoxGreen,
               ]}>
               <Ionicons
-                name={activeOutpass.status === 'ACTIVE' ? 'log-out' : 'qr-code'}
+                name={activeOutpass.status === OutpassStatus.Active ? 'log-out' : 'qr-code'}
                 size={22}
-                color={activeOutpass.status === 'ACTIVE' ? '#10B981' : '#38BDF8'}
+                color={activeOutpass.status === OutpassStatus.Active ? '#10B981' : '#38BDF8'}
               />
             </View>
 
@@ -251,20 +247,20 @@ export function HomeScreenContent() {
                 <View
                   style={[
                     styles.activePassStatusPill,
-                    activeOutpass.status === 'ACTIVE' && styles.activePassStatusPillGreen,
+                    activeOutpass.status === OutpassStatus.Active && styles.activePassStatusPillGreen,
                   ]}>
                   <View
                     style={[
                       styles.activePassPulseDot,
-                      activeOutpass.status === 'ACTIVE' && { backgroundColor: '#10B981' },
+                      activeOutpass.status === OutpassStatus.Active && { backgroundColor: '#10B981' },
                     ]}
                   />
                   <Text
                     style={[
                       styles.activePassStatusText,
-                      activeOutpass.status === 'ACTIVE' && { color: '#10B981' },
+                      activeOutpass.status === OutpassStatus.Active && { color: '#10B981' },
                     ]}>
-                    {activeOutpass.status === 'ACTIVE' ? 'CHECKED OUT' : 'READY AT GATE'}
+                    {activeOutpass.status === OutpassStatus.Active ? 'CHECKED OUT' : 'READY AT GATE'}
                   </Text>
                 </View>
               </View>

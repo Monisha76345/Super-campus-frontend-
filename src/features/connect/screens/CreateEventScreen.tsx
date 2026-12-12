@@ -17,9 +17,8 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { ColorTokens } from '@/constants/colors';
-import { Typography } from '@/constants/fonts';
-import { useAppTheme } from '@/theme/app-theme';
+import { ColorTokens, Typography, useAppTheme } from '@/theme';
+
 import { openGlobalImageCropper } from '@/components/ui';
 import { CreateEventPayload } from '../types/connect-types';
 import { createEventApi } from '../api/connect-api';
@@ -252,7 +251,7 @@ export function CreateEventScreen({
           <TextInput
             value={venue}
             onChangeText={setVenue}
-            placeholder="e.g. NMIT Main Auditorium, North Campus"
+            placeholder="e.g. Main Auditorium, North Campus"
             placeholderTextColor={isDark ? '#64748B' : Colors.text.secondary}
             autoCorrect={false}
             style={styles.inputField}

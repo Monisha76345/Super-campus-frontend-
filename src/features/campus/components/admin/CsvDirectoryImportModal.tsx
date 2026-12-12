@@ -11,16 +11,16 @@ import {
 } from 'react-native';
 
 import { AppMessageModal, AppMessageType, LogoLoader } from '@/components/ui';
-import { Typography } from '@/constants/fonts';
-import { useAuthSession } from '@/features/auth/session/AuthSessionProvider';
-import { useColors } from '@/theme/app-theme';
+import { Typography, useColors } from '@/theme';
+
+import { useAuthSession } from '@/features/auth';
 
 import {
-  DIRECTORY_TEMPLATE_HEADERS,
   downloadDirectoryCsvTemplateApi,
-  ImportBatchResult,
   uploadDirectoryCsvApi,
 } from '../../api/user-import-api';
+import { DIRECTORY_TEMPLATE_HEADERS } from '../../constants/user-import.constants';
+import type { ImportBatchResult } from '../../types/user-import.types';
 
 interface CsvDirectoryImportModalProps {
   visible: boolean;

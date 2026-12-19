@@ -1,14 +1,13 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
-  ActivityIndicator,
-  Pressable,
-  RefreshControl,
-  ScrollView,
-  StyleSheet,
-  Text,
-  View,
+    Pressable,
+    RefreshControl,
+    ScrollView,
+    StyleSheet,
+    Text,
+    View
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -17,20 +16,20 @@ import { useAuthSession } from '@/features/auth/session/AuthSessionProvider';
 import { HomeBottomTabs } from '@/features/home/components/HomeBottomTabs';
 import { useAppTheme } from '@/theme/app-theme';
 
-import {
-  CAMPUS_SPORTS_LIST,
-  ChooseSportModal,
-} from './components/sports/ChooseSportModal';
 import { AdminSportsControlsModal } from './components/sports/AdminSportsControlsModal';
 import { BookingSuccessAnimationModal } from './components/sports/BookingSuccessAnimationModal';
+import {
+    CAMPUS_SPORTS_LIST,
+    ChooseSportModal,
+} from './components/sports/ChooseSportModal';
 import { CourtPassModal } from './components/sports/CourtPassModal';
 import { FindPlayersModal } from './components/sports/FindPlayersModal';
 import { MyBookingsModal } from './components/sports/MyBookingsModal';
 import { openTab } from './navigation';
 import {
-  cancelSportsBookingApi,
-  fetchMySportsBookingsApi,
-  fetchSportsFacilitiesApi,
+    cancelSportsBookingApi,
+    fetchMySportsBookingsApi,
+    fetchSportsFacilitiesApi,
 } from './sports-api';
 import { SportsBooking, SportsFacility, SportType } from './sports-types';
 

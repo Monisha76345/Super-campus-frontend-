@@ -33,14 +33,14 @@ export function mediaPreviewUrl(key: string, isVideo: boolean = false): string {
  * @param entityType - entity type for document record (default: 'post')
  * @param entityId   - entity id for document record (default: 'media')
  */
-export async function uploadMediaToServer(
+export async function uploadMediaAsset(
   uri: string,
   token: string,
   tenantId: string,
   mimeType: string = 'image/jpeg',
   entityType: string = 'post',
   entityId: string = 'media',
-): Promise<string> {
+): Promise<{ key: string; url: string }> {
   const url =
     `${publicEnv.apiUrl}/document-uploader` +
     `?entityType=${encodeURIComponent(entityType)}` +
@@ -80,7 +80,19 @@ export async function uploadMediaToServer(
   }
 
   const isVideo = (mimeType && mimeType.startsWith('video/')) || /\.(mp4|mov|m4v|webm)$/i.test(uri);
-  return mediaPreviewUrl(key, isVideo);
+  return { key, url: mediaPreviewUrl(key, isVideo) };
+}
+
+export async function uploadMediaToServer(
+  uri: string,
+  token: string,
+  tenantId: string,
+  mimeType: string = 'image/jpeg',
+  entityType: string = 'post',
+  entityId: string = 'media',
+): Promise<string> {
+  const uploaded = await uploadMediaAsset(uri, token, tenantId, mimeType, entityType, entityId);
+  return uploaded.url;
 }
 
 /**

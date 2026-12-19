@@ -1,13 +1,13 @@
 import { Ionicons } from '@expo/vector-icons';
 import * as DocumentPicker from 'expo-document-picker';
-import React, { useState } from 'react';
+import { useState } from 'react';
 import {
-  Modal,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Text,
-  View,
+    Modal,
+    Pressable,
+    ScrollView,
+    StyleSheet,
+    Text,
+    View,
 } from 'react-native';
 
 import { AppMessageModal, AppMessageType, LogoLoader } from '@/components/ui';
@@ -16,10 +16,10 @@ import { useAuthSession } from '@/features/auth/session/AuthSessionProvider';
 import { useColors } from '@/theme/app-theme';
 
 import {
-  DIRECTORY_TEMPLATE_HEADERS,
-  downloadDirectoryCsvTemplateApi,
-  ImportBatchResult,
-  uploadDirectoryCsvApi,
+    DIRECTORY_TEMPLATE_HEADERS,
+    downloadDirectoryCsvTemplateApi,
+    ImportBatchResult,
+    uploadDirectoryCsvApi,
 } from '../../api/user-import-api';
 
 interface CsvDirectoryImportModalProps {
@@ -251,6 +251,7 @@ export function CsvDirectoryImportModal({ visible, onClose }: CsvDirectoryImport
                 'hostelite (yes/no)',
                 'role',
                 'mobile',
+                'parentPhone',
               ].map((col) => (
                 <View key={col} style={styles.colChip}>
                   <Text style={styles.colChipText}>{col}</Text>

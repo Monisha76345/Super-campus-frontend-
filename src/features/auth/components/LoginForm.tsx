@@ -6,16 +6,16 @@ import Animated, { FadeInDown } from 'react-native-reanimated';
 
 import { Button, Card, Checkbox, Input } from '@/components/ui';
 import { ColorTokens } from '@/constants/colors';
-import { useColors } from '@/theme/app-theme';
 import { Typography } from '@/constants/fonts';
+import { useColors } from '@/theme/app-theme';
 
+import { ReferralInputSection } from '@/features/referral';
+import { copyReferralLink } from '@/features/referral/referralUtils';
 import { authApi } from '../api/authApi';
 import { useLogin } from '../hooks/useLogin';
 import { useAuthSession } from '../session/AuthSessionProvider';
 import { AuthHeader } from './AuthHeader';
 import { SocialLoginRow } from './SocialLoginRow';
-import { ReferralInputSection } from '@/features/referral';
-import { copyReferralLink } from '@/features/referral/referralUtils';
 
 export function LoginForm() {
   const Colors = useColors();
@@ -362,6 +362,18 @@ export function LoginForm() {
           <Text style={styles.signUpLink}>Create Account</Text>
         </Pressable>
       </View>
+
+      <Text style={styles.legalText}>
+        By signing in, you agree to our{' '}
+        <Text
+          style={styles.privacyLink}
+          onPress={() => router.push('/(auth)/privacy-policy')}
+          accessibilityRole="link"
+          accessibilityLabel="Open Privacy Policy">
+          Privacy Policy
+        </Text>
+        .
+      </Text>
     </Animated.View>
   );
 }
@@ -497,6 +509,23 @@ function createStyles(Colors: ColorTokens) {
       color: Colors.primary.light,
       fontSize: 14,
       fontWeight: '700',
+    },
+    legalText: {
+      fontFamily: Typography.regular,
+      color: Colors.text.tertiary,
+      fontSize: 12,
+      textAlign: 'center',
+      lineHeight: 18,
+      marginTop: 4,
+      marginBottom: 8,
+      paddingHorizontal: 12,
+    },
+    privacyLink: {
+      fontFamily: Typography.semiBold,
+      color: Colors.primary.cyan,
+      fontSize: 12,
+      fontWeight: '600',
+      textDecorationLine: 'underline',
     },
   });
 }

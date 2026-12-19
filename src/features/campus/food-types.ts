@@ -36,6 +36,10 @@ export interface FoodSku {
   original_price?: number;
   is_active?: boolean;
   in_stock?: boolean;
+  images?: unknown;
+  product_images?: unknown;
+  image_url?: string | null;
+  image?: unknown;
 }
 
 export interface FoodProduct {
@@ -46,6 +50,12 @@ export interface FoodProduct {
   in_stock?: boolean;
   is_available?: boolean;
   skus?: FoodSku[];
+  /** ChangePay may return any of these image shapes */
+  images?: unknown;
+  product_images?: unknown;
+  image_url?: string | null;
+  image?: unknown;
+  thumbnail?: unknown;
 }
 
 export interface FoodProductList {
@@ -76,6 +86,22 @@ export interface FoodCart {
   errors?: unknown[];
 }
 
+export interface FoodRazorpayParams {
+  key?: string;
+  amount?: number;
+  name?: string;
+  order_id?: string;
+  timeout?: number;
+  currency?: string;
+  description?: string;
+  prefill?: {
+    contact?: string | null;
+    email?: string | null;
+    name?: string | null;
+  };
+  [key: string]: unknown;
+}
+
 export interface FoodOrder {
   order_id: string;
   business_id?: string;
@@ -89,8 +115,30 @@ export interface FoodOrder {
     status?: string;
     payment_type?: string;
     amount?: number;
-    razorpay_params?: Record<string, unknown>;
+    razorpay_params?: FoodRazorpayParams;
   };
+}
+
+export interface FoodAddress {
+  address_id: string;
+  address_name?: string;
+  pretty_address?: string;
+  lat?: number;
+  lon?: number;
+  geo_addr?: {
+    house?: string;
+    city?: string;
+    state?: string;
+    pincode?: string;
+    landmark?: string;
+  };
+}
+
+export interface FoodRazorpayCheckoutSession {
+  ticket: string;
+  orderId: string;
+  checkoutPath: string;
+  params?: FoodRazorpayParams;
 }
 
 export type FoodDeliveryType = 'SELF_PICK_UP' | 'DA_DELIVERY' | 'DINE_IN';
@@ -106,4 +154,19 @@ export interface LocalCartLine {
   productName: string;
   quantity: number;
   unitPricePaise: number;
+  imageUrl?: string | null;
+}
+
+export interface CreateFoodAddressPayload {
+  address_name: string;
+  pretty_address: string;
+  lat: number;
+  lon: number;
+  geo_addr: {
+    house: string;
+    city: string;
+    state: string;
+    pincode: string;
+    landmark: string;
+  };
 }

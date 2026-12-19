@@ -20,6 +20,7 @@ import { AppMessageModal, AppMessageType, LogoLoader } from '@/components/ui';
 import { useAuthSession } from '@/features/auth/session/AuthSessionProvider';
 import { useColors } from '@/theme/app-theme';
 
+import { CampusStoreShop } from './components/marketplace/CampusStoreShop';
 import { CreateListingModal } from './components/marketplace/CreateListingModal';
 import { MarketplaceDetailModal } from './components/marketplace/MarketplaceDetailModal';
 import { MarketplaceItemCard } from './components/marketplace/MarketplaceItemCard';
@@ -53,16 +54,6 @@ const CATEGORIES: MarketplaceCategory[] = [
   'Stationery',
 ];
 
-const STORE_CATEGORIES: MarketplaceCategory[] = [
-  'All',
-  'Clothing & Accessories',
-  'Books & Study Material',
-  'Stationery',
-  'Instruments & Equipment',
-  'Bags & Luggage',
-  'Other',
-];
-
 type MarketplaceSection = 'campus_store' | 'buy_sell' | 'my' | 'pending';
 
 export function MarketplaceScreen() {
@@ -88,11 +79,6 @@ export function MarketplaceScreen() {
 
   // Active section: 'campus_store' (Amazon/Blinkit) vs 'buy_sell' (OLX) vs 'my' vs 'pending'
   const [activeSection, setActiveSection] = useState<MarketplaceSection>('campus_store');
-
-  // Independent state for Campus Admin Store
-  const [storeSearch, setStoreSearch] = useState<string>('');
-  const [storeCategory, setStoreCategory] = useState<MarketplaceCategory>('All');
-  const [storeItems, setStoreItems] = useState<MarketplaceItem[]>([]);
 
   // Independent state for Buy & Sell (Students)
   const [buySellSearch, setBuySellSearch] = useState<string>('');
@@ -137,40 +123,6 @@ export function MarketplaceScreen() {
   // Modals state
   const [createModalVisible, setCreateModalVisible] = useState<boolean>(false);
   const [selectedItem, setSelectedItem] = useState<MarketplaceItem | null>(null);
-
-  // Load Campus Admin Store items independently
-  const loadStoreItems = useCallback(async () => {
-    try {
-      const data = await fetchMarketplaceItemsApi(token, tenantId, {
-        category: storeCategory === 'All' ? undefined : storeCategory,
-        search: storeSearch.trim() || undefined,
-        listingType: 'CAMPUS_STORE',
-      });
-      // Fallback filter in case backend row only has sellerRole
-      let list = (data || []).filter((it) => {
-        const type = (it.listingType || '').toUpperCase();
-        const role = (it.sellerRole || '').toUpperCase();
-        return (
-          type === 'CAMPUS_STORE' ||
-          role === 'CAMPUS_ADMIN' ||
-          role === 'ADMIN' ||
-          it.sellerRole?.toLowerCase() === 'campus_admin'
-        );
-      });
-      if (storeSearch.trim()) {
-        const q = storeSearch.trim().toLowerCase();
-        list = list.filter(
-          (it) =>
-            it.title?.toLowerCase().includes(q) ||
-            it.description?.toLowerCase().includes(q) ||
-            it.category?.toLowerCase().includes(q),
-        );
-      }
-      setStoreItems(list);
-    } catch {
-      setStoreItems([]);
-    }
-  }, [token, tenantId, storeCategory, storeSearch]);
 
   // Load Buy & Sell student items independently
   const loadBuySellItems = useCallback(async () => {
@@ -238,11 +190,13 @@ export function MarketplaceScreen() {
   }, [token, tenantId, isAdmin]);
 
   // Master loader depending on current section
+  // Campus Store uses ChangePay (CampusStoreShop); Buy & Sell keeps local listings.
   const loadCurrentSection = useCallback(async () => {
     setLoading(true);
     try {
       if (activeSection === 'campus_store') {
-        await loadStoreItems();
+        // ChangePay shop loads itself; keep local store cache optional for admins
+        setLoading(false);
       } else if (activeSection === 'buy_sell') {
         await loadBuySellItems();
       } else if (activeSection === 'my') {
@@ -258,7 +212,7 @@ export function MarketplaceScreen() {
       setLoading(false);
       setRefreshing(false);
     }
-  }, [activeSection, loadStoreItems, loadBuySellItems, loadMyListings, loadPendingQueue, isAdmin]);
+  }, [activeSection, loadBuySellItems, loadMyListings, loadPendingQueue, isAdmin]);
 
   useEffect(() => {
     loadCurrentSection();
@@ -289,7 +243,6 @@ export function MarketplaceScreen() {
     const updateInList = (list: MarketplaceItem[]) =>
       list.map((it) => (it.id === item.id ? { ...it, isLiked: newIsLiked, likeCount: newCount } : it));
 
-    setStoreItems(updateInList);
     setBuySellItems(updateInList);
     setMyItems(updateInList);
 
@@ -303,7 +256,6 @@ export function MarketplaceScreen() {
       const res = await toggleMarketplaceItemLikeApi(token, tenantId, item.id);
       const syncInList = (list: MarketplaceItem[]) =>
         list.map((it) => (it.id === item.id ? { ...it, isLiked: res.liked, likeCount: res.likeCount } : it));
-      setStoreItems(syncInList);
       setBuySellItems(syncInList);
       setMyItems(syncInList);
     } catch {
@@ -432,14 +384,13 @@ export function MarketplaceScreen() {
     );
   };
 
-  // Determine current active list
+  // Determine current active list (Buy & Sell / My / Pending only)
   const currentList = useMemo(() => {
-    if (activeSection === 'campus_store') return storeItems;
     if (activeSection === 'buy_sell') return buySellItems;
     if (activeSection === 'my') return myItems;
     if (activeSection === 'pending') return pendingItems;
     return [];
-  }, [activeSection, storeItems, buySellItems, myItems, pendingItems]);
+  }, [activeSection, buySellItems, myItems, pendingItems]);
 
   const renderItemCard = ({ item }: { item: MarketplaceItem }) => (
     <View style={styles.gridColumn}>
@@ -471,14 +422,16 @@ export function MarketplaceScreen() {
         </View>
 
         <View style={styles.headerActions}>
-          <Pressable
-            style={styles.listItemBtn}
-            onPress={() => setCreateModalVisible(true)}
-            accessibilityRole="button"
-          >
-            <Ionicons name="add" size={18} color={Colors.primary.accent} />
-            <Text style={styles.listItemText}>List Item</Text>
-          </Pressable>
+          {activeSection !== 'campus_store' ? (
+            <Pressable
+              style={styles.listItemBtn}
+              onPress={() => setCreateModalVisible(true)}
+              accessibilityRole="button"
+            >
+              <Ionicons name="add" size={18} color={Colors.primary.accent} />
+              <Text style={styles.listItemText}>List Item</Text>
+            </Pressable>
+          ) : null}
 
           <Pressable
             style={styles.refreshBtn}
@@ -598,80 +551,15 @@ export function MarketplaceScreen() {
         )}
       </View>
 
-      {/* SECTION 1: CAMPUS ADMIN STORE (Amazon / Blinkit style) */}
-      {activeSection === 'campus_store' && (
-        <>
-          {/* Store Hero Banner */}
-          <View style={styles.storeHeroBanner}>
-            <View style={styles.storeHeroLeft}>
-              <View style={styles.storeVerifiedTag}>
-                <Ionicons name="shield-checkmark" size={13} color="#2563EB" />
-                <Text style={styles.storeVerifiedText}>Official Campus Partner</Text>
-              </View>
-              <Text style={styles.storeHeroTitle}>College Store & Essentials</Text>
-              <Text style={styles.storeHeroSubtitle}>
-                Verified uniforms, hoodies, kits & books • Instant campus pickup
-              </Text>
-            </View>
-            <View style={styles.storeHeroBadge}>
-              <Ionicons name="flash" size={18} color="#F59E0B" />
-              <Text style={styles.storeHeroBadgeText}>Express</Text>
-            </View>
-          </View>
-
-          {/* Independent Search Bar for Campus Store */}
-          <View style={styles.searchBarContainer}>
-            <Ionicons name="search" size={18} color={Colors.text.tertiary} style={styles.searchIcon} />
-            <TextInput
-              style={styles.searchInput}
-              placeholder="Search official hoodies, ID lanyards, uniform..."
-              placeholderTextColor={Colors.text.tertiary}
-              value={storeSearch}
-              onChangeText={setStoreSearch}
-              returnKeyType="search"
-            />
-            {storeSearch.length > 0 && (
-              <Pressable
-                style={styles.searchClearBtn}
-                onPress={() => setStoreSearch('')}
-                hitSlop={8}
-                accessibilityLabel="Clear search"
-              >
-                <Ionicons name="close-circle" size={18} color={Colors.text.tertiary} />
-              </Pressable>
-            )}
-          </View>
-
-          {/* Store Category Pills */}
-          <View style={styles.categoryScrollWrapper}>
-            <ScrollView
-              horizontal
-              showsHorizontalScrollIndicator={false}
-              contentContainerStyle={styles.categoryScroll}
-            >
-              {STORE_CATEGORIES.map((cat) => {
-                const isSelected = storeCategory === cat;
-                return (
-                  <Pressable
-                    key={cat}
-                    style={[styles.catChip, isSelected && styles.catChipActiveStore]}
-                    onPress={() => setStoreCategory(cat)}
-                  >
-                    <Text
-                      style={[
-                        styles.catChipText,
-                        isSelected && styles.catChipTextActive,
-                      ]}
-                    >
-                      {cat}
-                    </Text>
-                  </Pressable>
-                );
-              })}
-            </ScrollView>
-          </View>
-        </>
-      )}
+      {/* SECTION 1: OFFICIAL CAMPUS STORE — ChangePay catalog + checkout (not Buy & Sell) */}
+      {activeSection === 'campus_store' ? (
+        <View style={{ flex: 1 }}>
+          <CampusStoreShop
+            refreshing={refreshing && activeSection === 'campus_store'}
+            onRefreshDone={() => setRefreshing(false)}
+          />
+        </View>
+      ) : null}
 
       {/* SECTION 2: BUY & SELL (OLX style) */}
       {activeSection === 'buy_sell' && (
@@ -764,72 +652,62 @@ export function MarketplaceScreen() {
         </View>
       )}
 
-      {/* Product Grid / Listings */}
-      {loading && !refreshing ? (
-        <View style={styles.loaderCenter}>
-          <LogoLoader size={44} text="Loading items..." />
-        </View>
-      ) : (
-        <FlatList
-          data={currentList}
-          keyExtractor={(it) => it.id}
-          numColumns={2}
-          contentContainerStyle={[
-            styles.listContent,
-            currentList.length === 0 && styles.listEmptyContent,
-          ]}
-          columnWrapperStyle={styles.gridRow}
-          renderItem={renderItemCard}
-          refreshControl={
-            <RefreshControl
-              refreshing={refreshing}
-              onRefresh={onRefresh}
-              tintColor={Colors.primary.accent}
-              colors={[Colors.primary.accent]}
-            />
-          }
-          ListEmptyComponent={
-            <View style={styles.emptyState}>
-              <View style={styles.emptyIconCircle}>
-                <Ionicons
-                  name={
-                    activeSection === 'campus_store'
-                      ? 'cart-outline'
-                      : activeSection === 'buy_sell'
-                        ? 'pricetags-outline'
-                        : 'cube-outline'
-                  }
-                  size={36}
-                  color={Colors.text.tertiary}
-                />
-              </View>
-              <Text style={styles.emptyTitle}>
-                {activeSection === 'campus_store'
-                  ? 'No store items found'
-                  : activeSection === 'buy_sell'
+      {/* Buy & Sell / My / Pending grids — Campus Store uses ChangePay shop above */}
+      {activeSection !== 'campus_store' ? (
+        loading && !refreshing ? (
+          <View style={styles.loaderCenter}>
+            <LogoLoader size={44} text="Loading items..." />
+          </View>
+        ) : (
+          <FlatList
+            data={currentList}
+            keyExtractor={(it) => it.id}
+            numColumns={2}
+            contentContainerStyle={[
+              styles.listContent,
+              currentList.length === 0 && styles.listEmptyContent,
+            ]}
+            columnWrapperStyle={styles.gridRow}
+            renderItem={renderItemCard}
+            refreshControl={
+              <RefreshControl
+                refreshing={refreshing}
+                onRefresh={onRefresh}
+                tintColor={Colors.primary.accent}
+                colors={[Colors.primary.accent]}
+              />
+            }
+            ListEmptyComponent={
+              <View style={styles.emptyState}>
+                <View style={styles.emptyIconCircle}>
+                  <Ionicons
+                    name={
+                      activeSection === 'buy_sell' ? 'pricetags-outline' : 'cube-outline'
+                    }
+                    size={36}
+                    color={Colors.text.tertiary}
+                  />
+                </View>
+                <Text style={styles.emptyTitle}>
+                  {activeSection === 'buy_sell'
                     ? 'No student listings found'
                     : 'No items in this section'}
-              </Text>
-              <Text style={styles.emptySubtitle}>
-                {activeSection === 'campus_store'
-                  ? 'Campus administrators will add new official items shortly.'
-                  : 'Be the first student to post an item for sale!'}
-              </Text>
-              <Pressable
-                style={styles.emptyAddBtn}
-                onPress={() => setCreateModalVisible(true)}
-              >
-                <Ionicons name="add" size={18} color="#FFFFFF" />
-                <Text style={styles.emptyAddBtnText}>
-                  {activeSection === 'campus_store' && isAdmin
-                    ? 'Add Official Product'
-                    : 'List an Item for Sale'}
                 </Text>
-              </Pressable>
-            </View>
-          }
-        />
-      )}
+                <Text style={styles.emptySubtitle}>
+                  Be the first student to post an item for sale!
+                </Text>
+                <Pressable
+                  style={styles.emptyAddBtn}
+                  onPress={() => setCreateModalVisible(true)}
+                >
+                  <Ionicons name="add" size={18} color="#FFFFFF" />
+                  <Text style={styles.emptyAddBtnText}>List an Item for Sale</Text>
+                </Pressable>
+              </View>
+            }
+          />
+        )
+      ) : null}
 
       {/* Create Listing Modal */}
       <Modal

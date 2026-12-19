@@ -4,30 +4,30 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { ColorTokens } from '@/constants/colors';
-import { useColors } from '@/theme/app-theme';
 import { Typography } from '@/constants/fonts';
 import { useAuthSession } from '@/features/auth';
 import {
-  AppNotificationItem,
-  notificationApi,
+    AppNotificationItem,
+    notificationApi,
 } from '@/features/notifications/api/notification-api';
 import {
-  categoryAccent,
-  categoryIcon,
-  formatRelativeTime,
-  routeFromNotificationData,
+    categoryAccent,
+    categoryIcon,
+    formatRelativeTime,
+    routeFromNotificationData,
 } from '@/features/notifications/utils/notification-routing';
+import { useColors } from '@/theme/app-theme';
 
 import { CampusCard } from './components/CampusCard';
 import { CampusScreen } from './components/CampusScreen';
-import { Banner, Note } from './parts';
 import { openService } from './navigation';
+import { Banner, Note } from './parts';
 
 const SERVICES = [
   { id: 'food', title: 'Campus dining', detail: 'Same campus. Healthier you.', icon: 'fast-food' as const, accent: '#F59E0B' },
   { id: 'outpass', title: 'Hostel outpass', detail: 'Request a gate pass', icon: 'qr-code' as const, accent: '#38BDF8' },
   { id: 'sports', title: 'Sports', detail: 'Book. Play. Connect.', icon: 'basketball' as const, accent: '#A78BFA' },
-  { id: 'marketplace', title: 'Marketplace', detail: 'Buy and sell on campus', icon: 'bag-handle' as const, accent: '#34D399' },
+  { id: 'marketplace', title: 'Marketplace', detail: 'Campus Store (pay) & student Buy & Sell', icon: 'bag-handle' as const, accent: '#34D399' },
   { id: 'projects', title: 'Projects', detail: 'Collaborate with a team', icon: 'rocket' as const, accent: '#818CF8' },
   { id: 'connect', title: 'Connect', detail: 'Your campus community', icon: 'people' as const, accent: '#C084FC' },
   { id: 'messages', title: 'Messages', detail: 'Write a message', icon: 'chatbubbles' as const, accent: '#60A5FA' },
@@ -36,14 +36,17 @@ const SERVICES = [
 
 import { AlumniApprovalModal } from './components/admin/AlumniApprovalModal';
 import { CsvDirectoryImportModal } from './components/admin/CsvDirectoryImportModal';
+import { ParentPhoneEditModal } from './components/admin/ParentPhoneEditModal';
 
 export function ServicesScreen() {
   const router = useRouter();
   const { user } = useAuthSession();
   const [showCsvModal, setShowCsvModal] = useState(false);
   const [showAlumniModal, setShowAlumniModal] = useState(false);
+  const [showParentPhoneModal, setShowParentPhoneModal] = useState(false);
   const role = (user?.role || '').toLowerCase();
   const isAdmin = role === 'admin' || role === 'campus_admin' || role === 'superadmin';
+  const canEditParentPhone = isAdmin || role === 'warden';
 
   return (
     <CampusScreen title="Campus Services" subtitle="Your campus, in one place." activeTab="services">
@@ -67,6 +70,16 @@ export function ServicesScreen() {
           />
         </>
       )}
+      {canEditParentPhone && (
+        <CampusCard
+          icon="call"
+          title="Parent Phone (Outpass SMS)"
+          detail="Look up a student by USN and update official parent contact"
+          accent="#F59E0B"
+          meta={role === 'warden' ? 'Warden' : 'Admin'}
+          onPress={() => setShowParentPhoneModal(true)}
+        />
+      )}
       {SERVICES.map((item) => (
         <CampusCard
           key={item.id}
@@ -85,6 +98,10 @@ export function ServicesScreen() {
       <AlumniApprovalModal
         visible={showAlumniModal}
         onClose={() => setShowAlumniModal(false)}
+      />
+      <ParentPhoneEditModal
+        visible={showParentPhoneModal}
+        onClose={() => setShowParentPhoneModal(false)}
       />
     </CampusScreen>
   );

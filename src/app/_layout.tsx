@@ -61,7 +61,9 @@ function RootNavigator() {
       pathname === '/(auth)/login' ||
       pathname === '/login' ||
       pathname === '/(auth)/forgot-password' ||
-      pathname === '/forgot-password';
+      pathname === '/forgot-password' ||
+      pathname === '/(auth)/privacy-policy' ||
+      pathname === '/privacy-policy';
 
     if (!user && !isPublicRoute) {
       router.replace('/(auth)/login');
@@ -85,9 +87,20 @@ function RootNavigator() {
         return false;
       }
 
-      // If on forgot password, return to login
-      if (pathname === '/(auth)/forgot-password' || pathname === '/forgot-password') {
+      // If on forgot password or privacy policy, return to login
+      if (
+        pathname === '/(auth)/forgot-password' ||
+        pathname === '/forgot-password' ||
+        pathname === '/(auth)/privacy-policy' ||
+        pathname === '/privacy-policy'
+      ) {
         router.replace('/(auth)/login');
+        return true;
+      }
+
+      // Delete account screen returns to profile
+      if (pathname === '/delete-account') {
+        router.replace('/profile');
         return true;
       }
 
@@ -133,12 +146,14 @@ function RootNavigator() {
         <Stack.Screen name="index" options={{ headerShown: false }} />
         <Stack.Screen name="(auth)/login" options={{ headerShown: false }} />
         <Stack.Screen name="(auth)/forgot-password" options={{ headerShown: false }} />
+        <Stack.Screen name="(auth)/privacy-policy" options={{ headerShown: false }} />
         <Stack.Screen name="home" options={{ headerShown: false }} />
         <Stack.Screen name="discover" options={{ headerShown: false }} />
         <Stack.Screen name="explore" options={{ headerShown: false }} />
         <Stack.Screen name="connect" options={{ headerShown: false }} />
         <Stack.Screen name="inbox" options={{ headerShown: false }} />
         <Stack.Screen name="profile" options={{ headerShown: false }} />
+        <Stack.Screen name="delete-account" options={{ headerShown: false }} />
         <Stack.Screen name="marketplace" options={{ headerShown: false }} />
         <Stack.Screen name="sports" options={{ headerShown: false }} />
         <Stack.Screen name="food" options={{ headerShown: false }} />

@@ -30,6 +30,10 @@ yarn-error.*
 .DS_Store
 *.pem
 
+# Microsoft Word lock / temp files
+~$*
+*.tmp
+
 # local env files
 .env
 .env*.local

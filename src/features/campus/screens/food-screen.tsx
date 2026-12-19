@@ -1,5 +1,7 @@
 import { TabKey } from '@/features/home';
 import { Ionicons } from '@expo/vector-icons';
+import { Image } from 'expo-image';
+import * as WebBrowser from 'expo-web-browser';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { resolveTenantId } from '@/lib/config/tenant';
 import {
@@ -20,21 +22,43 @@ import { ApiError } from '@/lib/api/api-error';
 import { CampusCard } from '../components/CampusCard';
 import { CampusScreen } from '../components/CampusScreen';
 import {
-  claimFoodCodPaymentApi,
+  createFoodAddressApi,
   createFoodOrderApi,
+  createFoodRazorpayCheckoutSessionApi,
+  fetchFoodAddressesApi,
+  fetchFoodBusinessApi,
   fetchFoodBusinessesApi,
+  fetchFoodOrderApi,
   fetchFoodProductsApi,
   fetchFoodStatusApi,
   fetchMyFoodOrdersApi,
+  foodRazorpayCheckoutUrl,
   formatPaise,
   newCheckoutId,
+  resolveProductImage,
   updateFoodCartApi,
 } from '../api/food-api';
 import { FoodDeliveryType, FoodPaymentType } from '../enum/food.enums';
-import { FoodBusiness, FoodOrder, FoodProduct, LocalCartLine } from '../types/food-types';
+import {
+  FoodAddress,
+  FoodBusiness,
+  FoodOrder,
+  FoodProduct,
+  LocalCartLine,
+} from '../types/food-types';
 import { Banner, Note } from '../parts';
 
-type Step = 'stores' | 'menu' | 'cart' | 'orders';
+type Step = 'stores' | 'menu' | 'cart' | 'orders' | 'pay';
+
+const NMIT_DEFAULTS = {
+  lat: 13.128,
+  lon: 77.587,
+  city: 'Bengaluru',
+  state: 'Karnataka',
+  pincode: '560064',
+};
+
+WebBrowser.maybeCompleteAuthSession();
 
 export function FoodScreen() {
   const Colors = useColors();
@@ -54,8 +78,20 @@ export function FoodScreen() {
   const [cart, setCart] = useState<LocalCartLine[]>([]);
   const [note, setNote] = useState('');
   const [serverTotalPaise, setServerTotalPaise] = useState<number | null>(null);
-  const [lastOrderId, setLastOrderId] = useState<string | null>(null);
   const [orders, setOrders] = useState<FoodOrder[]>([]);
+  const [deliveryType, setDeliveryType] = useState<FoodDeliveryType>(FoodDeliveryType.SelfPickUp);
+  const [addresses, setAddresses] = useState<FoodAddress[]>([]);
+  const [selectedAddressId, setSelectedAddressId] = useState<string | null>(null);
+  const [showAddressForm, setShowAddressForm] = useState(false);
+  const [addressName, setAddressName] = useState('Hostel');
+  const [prettyAddress, setPrettyAddress] = useState('NMIT Campus, Bengaluru');
+  const [house, setHouse] = useState('Block A');
+  const [landmark, setLandmark] = useState('Near main gate');
+  const [pendingOrder, setPendingOrder] = useState<FoodOrder | null>(null);
+  const [pollHint, setPollHint] = useState<string | null>(null);
+
+  const canPickup = selected?.has_self_pick_up !== false;
+  const canDeliver = selected?.has_delivery === true;
 
   const loadStores = useCallback(async () => {
     if (!token) {
@@ -98,6 +134,20 @@ export function FoodScreen() {
     }
   }, [token, tenantId]);
 
+  const loadAddresses = useCallback(async () => {
+    if (!token) return;
+    try {
+      const list = await fetchFoodAddressesApi(token, tenantId);
+      setAddresses(list);
+      setSelectedAddressId((prev) => {
+        if (prev && list.some((a) => a.address_id === prev)) return prev;
+        return list[0]?.address_id ?? null;
+      });
+    } catch {
+      // Addresses load is best-effort until delivery is chosen.
+    }
+  }, [token, tenantId]);
+
   useEffect(() => {
     void loadStores();
   }, [loadStores]);
@@ -107,12 +157,22 @@ export function FoodScreen() {
     setBusy(true);
     setError(null);
     try {
-      const catalog = await fetchFoodProductsApi(token, tenantId, store.business_id);
-      setSelected(store);
+      const [catalog, business] = await Promise.all([
+        fetchFoodProductsApi(token, tenantId, store.business_id),
+        fetchFoodBusinessApi(token, tenantId, store.business_id).catch(() => store),
+      ]);
+      setSelected(business);
       setProducts(catalog.results ?? []);
       setCart([]);
       setServerTotalPaise(null);
-      setLastOrderId(null);
+      setPendingOrder(null);
+      setPollHint(null);
+      const pickupOk = business.has_self_pick_up !== false;
+      const deliveryOk = business.has_delivery === true;
+      setDeliveryType(pickupOk ? FoodDeliveryType.SelfPickUp : deliveryOk ? FoodDeliveryType.DaDelivery : FoodDeliveryType.SelfPickUp);
+      if (deliveryOk) {
+        await loadAddresses();
+      }
       setStep('menu');
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Could not load menu.');
@@ -128,6 +188,7 @@ export function FoodScreen() {
       Alert.alert('Unavailable', 'No sellable size is available for this item.');
       return;
     }
+    const imageUrl = resolveProductImage(product);
     setCart((prev) => {
       const existing = prev.find((line) => line.skuId === sku.sku_id);
       if (existing) {
@@ -142,6 +203,7 @@ export function FoodScreen() {
           productName: product.product_name,
           quantity: 1,
           unitPricePaise: sku.base_price ?? 0,
+          imageUrl,
         },
       ];
     });
@@ -159,17 +221,38 @@ export function FoodScreen() {
     setServerTotalPaise(null);
   };
 
+  const buildCartPayload = () => {
+    if (!selected) return null;
+    if (deliveryType === FoodDeliveryType.DaDelivery && !selectedAddressId) {
+      return null;
+    }
+    return {
+      business_id: selected.business_id,
+      delivery_type: deliveryType,
+      order_items: cart.map((line) => ({ sku_id: line.skuId, quantity: line.quantity })),
+      delivery_address_id:
+        deliveryType === FoodDeliveryType.DaDelivery ? selectedAddressId || undefined : undefined,
+      customer_note: note.trim() || undefined,
+    };
+  };
+
   const priceCart = async () => {
     if (!token || !selected || cart.length === 0) return;
+    if (deliveryType === FoodDeliveryType.DaDelivery && !selectedAddressId) {
+      setError('Select or add a delivery location before reviewing the cart.');
+      setShowAddressForm(addresses.length === 0);
+      setStep('cart');
+      return;
+    }
     setBusy(true);
     setError(null);
     try {
-      const priced = await updateFoodCartApi(token, tenantId, {
-        business_id: selected.business_id,
-        delivery_type: FoodDeliveryType.SelfPickUp,
-        order_items: cart.map((line) => ({ sku_id: line.skuId, quantity: line.quantity })),
-        customer_note: note.trim() || undefined,
-      });
+      const payload = buildCartPayload();
+      if (!payload) {
+        setError('Select a delivery location to continue.');
+        return;
+      }
+      const priced = await updateFoodCartApi(token, tenantId, payload);
       setServerTotalPaise(priced.order_total ?? null);
       if (Array.isArray(priced.errors) && priced.errors.length > 0) {
         setError('Cart has pricing warnings. Check items and try again.');
@@ -182,38 +265,105 @@ export function FoodScreen() {
     }
   };
 
-  const placeOrder = async () => {
-    if (!token || !selected || cart.length === 0) return;
+  const saveAddress = async () => {
+    if (!token) return;
+    if (!addressName.trim() || !prettyAddress.trim() || !house.trim()) {
+      setError('Fill address name, house/block, and full address.');
+      return;
+    }
     setBusy(true);
     setError(null);
     try {
-      await updateFoodCartApi(token, tenantId, {
-        business_id: selected.business_id,
-        delivery_type: FoodDeliveryType.SelfPickUp,
-        order_items: cart.map((line) => ({ sku_id: line.skuId, quantity: line.quantity })),
-        customer_note: note.trim() || undefined,
+      const created = await createFoodAddressApi(token, tenantId, {
+        address_name: addressName.trim(),
+        pretty_address: prettyAddress.trim(),
+        lat: NMIT_DEFAULTS.lat,
+        lon: NMIT_DEFAULTS.lon,
+        geo_addr: {
+          house: house.trim(),
+          city: NMIT_DEFAULTS.city,
+          state: NMIT_DEFAULTS.state,
+          pincode: NMIT_DEFAULTS.pincode,
+          landmark: landmark.trim() || 'Campus',
+        },
       });
-      const order = await createFoodOrderApi(token, tenantId, {
-        business_id: selected.business_id,
-        checkout_id: newCheckoutId(),
-        delivery_type: FoodDeliveryType.SelfPickUp,
-        payment_type: FoodPaymentType.Cod,
-        order_items: cart.map((line) => ({ sku_id: line.skuId, quantity: line.quantity })),
-        customer_note: note.trim() || undefined,
-      });
-      try {
-        await claimFoodCodPaymentApi(token, tenantId, order.order_id);
-      } catch {
-        // COD claim may be rejected by store policy; order can still exist.
+      await loadAddresses();
+      setSelectedAddressId(created.address_id);
+      setShowAddressForm(false);
+      setServerTotalPaise(null);
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : 'Could not save delivery address.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const openRazorpayCheckout = async (orderId: string) => {
+    const session = await createFoodRazorpayCheckoutSessionApi(token, tenantId, orderId);
+    const checkoutUrl = foodRazorpayCheckoutUrl(session.ticket);
+    const result = await WebBrowser.openAuthSessionAsync(
+      checkoutUrl,
+      'supercampus://food-payment',
+    );
+    return result;
+  };
+
+  const placeOrder = async () => {
+    if (!token || !selected || cart.length === 0) return;
+    if (deliveryType === FoodDeliveryType.DaDelivery && !selectedAddressId) {
+      setError('Select a delivery location before paying.');
+      setShowAddressForm(addresses.length === 0);
+      return;
+    }
+    setBusy(true);
+    setError(null);
+    setPollHint(null);
+    try {
+      const payload = buildCartPayload();
+      if (!payload) {
+        setError('Select a delivery location to continue.');
+        return;
       }
-      setLastOrderId(order.order_id);
+      await updateFoodCartApi(token, tenantId, payload);
+      const order = await createFoodOrderApi(token, tenantId, {
+        ...payload,
+        checkout_id: newCheckoutId(),
+        payment_type: FoodPaymentType.Razorpay,
+      });
+
+      setPendingOrder(order);
       setCart([]);
-      Alert.alert(
-        'Order placed',
-        `Order ${order.order_short_number || order.order_id.slice(0, 8)} created. Pay on pickup unless the store requires online payment.`,
-      );
-      setStep('stores');
-      setSelected(null);
+      setStep('pay');
+      setPollHint('Opening Razorpay… After payment, status updates when ChangePay confirms SUCCESS.');
+
+      try {
+        await openRazorpayCheckout(order.order_id);
+      } catch (checkoutErr) {
+        setPollHint(
+          checkoutErr instanceof ApiError
+            ? checkoutErr.message
+            : 'Could not open Razorpay. Use Pay with Razorpay below, then refresh status.',
+        );
+      }
+
+      // Always refresh after the browser closes — SDK success is not proof of payment.
+      const latest = await fetchFoodOrderApi(token, tenantId, order.order_id);
+      setPendingOrder(latest);
+      const status = (latest.payment_info?.status || '').toUpperCase();
+      if (status === 'SUCCESS') {
+        Alert.alert(
+          'Payment confirmed',
+          `Order ${latest.order_short_number || latest.order_id.slice(0, 8)} is paid.`,
+        );
+        setPendingOrder(null);
+        setStep('stores');
+        setSelected(null);
+        void loadStores();
+      } else {
+        setPollHint(
+          `Payment status: ${status || 'INITIATED'}. If you finished in Razorpay, tap Refresh payment status.`,
+        );
+      }
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Could not place order.');
     } finally {
@@ -221,7 +371,51 @@ export function FoodScreen() {
     }
   };
 
+  const refreshPaymentStatus = async () => {
+    if (!token || !pendingOrder?.order_id) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const latest = await fetchFoodOrderApi(token, tenantId, pendingOrder.order_id);
+      setPendingOrder(latest);
+      const status = (latest.payment_info?.status || '').toUpperCase();
+      if (status === 'SUCCESS') {
+        Alert.alert(
+          'Payment confirmed',
+          `Order ${latest.order_short_number || latest.order_id.slice(0, 8)} is paid.`,
+        );
+        setPendingOrder(null);
+        setPollHint(null);
+        setStep('stores');
+        setSelected(null);
+        void loadStores();
+      } else {
+        setPollHint(`Payment status: ${status || 'PENDING'}. Refresh again after paying.`);
+      }
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : 'Could not refresh payment status.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const resumeRazorpay = async () => {
+    if (!token || !pendingOrder?.order_id) return;
+    setBusy(true);
+    setError(null);
+    try {
+      await openRazorpayCheckout(pendingOrder.order_id);
+      await refreshPaymentStatus();
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : 'Could not open Razorpay checkout.');
+      setBusy(false);
+    }
+  };
+
   const localTotal = cart.reduce((sum, line) => sum + line.unitPricePaise * line.quantity, 0);
+
+  const fulfilmentLabel =
+    deliveryType === FoodDeliveryType.DaDelivery ? 'delivery' : 'self-pickup';
 
   return (
     <CampusScreen title="Campus dining" subtitle="Same Campus. Healthier You." activeTab={TabKey.Services}>
@@ -232,16 +426,20 @@ export function FoodScreen() {
             ? 'Campus kitchens'
             : step === 'orders'
               ? 'Your orders'
-              : selected?.business_name || 'Menu'
+              : step === 'pay'
+                ? 'Complete payment'
+                : selected?.business_name || 'Menu'
         }
         body={
           step === 'stores'
-            ? 'Order from ChangePay campus cafes. Self pickup first.'
+            ? 'Order from ChangePay campus cafes. Pay online with Razorpay.'
             : step === 'menu'
               ? 'Tap + to add items, then review your cart.'
               : step === 'orders'
                 ? 'Recent ChangePay orders for this account.'
-                : 'Confirm ChangePay totals, then place your self-pickup order.'
+                : step === 'pay'
+                  ? 'Pay with Razorpay, then refresh until ChangePay reports SUCCESS.'
+                  : `Confirm ChangePay totals, choose ${fulfilmentLabel}, then pay online.`
         }
       />
 
@@ -250,7 +448,7 @@ export function FoodScreen() {
       ) : null}
 
       {error ? <Note>{error}</Note> : null}
-      {lastOrderId ? <Note>{`Last order id: ${lastOrderId}`}</Note> : null}
+      {pollHint ? <Note>{pollHint}</Note> : null}
 
       {!loading && step === 'stores' ? (
         <>
@@ -262,7 +460,15 @@ export function FoodScreen() {
               key={store.business_id}
               icon="restaurant"
               title={store.business_name}
-              detail={store.has_self_pick_up ? 'Self pickup available' : 'Check fulfilment options'}
+              detail={
+                [
+                  store.has_self_pick_up !== false ? 'Self pickup' : null,
+                  store.has_delivery ? 'Delivery' : null,
+                  'Razorpay',
+                ]
+                  .filter(Boolean)
+                  .join(' · ') || 'Check fulfilment options'
+              }
               meta={store.is_open === false ? 'Closed' : 'Open'}
               accent="#F59E0B"
               onPress={() => void openStore(store)}
@@ -294,7 +500,7 @@ export function FoodScreen() {
             <Ionicons name="chevron-back" size={16} color={Colors.text.accent} />
             <Text style={styles.backLinkText}>All stores</Text>
           </Pressable>
-          {orders.length === 0 ? <Note>No food orders yet. Place a self-pickup order to see it here.</Note> : null}
+          {orders.length === 0 ? <Note>No food orders yet. Place an order to see it here.</Note> : null}
           {orders.map((order) => {
             const itemNames = (order.order_items || [])
               .map((item) => item.product_name)
@@ -304,15 +510,13 @@ export function FoodScreen() {
             return (
               <View key={order.order_id} style={styles.orderRow}>
                 <View style={{ flex: 1 }}>
-                  <Text style={styles.productTitle}>
-                    {order.business_name || 'Campus cafe'}
-                  </Text>
+                  <Text style={styles.productTitle}>{order.business_name || 'Campus cafe'}</Text>
                   <Text style={styles.productMeta}>
                     {itemNames || 'Food order'} · #{orderNo}
                   </Text>
                   <Text style={styles.productMeta}>
-                    {order.order_status || 'UNKNOWN'} · {order.payment_info?.payment_type || '—'} ·{' '}
-                    {formatPaise(order.order_total)}
+                    {order.order_status || 'UNKNOWN'} · {order.delivery_type || '—'} ·{' '}
+                    {order.payment_info?.payment_type || '—'} · {formatPaise(order.order_total)}
                   </Text>
                 </View>
               </View>
@@ -339,12 +543,20 @@ export function FoodScreen() {
             const sku =
               product.skus?.find((s) => s.is_active !== false && s.in_stock !== false) ??
               product.skus?.[0];
+            const imageUrl = resolveProductImage(product);
             return (
               <Pressable
                 key={product.product_id}
                 accessibilityRole="button"
                 onPress={() => addSku(product)}
                 style={({ pressed }) => [styles.productRow, pressed && styles.pressed]}>
+                {imageUrl ? (
+                  <Image source={{ uri: imageUrl }} style={styles.productImage} contentFit="cover" />
+                ) : (
+                  <View style={[styles.productImage, styles.productImageFallback]}>
+                    <Ionicons name="fast-food-outline" size={22} color={Colors.text.secondary} />
+                  </View>
+                )}
                 <View style={{ flex: 1 }}>
                   <Text style={styles.productTitle}>{product.product_name}</Text>
                   <Text style={styles.productMeta}>
@@ -386,6 +598,13 @@ export function FoodScreen() {
 
           {cart.map((line) => (
             <View key={line.skuId} style={styles.cartRow}>
+              {line.imageUrl ? (
+                <Image source={{ uri: line.imageUrl }} style={styles.cartImage} contentFit="cover" />
+              ) : (
+                <View style={[styles.cartImage, styles.productImageFallback]}>
+                  <Ionicons name="fast-food-outline" size={16} color={Colors.text.secondary} />
+                </View>
+              )}
               <View style={{ flex: 1 }}>
                 <Text style={styles.productTitle}>{line.productName}</Text>
                 <Text style={styles.productMeta}>{formatPaise(line.unitPricePaise)} each</Text>
@@ -401,6 +620,141 @@ export function FoodScreen() {
               </View>
             </View>
           ))}
+
+          <Text style={styles.sectionLabel}>Fulfilment & delivery location</Text>
+          <View style={styles.modeRow}>
+            {canPickup ? (
+              <Pressable
+                onPress={() => {
+                  setDeliveryType(FoodDeliveryType.SelfPickUp);
+                  setServerTotalPaise(null);
+                }}
+                style={[styles.modeChip, deliveryType === FoodDeliveryType.SelfPickUp && styles.modeChipActive]}>
+                <Text
+                  style={[
+                    styles.modeChipText,
+                    deliveryType === FoodDeliveryType.SelfPickUp && styles.modeChipTextActive,
+                  ]}>
+                  Self pickup
+                </Text>
+              </Pressable>
+            ) : null}
+            {canDeliver ? (
+              <Pressable
+                onPress={() => {
+                  setDeliveryType(FoodDeliveryType.DaDelivery);
+                  setServerTotalPaise(null);
+                  void loadAddresses();
+                  setShowAddressForm(addresses.length === 0);
+                }}
+                style={[styles.modeChip, deliveryType === FoodDeliveryType.DaDelivery && styles.modeChipActive]}>
+                <Text
+                  style={[
+                    styles.modeChipText,
+                    deliveryType === FoodDeliveryType.DaDelivery && styles.modeChipTextActive,
+                  ]}>
+                  Delivery
+                </Text>
+              </Pressable>
+            ) : (
+              <Pressable
+                onPress={() =>
+                  Alert.alert(
+                    'Delivery unavailable',
+                    'This cafe has not enabled delivery in ChangePay SellerApp yet. Use self pickup, or ask the merchant to turn on has_delivery.',
+                  )
+                }
+                style={[styles.modeChip, styles.modeChipDisabled]}>
+                <Text style={styles.modeChipText}>Delivery unavailable</Text>
+              </Pressable>
+            )}
+          </View>
+          {!canDeliver ? (
+            <Note>Delivery location can be chosen after the store enables delivery.</Note>
+          ) : null}
+
+          {deliveryType === FoodDeliveryType.DaDelivery ? (
+            <View style={styles.addressBox}>
+              <Text style={styles.sectionLabel}>Delivery location</Text>
+              {addresses.length === 0 ? (
+                <Note>No saved addresses yet. Add one to place a delivery order.</Note>
+              ) : (
+                addresses.map((addr) => {
+                  const active = selectedAddressId === addr.address_id;
+                  return (
+                    <Pressable
+                      key={addr.address_id}
+                      onPress={() => {
+                        setSelectedAddressId(addr.address_id);
+                        setServerTotalPaise(null);
+                      }}
+                      style={[styles.addressRow, active && styles.addressRowActive]}>
+                      <Ionicons
+                        name={active ? 'radio-button-on' : 'radio-button-off'}
+                        size={18}
+                        color={active ? Colors.primary.main : Colors.text.secondary}
+                      />
+                      <View style={{ flex: 1 }}>
+                        <Text style={styles.productTitle}>{addr.address_name || 'Address'}</Text>
+                        <Text style={styles.productMeta}>{addr.pretty_address || '—'}</Text>
+                      </View>
+                    </Pressable>
+                  );
+                })
+              )}
+              <Pressable
+                onPress={() => setShowAddressForm((v) => !v)}
+                style={({ pressed }) => [styles.secondaryBtn, pressed && styles.pressed]}>
+                <Text style={styles.secondaryBtnText}>
+                  {showAddressForm ? 'Hide address form' : 'Add delivery location'}
+                </Text>
+              </Pressable>
+              {showAddressForm ? (
+                <View style={styles.addressForm}>
+                  <TextInput
+                    value={addressName}
+                    onChangeText={setAddressName}
+                    placeholder="Label (Hostel / Room)"
+                    placeholderTextColor={Colors.text.tertiary}
+                    style={styles.noteInput}
+                  />
+                  <TextInput
+                    value={house}
+                    onChangeText={setHouse}
+                    placeholder="House / Block"
+                    placeholderTextColor={Colors.text.tertiary}
+                    style={styles.noteInput}
+                  />
+                  <TextInput
+                    value={prettyAddress}
+                    onChangeText={setPrettyAddress}
+                    placeholder="Full address"
+                    placeholderTextColor={Colors.text.tertiary}
+                    style={styles.noteInput}
+                  />
+                  <TextInput
+                    value={landmark}
+                    onChangeText={setLandmark}
+                    placeholder="Landmark"
+                    placeholderTextColor={Colors.text.tertiary}
+                    style={styles.noteInput}
+                  />
+                  <Pressable
+                    disabled={busy}
+                    onPress={() => void saveAddress()}
+                    style={({ pressed }) => [
+                      styles.secondaryBtn,
+                      pressed && styles.pressed,
+                      busy && styles.disabled,
+                    ]}>
+                    <Text style={styles.secondaryBtnText}>
+                      {busy ? 'Saving…' : 'Save location'}
+                    </Text>
+                  </Pressable>
+                </View>
+              ) : null}
+            </View>
+          ) : null}
 
           <TextInput
             value={note}
@@ -437,9 +791,53 @@ export function FoodScreen() {
               busy && styles.disabled,
             ]}>
             <Text style={styles.primaryBtnText}>
-              {busy ? 'Placing order…' : 'Place self-pickup order (COD)'}
+              {busy ? 'Starting payment…' : 'Pay with Razorpay'}
             </Text>
           </Pressable>
+        </>
+      ) : null}
+
+      {!loading && step === 'pay' && pendingOrder ? (
+        <>
+          <Pressable
+            accessibilityRole="button"
+            onPress={() => setStep(selected ? 'menu' : 'stores')}
+            style={styles.backLink}>
+            <Ionicons name="chevron-back" size={16} color={Colors.text.accent} />
+            <Text style={styles.backLinkText}>Back</Text>
+          </Pressable>
+          <View style={styles.payCard}>
+            <Text style={styles.productTitle}>
+              Order {pendingOrder.order_short_number || pendingOrder.order_id.slice(0, 8)}
+            </Text>
+            <Text style={styles.productMeta}>
+              Amount {formatPaise(pendingOrder.payment_info?.amount ?? pendingOrder.order_total)} ·{' '}
+              {(pendingOrder.payment_info?.status || 'INITIATED').toUpperCase()} ·{' '}
+              {pendingOrder.delivery_type || deliveryType}
+            </Text>
+            <Pressable
+              accessibilityRole="button"
+              disabled={busy}
+              onPress={() => void resumeRazorpay()}
+              style={({ pressed }) => [
+                styles.primaryBtn,
+                pressed && styles.pressed,
+                busy && styles.disabled,
+              ]}>
+              <Text style={styles.primaryBtnText}>
+                {busy ? 'Opening…' : 'Pay with Razorpay'}
+              </Text>
+            </Pressable>
+            <Pressable
+              accessibilityRole="button"
+              disabled={busy}
+              onPress={() => void refreshPaymentStatus()}
+              style={({ pressed }) => [styles.secondaryBtn, pressed && styles.pressed]}>
+              <Text style={styles.secondaryBtnText}>
+                {busy ? 'Checking…' : 'Refresh payment status'}
+              </Text>
+            </Pressable>
+          </View>
         </>
       ) : null}
     </CampusScreen>
@@ -463,13 +861,31 @@ function createStyles(Colors: ColorTokens) {
       flexDirection: 'row',
       alignItems: 'center',
       gap: 12,
-      paddingVertical: 14,
-      paddingHorizontal: 14,
+      paddingVertical: 12,
+      paddingHorizontal: 12,
       borderRadius: 14,
       borderWidth: 1,
       borderColor: Colors.border.subtle,
       backgroundColor: Colors.background.surface,
       marginBottom: 10,
+    },
+    productImage: {
+      width: 56,
+      height: 56,
+      borderRadius: 12,
+      backgroundColor: Colors.background.input,
+    },
+    productImageFallback: {
+      alignItems: 'center',
+      justifyContent: 'center',
+      borderWidth: 1,
+      borderColor: Colors.border.subtle,
+    },
+    cartImage: {
+      width: 44,
+      height: 44,
+      borderRadius: 10,
+      backgroundColor: Colors.background.input,
     },
     productTitle: {
       fontFamily: Typography.semiBold,
@@ -514,9 +930,68 @@ function createStyles(Colors: ColorTokens) {
       minWidth: 18,
       textAlign: 'center',
     },
+    sectionLabel: {
+      marginTop: 16,
+      marginBottom: 8,
+      fontFamily: Typography.semiBold,
+      fontSize: 13,
+      color: Colors.text.secondary,
+      textTransform: 'uppercase',
+      letterSpacing: 0.6,
+    },
+    modeRow: {
+      flexDirection: 'row',
+      gap: 8,
+      marginBottom: 8,
+    },
+    modeChip: {
+      borderRadius: 999,
+      borderWidth: 1,
+      borderColor: Colors.border.subtle,
+      paddingHorizontal: 14,
+      paddingVertical: 8,
+      backgroundColor: Colors.background.surface,
+    },
+    modeChipActive: {
+      borderColor: Colors.primary.main,
+      backgroundColor: Colors.primary.main,
+    },
+    modeChipDisabled: {
+      opacity: 0.55,
+    },
+    modeChipText: {
+      fontFamily: Typography.semiBold,
+      fontSize: 13,
+      color: Colors.text.secondary,
+    },
+    modeChipTextActive: {
+      color: Colors.text.onBrand ?? '#fff',
+    },
+    addressBox: {
+      marginTop: 4,
+      marginBottom: 8,
+    },
+    addressRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 10,
+      paddingVertical: 12,
+      paddingHorizontal: 12,
+      borderRadius: 12,
+      borderWidth: 1,
+      borderColor: Colors.border.subtle,
+      backgroundColor: Colors.background.surface,
+      marginBottom: 8,
+    },
+    addressRowActive: {
+      borderColor: Colors.primary.main,
+    },
+    addressForm: {
+      marginTop: 4,
+    },
     noteInput: {
-      marginTop: 14,
-      marginBottom: 10,
+      marginTop: 10,
+      marginBottom: 4,
       borderWidth: 1,
       borderColor: Colors.border.subtle,
       borderRadius: 12,
@@ -541,6 +1016,13 @@ function createStyles(Colors: ColorTokens) {
       fontFamily: Typography.semiBold,
       fontSize: 14,
       color: Colors.text.primary,
+    },
+    payCard: {
+      borderRadius: 14,
+      borderWidth: 1,
+      borderColor: Colors.border.subtle,
+      backgroundColor: Colors.background.surface,
+      padding: 16,
     },
     primaryBtn: {
       marginTop: 16,

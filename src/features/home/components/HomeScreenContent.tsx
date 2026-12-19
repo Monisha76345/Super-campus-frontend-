@@ -18,7 +18,15 @@ import { HomeBottomTabs, TabKey } from './HomeBottomTabs';
 import { HomeHeader } from './HomeHeader';
 import { QuickActionCategories } from './QuickActionCategories';
 import { StatusCardsGrid } from './StatusCardsGrid';
-import { outpassApi, openTab, OutpassItem, AlumniApprovalModal, CsvDirectoryImportModal, OutpassStatus } from '@/features/campus';
+import {
+  outpassApi,
+  openTab,
+  OutpassItem,
+  AlumniApprovalModal,
+  CsvDirectoryImportModal,
+  ParentPhoneEditModal,
+  OutpassStatus,
+} from '@/features/campus';
 
 function formatPassTime(isoString: string): string {
   try {
@@ -48,12 +56,14 @@ export function HomeScreenContent() {
   const [activeTab] = useState<TabKey>(TabKey.Home);
   const [showCsvModal, setShowCsvModal] = useState(false);
   const [showAlumniModal, setShowAlumniModal] = useState(false);
+  const [showParentPhoneModal, setShowParentPhoneModal] = useState(false);
 
   const roleNormalized = (user?.role || '').toLowerCase();
   const isSuperAdmin =
     roleNormalized === 'superadmin' ||
     roleNormalized === 'admin' ||
     roleNormalized === 'campus_admin';
+  const canEditParentPhone = isSuperAdmin || roleNormalized === 'warden';
 
   const fetchData = useCallback(async () => {
     if (!user?.token || !user?.tenantId) return;
@@ -153,7 +163,7 @@ export function HomeScreenContent() {
 
             <Text style={styles.superAdminTitle}>Campus Administration & Governance</Text>
             <Text style={styles.superAdminSubtitle}>
-              Manage campus members, approve pending alumni mobile claims, and batch onboard directory entries.
+              Manage campus members, approve pending alumni mobile claims, update parent phones for outpass SMS, and batch onboard directory entries.
             </Text>
 
             {/* Action 1: Alumni Approvals */}
@@ -170,7 +180,25 @@ export function HomeScreenContent() {
               <Ionicons name="chevron-forward" size={18} color="#10B981" />
             </Pressable>
 
-            {/* Action 2: CSV Directory Importer */}
+            {/* Action 2: Parent Phone for outpass SMS */}
+            <Pressable
+              onPress={() => setShowParentPhoneModal(true)}
+              style={({ pressed }) => [
+                styles.csvUploadButton,
+                { marginBottom: 10, borderColor: 'rgba(245, 158, 11, 0.35)' },
+                pressed && styles.pressed,
+              ]}>
+              <View style={[styles.csvIconCircle, { backgroundColor: '#F59E0B' }]}>
+                <Ionicons name="call" size={18} color="#FFFFFF" />
+              </View>
+              <View style={styles.csvButtonTextWrapper}>
+                <Text style={styles.csvButtonTitle}>Parent Phone (Outpass SMS)</Text>
+                <Text style={styles.csvButtonSub}>Look up USN and update official parent contact</Text>
+              </View>
+              <Ionicons name="chevron-forward" size={18} color="#F59E0B" />
+            </Pressable>
+
+            {/* Action 3: CSV Directory Importer */}
             <Pressable
               onPress={() => setShowCsvModal(true)}
               style={({ pressed }) => [styles.csvUploadButton, pressed && styles.pressed]}>
@@ -185,6 +213,30 @@ export function HomeScreenContent() {
             </Pressable>
           </View>
         )}
+
+        {/* Warden-only: parent phone editor when not shown in super-admin card */}
+        {!isSuperAdmin && canEditParentPhone ? (
+          <Pressable
+            onPress={() => setShowParentPhoneModal(true)}
+            style={({ pressed }) => [
+              styles.csvUploadButton,
+              {
+                marginBottom: 12,
+                borderColor: 'rgba(245, 158, 11, 0.35)',
+                backgroundColor: '#0F172A',
+              },
+              pressed && styles.pressed,
+            ]}>
+            <View style={[styles.csvIconCircle, { backgroundColor: '#F59E0B' }]}>
+              <Ionicons name="call" size={18} color="#FFFFFF" />
+            </View>
+            <View style={styles.csvButtonTextWrapper}>
+              <Text style={styles.csvButtonTitle}>Parent Phone (Outpass SMS)</Text>
+              <Text style={styles.csvButtonSub}>Look up USN and update official parent contact</Text>
+            </View>
+            <Ionicons name="chevron-forward" size={18} color="#F59E0B" />
+          </Pressable>
+        ) : null}
 
         {/* 1. Greeting Banner with Learn Build Belong motto */}
         <GreetingBanner
@@ -311,6 +363,11 @@ export function HomeScreenContent() {
       <AlumniApprovalModal
         visible={showAlumniModal}
         onClose={() => setShowAlumniModal(false)}
+      />
+
+      <ParentPhoneEditModal
+        visible={showParentPhoneModal}
+        onClose={() => setShowParentPhoneModal(false)}
       />
     </View>
   );

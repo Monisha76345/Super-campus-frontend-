@@ -20,6 +20,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { ColorTokens, Typography, useAppTheme } from '@/theme';
 
+import { mediaPreviewUrl } from '@/lib/api/media-upload';
 import { useAuthSession } from '@/features/auth';
 import { startDirectChatApi } from '@/features/chat';
 import {
@@ -36,6 +37,13 @@ import {
 } from '../api/connect-api';
 import { ClubProfileModal } from '../components/ClubProfileModal';
 import { EventDetailModal } from '../components/EventDetailModal';
+
+function eventBannerUri(event: CampusEvent): string | null {
+  if (event.bannerUrl) return event.bannerUrl;
+  if (!event.bannerKey) return null;
+  if (/^https?:\/\//i.test(event.bannerKey)) return event.bannerKey;
+  return mediaPreviewUrl(event.bannerKey);
+}
 
 interface ConnectFeedScreenProps {
   campusName: string;
@@ -227,15 +235,15 @@ export function ConnectFeedScreen({
       onPress={() => setSelectedEvent(item)}
       style={({ pressed }) => [styles.card, pressed && styles.cardPressed]}>
       {/* Banner Preview if present */}
-      {(item.bannerUrl || item.bannerKey) && (
+      {eventBannerUri(item) ? (
         <View style={styles.eventBannerFrame}>
           <Image
-            source={{ uri: item.bannerUrl || item.bannerKey || '' }}
+            source={{ uri: eventBannerUri(item)! }}
             style={styles.eventBannerImage}
             resizeMode="cover"
           />
         </View>
-      )}
+      ) : null}
 
       <View style={styles.cardHeaderRow}>
         <View style={styles.eventBadge}>

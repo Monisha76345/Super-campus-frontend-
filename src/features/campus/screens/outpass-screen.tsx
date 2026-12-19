@@ -53,7 +53,8 @@ export function OutpassScreen() {
   const [passType, setPassType] = useState<PassType>(PassType.Outpass);
   const [destination, setDestination] = useState('');
   const [reason, setReason] = useState('');
-  const [parentPhone, setParentPhone] = useState('+91 98765 43210');
+  const [parentPhone, setParentPhone] = useState<string | null>(null);
+  const [parentPhoneLoading, setParentPhoneLoading] = useState(false);
   const [departureTime, setDepartureTime] = useState<Date | null>(null);
   const [returnTime, setReturnTime] = useState<Date | null>(null);
 
@@ -95,9 +96,31 @@ export function OutpassScreen() {
     }
   }, [user, isAdmin]);
 
+  const fetchPrefill = useCallback(async () => {
+    if (!user?.token || !user?.tenantId || isAdmin) {
+      return;
+    }
+    try {
+      setParentPhoneLoading(true);
+      const prefill = await outpassApi.getPrefill({
+        token: user.token,
+        tenantId: user.tenantId,
+      });
+      setParentPhone(prefill.parentPhone?.trim() || null);
+    } catch {
+      setParentPhone(null);
+    } finally {
+      setParentPhoneLoading(false);
+    }
+  }, [user, isAdmin]);
+
   useEffect(() => {
     fetchRequests();
   }, [fetchRequests]);
+
+  useEffect(() => {
+    fetchPrefill();
+  }, [fetchPrefill]);
 
   const handleReview = async (id: string, status: 'APPROVED' | 'REJECTED', note?: string) => {
     if (!user?.token || !user?.tenantId) return;
@@ -250,7 +273,6 @@ export function OutpassScreen() {
         reason: reason.trim(),
         departureTime: departureTime.toISOString(),
         returnTime: returnTime.toISOString(),
-        parentPhone: parentPhone.trim() || undefined,
       };
 
       if (!user?.token || !user?.tenantId) {
@@ -594,9 +616,17 @@ export function OutpassScreen() {
                     <Text style={styles.lockedBadgeText}>NON-EDITABLE</Text>
                   </View>
                 </View>
-                <Text style={styles.lockedParentValue}>{parentPhone}</Text>
+                {parentPhoneLoading ? (
+                  <ActivityIndicator size="small" color="#F59E0B" style={{ alignSelf: 'flex-start', marginVertical: 6 }} />
+                ) : (
+                  <Text style={[styles.lockedParentValue, !parentPhone && styles.lockedParentValueMissing]}>
+                    {parentPhone || 'Not registered'}
+                  </Text>
+                )}
                 <Text style={styles.lockedParentHint}>
-                  Official hostel record linked to student admission. Cannot be modified by students. Automatic gate exit & return SMS notifications will be dispatched here.
+                  {parentPhone
+                    ? 'Official hostel record from campus directory. Cannot be modified by students. Automatic gate exit & return SMS notifications will be sent here.'
+                    : 'No parent phone on your campus directory record. Ask your warden or campus admin to update it before gate SMS alerts can be sent.'}
                 </Text>
               </View>
 
@@ -2265,6 +2295,10 @@ function createStyles(Colors: ColorTokens) {
       fontSize: 15,
       color: Colors.text.primary,
       marginBottom: 4,
+    },
+    lockedParentValueMissing: {
+      color: Colors.status.error,
+      fontFamily: Typography.medium,
     },
     lockedParentHint: {
       fontFamily: Typography.regular,

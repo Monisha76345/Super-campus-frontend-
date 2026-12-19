@@ -19,6 +19,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { ColorTokens, Typography, useAppTheme } from '@/theme';
 
+import { uploadMediaAsset } from '@/lib/api/media-upload';
 import { openGlobalImageCropper } from '@/components/ui';
 import { CreateEventPayload } from '../types/connect-types';
 import { createEventApi } from '../api/connect-api';
@@ -143,6 +144,19 @@ export function CreateEventScreen({
 
     setLoading(true);
     try {
+      let bannerKey: string | undefined;
+      if (bannerUri) {
+        const uploaded = await uploadMediaAsset(
+          bannerUri,
+          token,
+          tenantId,
+          'image/jpeg',
+          'connect',
+          'event-banner',
+        );
+        bannerKey = uploaded.key;
+      }
+
       const payload: CreateEventPayload = {
         title: title.trim(),
         description: description.trim(),
@@ -150,7 +164,7 @@ export function CreateEventScreen({
         startsAt: startsAt.trim(),
         endsAt: endsAt.trim(),
         capacity: capacity.trim() ? parseInt(capacity.trim(), 10) : undefined,
-        bannerUrl: bannerUri || undefined,
+        bannerKey,
       };
 
       await createEventApi(token, tenantId, payload);

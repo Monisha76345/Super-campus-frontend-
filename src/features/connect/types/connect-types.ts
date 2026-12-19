@@ -145,7 +145,8 @@ export interface CreateEventPayload {
   startsAt: string;
   endsAt: string;
   capacity?: number;
-  bannerUrl?: string;
+  /** MinIO storage key from document-uploader */
+  bannerKey?: string;
 }
 
 export interface CreateOpportunityPayload {

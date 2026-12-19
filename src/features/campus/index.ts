@@ -10,6 +10,7 @@ export {
 export { outpassApi } from './api/outpass-api';
 export { AlumniApprovalModal } from './components/admin/AlumniApprovalModal';
 export { CsvDirectoryImportModal } from './components/admin/CsvDirectoryImportModal';
+export { ParentPhoneEditModal } from './components/admin/ParentPhoneEditModal';
 export { CourtPassModal } from './components/sports/CourtPassModal';
 export {
   DIRECTORY_EXCEL_TEMPLATE_FILENAME,

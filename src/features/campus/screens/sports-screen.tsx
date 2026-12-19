@@ -1,10 +1,9 @@
 import { TabKey } from '@/features/home';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { resolveTenantId } from '@/lib/config/tenant';
 import {
-  ActivityIndicator,
   Pressable,
   RefreshControl,
   ScrollView,

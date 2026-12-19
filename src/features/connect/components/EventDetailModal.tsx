@@ -17,6 +17,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ColorTokens, Typography, useAppTheme } from '@/theme';
 
 import { useAuthSession } from '@/features/auth';
+import { mediaPreviewUrl } from '@/lib/api/media-upload';
 import { resolveCampusLabel } from '@/lib/config/tenant';
 import { CampusEvent } from '../types/connect-types';
 
@@ -68,7 +69,12 @@ export function EventDetailModal({
     }
   };
 
-  const bannerSource = event.bannerUrl || (event.bannerKey ? { uri: event.bannerKey } : null);
+  const bannerUri = (() => {
+    if (event.bannerUrl) return event.bannerUrl;
+    if (!event.bannerKey) return null;
+    if (/^https?:\/\//i.test(event.bannerKey)) return event.bannerKey;
+    return mediaPreviewUrl(event.bannerKey);
+  })();
 
   return (
     <Modal
@@ -94,12 +100,8 @@ export function EventDetailModal({
           showsVerticalScrollIndicator={false}
           contentContainerStyle={[styles.scrollContent, { paddingBottom: insets.bottom + 90 }]}>
           {/* Hero Banner / Poster */}
-          {bannerSource ? (
-            <Image
-              source={typeof bannerSource === 'string' ? { uri: bannerSource } : bannerSource}
-              style={styles.bannerImage}
-              resizeMode="cover"
-            />
+          {bannerUri ? (
+            <Image source={{ uri: bannerUri }} style={styles.bannerImage} resizeMode="cover" />
           ) : (
             <View style={styles.placeholderBanner}>
               <Ionicons name="calendar" size={54} color="#38BDF8" />

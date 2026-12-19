@@ -1,4 +1,5 @@
 import { apiRequest } from '@/lib/api/api-client';
+import { mediaPreviewUrl } from '@/lib/api/media-upload';
 import {
   CampusClub,
   CampusEvent,
@@ -9,12 +10,23 @@ import {
   OpportunityType,
 } from '../types/connect-types';
 
+function withEventBannerUrl(event: CampusEvent): CampusEvent {
+  if (event.bannerUrl) return event;
+  if (!event.bannerKey) return event;
+  // Already a full URL (legacy / absolute keys)
+  if (/^https?:\/\//i.test(event.bannerKey)) {
+    return { ...event, bannerUrl: event.bannerKey };
+  }
+  return { ...event, bannerUrl: mediaPreviewUrl(event.bannerKey) };
+}
+
 export async function fetchEventsApi(token: string, tenantId: string): Promise<CampusEvent[]> {
-  return apiRequest<CampusEvent[]>('/connect/events', {
+  const events = await apiRequest<CampusEvent[]>('/connect/events', {
     method: 'GET',
     token,
     tenantId,
   });
+  return (events || []).map(withEventBannerUrl);
 }
 
 export async function createEventApi(
@@ -22,12 +34,13 @@ export async function createEventApi(
   tenantId: string,
   payload: CreateEventPayload,
 ): Promise<CampusEvent> {
-  return apiRequest<CampusEvent>('/connect/events', {
+  const event = await apiRequest<CampusEvent>('/connect/events', {
     method: 'POST',
     token,
     tenantId,
     body: payload,
   });
+  return withEventBannerUrl(event);
 }
 
 export async function fetchClubsApi(token: string, tenantId: string): Promise<CampusClub[]> {

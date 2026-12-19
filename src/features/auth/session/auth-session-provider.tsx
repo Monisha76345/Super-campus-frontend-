@@ -4,21 +4,19 @@ import { AppState, AppStateStatus } from 'react-native';
 import { authEvents } from '@/lib/api/auth-events';
 import { sessionStorage } from '@/lib/storage/session-storage';
 
-import { UserSession } from '@/features/auth/types/auth.types';
+import { SESSION_IDLE_LIMIT_MS } from '@/features/auth/constants/auth.constants';
+import type { UserSession } from '@/features/auth/types/auth.types';
 
-// 7 days in milliseconds: 7 * 24 * 60 * 60 * 1000 = 604,800,000 ms
-export const SEVEN_DAYS_MS = 7 * 24 * 60 * 60 * 1000;
-
-interface AuthSessionContextValue {
+type AuthSessionContextValue = {
   user: UserSession | null;
   isReady: boolean;
   sessionExpired: boolean;
   clearSessionExpired: () => void;
   signIn: (session: UserSession, remember: boolean) => Promise<void>;
   signOut: () => Promise<void>;
-}
+};
 
-export const AuthSessionContext = createContext<AuthSessionContextValue | null>(null);
+const AuthSessionContext = createContext<AuthSessionContextValue | null>(null);
 
 export function AuthSessionProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<UserSession | null>(null);
@@ -38,7 +36,7 @@ export function AuthSessionProvider({ children }: { children: React.ReactNode })
     const lastActivity = saved.lastActiveAt || saved.lastLoginAt;
 
     // If more than 7 days have elapsed since last login/activity, session is expired
-    if (!lastActivity || now - lastActivity >= SEVEN_DAYS_MS) {
+    if (!lastActivity || now - lastActivity >= SESSION_IDLE_LIMIT_MS) {
       await sessionStorage.clear();
       setSessionExpired(true);
       return null;

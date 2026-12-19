@@ -1,51 +1,33 @@
+import type { z } from 'zod';
+
+import type {
+  accountDeletionReasonSchema,
+  campusProfileSchema,
+  deleteAccountResultSchema,
+  educationEntrySchema,
+  educationFormSchema,
+  experienceEntrySchema,
+  experienceFormSchema,
+  skillEntrySchema,
+} from '@/features/profile/schemas/profile.schema';
 import type { ProfileVisibility, ResidencyStatus } from '@/features/profile/constants/profile.constants';
 
-export interface EducationEntry {
-  id: string;
-  school: string;
-  degree: string;
-  startDate: string | null;
-  endDate: string | null;
-  visibility: ProfileVisibility;
-}
+export type EducationEntry = z.infer<typeof educationEntrySchema>;
+export type ExperienceEntry = z.infer<typeof experienceEntrySchema>;
+export type SkillEntry = z.infer<typeof skillEntrySchema>;
+export type CampusProfile = z.infer<typeof campusProfileSchema>;
+export type AccountDeletionReason = z.infer<typeof accountDeletionReasonSchema>;
+export type DeleteAccountResult = z.infer<typeof deleteAccountResultSchema>;
+export type EducationInput = z.infer<typeof educationFormSchema>;
+export type ExperienceInput = z.infer<typeof experienceFormSchema>;
 
-export interface ExperienceEntry {
-  id: string;
-  employer: string;
-  title: string;
-  startDate: string | null;
-  endDate: string | null;
-  current: boolean;
-  visibility: ProfileVisibility;
-}
+export type DeleteAccountPayload = {
+  reason: AccountDeletionReason;
+  reasonDetail?: string;
+  confirmed: boolean;
+};
 
-export interface SkillEntry {
-  id: string;
-  name: string;
-}
-
-export interface CampusProfile {
-  id: string;
-  usn: string;
-  collegeEmail: string;
-  role: string;
-  department: string | null;
-  batch: string | null;
-  firstName: string | null;
-  lastName: string | null;
-  handle: string | null;
-  graduationYear: number | null;
-  visibility: ProfileVisibility;
-  residency: ResidencyStatus;
-  bio: string | null;
-  photoDocumentId: number | null;
-  photoKey: string | null;
-  education: EducationEntry[];
-  experience: ExperienceEntry[];
-  skills: SkillEntry[];
-}
-
-export interface ProfileUpdate {
+export type ProfileUpdate = {
   firstName?: string;
   lastName?: string;
   handle?: string;
@@ -57,21 +39,4 @@ export interface ProfileUpdate {
   batch?: string;
   usn?: string;
   collegeEmail?: string;
-}
-
-export interface EducationInput {
-  school: string;
-  degree: string;
-  startDate?: string;
-  endDate?: string;
-  visibility?: ProfileVisibility;
-}
-
-export interface ExperienceInput {
-  employer: string;
-  title: string;
-  startDate?: string;
-  endDate?: string;
-  current?: boolean;
-  visibility?: ProfileVisibility;
-}
+};

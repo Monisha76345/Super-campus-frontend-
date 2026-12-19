@@ -1,12 +1,10 @@
 import * as ImagePicker from 'expo-image-picker';
-import { uploadMediaToServer } from '@/lib/api/media-upload';
 import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
 import { StatusBar } from 'expo-status-bar';
-import React, { useMemo, useState, useEffect } from 'react';
+import { useMemo, useState } from 'react';
 import {
   ActivityIndicator,
-  Alert,
   FlatList,
   Modal,
   Platform,
@@ -19,27 +17,31 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { ColorTokens } from '@/constants/colors';
+import type { ColorTokens } from '@/constants/colors';
 import { Typography } from '@/constants/fonts';
+import { useAuthedImageSource } from '@/features/auth';
 import { useAppTheme } from '@/theme/app-theme';
-import { openGlobalImageCropper } from '@/components/ui';
+import { openGlobalImageCropper, useAppAlert } from '@/components/ui';
+import { useMediaUpload } from '@/hooks/use-media-upload';
+import { errorMessage as toMessage } from '@/lib/api/error-message';
+import { firstIssueMessage } from '@/lib/validation/field-errors';
 import { profilePhotoUri } from '@/lib/api/media-upload';
-import { createGroupChatApi, searchUsersApi } from '@/features/chat/api/chat-api';
-import { ChatThread, SearchUser } from '@/features/chat/types/chat.types';
+import { useChatActions } from '@/features/chat/hooks/use-chat-actions';
+import { useDebouncedUserSearch } from '@/features/chat/hooks/use-debounced-user-search';
+import { createGroupFormSchema } from '@/features/chat/schemas/chat.schema';
+import type { ChatThread, SearchUser } from '@/features/chat/types/chat.types';
 
-interface CreateGroupModalProps {
+const GROUP_PHOTO_QUALITY = 0.9;
+
+type CreateGroupModalProps = {
   visible: boolean;
-  token: string;
-  tenantId: string;
   directoryUsers: SearchUser[];
   onClose: () => void;
   onGroupCreated: (thread: ChatThread) => void;
-}
+};
 
 export function CreateGroupModal({
   visible,
-  token,
-  tenantId,
   directoryUsers,
   onClose,
   onGroupCreated,
@@ -48,67 +50,29 @@ export function CreateGroupModal({
   const { scheme, colors: Colors } = useAppTheme();
   const isDark = scheme === 'dark';
   const styles = useMemo(() => createStyles(Colors, isDark), [Colors, isDark]);
+  const imageSource = useAuthedImageSource();
+
+  const { showAlert } = useAppAlert();
+  const chatActions = useChatActions();
+  const mediaUpload = useMediaUpload();
 
   const [groupName, setGroupName] = useState('');
   const [groupPhotoUri, setGroupPhotoUri] = useState<string | null>(null);
   const [groupPhotoKey, setGroupPhotoKey] = useState<string | null>(null);
-  const [uploadingPhoto, setUploadingPhoto] = useState(false);
+  const uploadingPhoto = mediaUpload.upload.isPending;
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedUsers, setSelectedUsers] = useState<SearchUser[]>([]);
-  const [searching, setSearching] = useState(false);
-  const [searchResults, setSearchResults] = useState<SearchUser[]>([]);
-  const [creating, setCreating] = useState(false);
+  const { results: searchResults, isSearching: searching } = useDebouncedUserSearch(searchQuery);
+  const creating = chatActions.createGroup.isPending;
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
-
-  // Reset state on open/close
-  useEffect(() => {
-    if (visible) {
-      setGroupName('');
-      setGroupPhotoUri(null);
-      setGroupPhotoKey(null);
-      setSearchQuery('');
-      setSelectedUsers([]);
-      setSearchResults([]);
-      setErrorMessage(null);
-    }
-  }, [visible]);
-
-  // Search members live debounce
-  useEffect(() => {
-    const clean = searchQuery.trim();
-    if (!clean) {
-      setSearchResults([]);
-      setSearching(false);
-      return;
-    }
-
-    setSearching(true);
-    const timer = setTimeout(async () => {
-      try {
-        const results = await searchUsersApi(token, tenantId, clean);
-        setSearchResults(results);
-      } catch (err) {
-        console.warn('Search members error:', err);
-      } finally {
-        setSearching(false);
-      }
-    }, 250);
-
-    return () => clearTimeout(timer);
-  }, [searchQuery, token, tenantId]);
 
   const displayedUsers = searchQuery.trim().length > 0 ? searchResults : directoryUsers;
 
   const toggleSelectUser = (user: SearchUser) => {
     setErrorMessage(null);
-    setSelectedUsers((prev) => {
-      const exists = prev.some((u) => u.userId === user.userId);
-      if (exists) {
-        return prev.filter((u) => u.userId !== user.userId);
-      } else {
-        return [...prev, user];
-      }
-    });
+    setSelectedUsers((prev) =>
+      prev.some((u) => u.userId === user.userId) ? prev.filter((u) => u.userId !== user.userId) : [...prev, user],
+    );
   };
 
   const removeSelectedUser = (userId: string) => {
@@ -118,62 +82,48 @@ export function CreateGroupModal({
   const handlePickGroupPhoto = async () => {
     try {
       const result = await ImagePicker.launchImageLibraryAsync({
-        mediaTypes: ImagePicker.MediaTypeOptions.Images,
+        mediaTypes: ['images'],
         allowsEditing: false,
-        quality: 0.9,
+        quality: GROUP_PHOTO_QUALITY,
       });
-      if (!result.canceled && result.assets[0]?.uri) {
-        const pickedUri = result.assets[0].uri;
+      const pickedUri = result.assets?.[0]?.uri;
+      if (!result.canceled && pickedUri) {
         openGlobalImageCropper({
           uri: pickedUri,
           aspect: [1, 1],
           title: 'Crop Group Photo',
           onCrop: async (croppedUri) => {
-            setUploadingPhoto(true);
             try {
-              const uploadedUrl = await uploadMediaToServer(
-                croppedUri,
-                token,
-                tenantId,
-                'image/jpeg',
-                'chat_group',
-              );
+              const uploaded = await mediaUpload.upload.mutate({ uri: croppedUri, entityType: 'chat_group' });
               setGroupPhotoUri(croppedUri);
-              setGroupPhotoKey(uploadedUrl);
-            } catch (e: any) {
-              Alert.alert('Photo Error', e?.message || 'Could not upload group photo.');
-            } finally {
-              setUploadingPhoto(false);
+              setGroupPhotoKey(uploaded.url);
+            } catch (err) {
+              showAlert('Photo Error', toMessage(err, 'Could not upload group photo.'), 'error');
             }
           },
         });
       }
-    } catch (e: any) {
-      Alert.alert('Photo Error', e?.message || 'Could not pick group photo.');
+    } catch (err) {
+      showAlert('Photo Error', toMessage(err, 'Could not pick group photo.'), 'error');
     }
   };
 
   const handleCreateGroup = async () => {
-    const trimmedName = groupName.trim();
-    if (!trimmedName) {
-      setErrorMessage('Please enter a group name');
-      return;
-    }
-    if (selectedUsers.length === 0) {
-      setErrorMessage('Please select at least 1 member to add to the group');
+    const parsed = createGroupFormSchema.safeParse({
+      name: groupName,
+      memberUserIds: selectedUsers.map((u) => u.userId),
+      photoKey: groupPhotoKey ?? undefined,
+    });
+    if (!parsed.success) {
+      setErrorMessage(firstIssueMessage(parsed.error));
       return;
     }
 
-    setCreating(true);
     setErrorMessage(null);
     try {
-      const memberUserIds = selectedUsers.map((u) => u.userId);
-      const newThread = await createGroupChatApi(token, tenantId, trimmedName, memberUserIds, groupPhotoKey || undefined);
-      onGroupCreated(newThread);
-    } catch (err: any) {
-      setErrorMessage(err?.message || 'Failed to create group. Please try again.');
-    } finally {
-      setCreating(false);
+      onGroupCreated(await chatActions.createGroup.mutate(parsed.data));
+    } catch (err) {
+      setErrorMessage(toMessage(err, 'Failed to create group. Please try again.'));
     }
   };
 
@@ -194,13 +144,7 @@ export function CreateGroupModal({
         <View style={styles.avatarCircle}>
           {photoUri ? (
             <Image
-              source={{
-                uri: photoUri,
-                headers: {
-                  Authorization: `Bearer ${token}`,
-                  'X-Tenant-Id': tenantId || 'nmit',
-                },
-              }}
+              source={imageSource(photoUri)}
               style={styles.avatarImage}
               contentFit="cover"
               transition={150}

@@ -8,6 +8,8 @@ export type AsyncResource<T> = {
   isRefreshing: boolean;
   error: string | null;
   refetch: () => Promise<void>;
+  /** Background reload (polling, after a mutation) that keeps the pull-to-refresh spinner hidden. */
+  revalidate: () => Promise<void>;
   /** Local patch after a mutation, so only the changed data is refreshed. */
   setData: (update: SetStateAction<T | undefined>) => void;
 };
@@ -61,6 +63,10 @@ export function useAsyncResource<T>(load: Loader<T> | null, fallbackError: strin
     setIsRefreshing(false);
   }, [load, fetchInto]);
 
+  const revalidate = useCallback(async () => {
+    if (load) await fetchInto(load);
+  }, [load, fetchInto]);
+
   const setData = useCallback((update: SetStateAction<T | undefined>) => {
     setSettled((prev) => ({
       ...prev,
@@ -76,6 +82,7 @@ export function useAsyncResource<T>(load: Loader<T> | null, fallbackError: strin
     isRefreshing,
     error: isCurrent ? settled.error : null,
     refetch,
+    revalidate,
     setData,
   };
 }

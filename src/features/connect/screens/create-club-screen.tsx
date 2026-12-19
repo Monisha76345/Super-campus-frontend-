@@ -1,8 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
-import React, { useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   ActivityIndicator,
-  Alert,
   KeyboardAvoidingView,
   Platform,
   Pressable,
@@ -14,35 +13,34 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { ColorTokens } from '@/constants/colors';
+import type { ColorTokens } from '@/constants/colors';
 import { Typography } from '@/constants/fonts';
 import { useAppTheme } from '@/theme/app-theme';
-import { useAuthSession } from '@/features/auth';
-import { CreateClubAchievementPayload, CreateClubPayload } from '@/features/connect/types/connect.types';
-import { createClubApi } from '@/features/connect/api/connect-api';
+import { useAppAlert } from '@/components/ui';
+import { hasAnyRole, useAuthSession } from '@/features/auth';
+import {
+  CLUB_ACHIEVEMENT_BADGE,
+  CLUB_CATEGORIES,
+  CLUB_CREATOR_ROLES,
+} from '@/features/connect/constants/connect.constants';
+import { useConnectActions } from '@/features/connect/hooks/use-connect-actions';
+import { createClubFormSchema } from '@/features/connect/schemas/connect.schema';
+import { errorMessage } from '@/lib/api/error-message';
+import { firstIssueMessage } from '@/lib/validation/field-errors';
 
-interface CreateClubScreenProps {
+const ACHIEVEMENT_BULLET = /^[•\-*]\s*/;
+const ACHIEVEMENT_YEAR = String(new Date().getFullYear());
+
+type CreateClubScreenProps = {
   campusName: string;
-  token: string;
-  tenantId: string;
   onBack: () => void;
   onClubCreated: () => void;
-}
+};
 
-const CATEGORIES = [
-  'Technical',
-  'Coding',
-  'Cultural & Arts',
-  'Robotics & IoT',
-  'Professional',
-  'Social & Leadership',
-  'Sports & Fitness',
-];
+const CATEGORIES = CLUB_CATEGORIES;
 
 export function CreateClubScreen({
   campusName,
-  token,
-  tenantId,
   onBack,
   onClubCreated,
 }: CreateClubScreenProps) {
@@ -52,23 +50,21 @@ export function CreateClubScreen({
   const insets = useSafeAreaInsets();
   const { user } = useAuthSession();
 
-  const roleNorm = (user?.role || '').toLowerCase().replace(/[-_]/g, '');
-  const canCreateClub =
-    roleNorm === 'admin' ||
-    roleNorm === 'superadmin' ||
-    roleNorm === 'campusadmin' ||
-    roleNorm === 'faculty';
+  const canCreateClub = hasAnyRole(user?.role, CLUB_CREATOR_ROLES);
+  const { showAlert } = useAppAlert();
+  const { createClub } = useConnectActions();
 
   // Role restriction notice for club registration
   useEffect(() => {
     if (!canCreateClub) {
-      Alert.alert(
+      showAlert(
         'Club Registration Restricted 🔒',
         'Official Club Registration is managed by Campus Administrators & Faculty Coordinators. To propose a new student club, please consult your Faculty Advisor or Student Affairs office.',
+        'warning',
         [{ text: 'Understood', onPress: onBack }],
       );
     }
-  }, [canCreateClub, onBack]);
+  }, [canCreateClub, onBack, showAlert]);
 
   const [name, setName] = useState('');
   const [selectedCategory, setSelectedCategory] = useState('Technical');
@@ -79,68 +75,55 @@ export function CreateClubScreen({
   const [contactEmail, setContactEmail] = useState(user?.email || '');
   const [meetingSchedule, setMeetingSchedule] = useState('');
   const [roomOrVenue, setRoomOrVenue] = useState('');
-  const [loading, setLoading] = useState(false);
+  const [formError, setFormError] = useState<string | null>(null);
+  const loading = createClub.isPending;
 
   // Achievements text state
   const [achievements, setAchievements] = useState('');
 
   const handleSubmit = async () => {
-    if (!name.trim()) {
-      Alert.alert('Required', 'Please enter a name for the club.');
+    const parsed = createClubFormSchema.safeParse({
+      name,
+      category: customCategory.trim() || selectedCategory,
+      description,
+      overview,
+      leadName,
+      contactEmail,
+      meetingSchedule,
+      roomOrVenue,
+      achievements,
+    });
+    if (!parsed.success) {
+      setFormError(firstIssueMessage(parsed.error));
       return;
     }
-    const finalCategory = customCategory.trim() || selectedCategory;
-    if (!finalCategory) {
-      Alert.alert('Required', 'Please select or enter a club category.');
-      return;
-    }
-    if (!description.trim()) {
-      Alert.alert('Required', 'Please enter a short description of the club.');
-      return;
-    }
-
-    setLoading(true);
+    setFormError(null);
+    const { achievements: achievementLines, ...club } = parsed.data;
+    const achievementList = achievementLines
+      .split('\n')
+      .map((line) => line.trim())
+      .filter(Boolean)
+      .map((line) => ({
+        title: line.replace(ACHIEVEMENT_BULLET, ''),
+        badgeText: CLUB_ACHIEVEMENT_BADGE,
+        date: ACHIEVEMENT_YEAR,
+      }));
     try {
-      const achievementsPayload = achievements.trim()
-        ? achievements
-            .split('\n')
-            .map((line) => line.trim())
-            .filter(Boolean)
-            .map((line) => ({
-              title: line.replace(/^[•\-\*]\s*/, ''),
-              badgeText: 'Milestone 🏆',
-              date: '2026',
-            }))
-        : undefined;
-
-      const payload: CreateClubPayload = {
-        name: name.trim(),
-        category: finalCategory,
-        description: description.trim(),
-        overview: overview.trim() || undefined,
-        achievements: achievementsPayload,
-        leadName: leadName.trim() || undefined,
-        contactEmail: contactEmail.trim() || undefined,
-        meetingSchedule: meetingSchedule.trim() || undefined,
-        roomOrVenue: roomOrVenue.trim() || undefined,
-      };
-
-      await createClubApi(token, tenantId, payload);
-      Alert.alert(
+      await createClub.mutate({ ...club, achievements: achievementList.length ? achievementList : undefined });
+      showAlert(
         'Club Registered! 🎉',
-        `"${name.trim()}" is now active in ${campusName} Connect. Students can now discover and join your club!`,
+        `"${club.name}" is now active in ${campusName} Connect. Students can now discover and join your club!`,
+        'success',
         [{ text: 'Great!', onPress: onClubCreated }],
       );
-    } catch (err: any) {
-      Alert.alert('Error', err?.message || 'Failed to create club. Please try again.');
-    } finally {
-      setLoading(false);
+    } catch (err) {
+      showAlert('Error', errorMessage(err, 'Failed to create club. Please try again.'), 'error');
     }
   };
 
   return (
     <KeyboardAvoidingView
-      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+      behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
       style={[styles.container, { paddingTop: insets.top + 6 }]}>
       {/* 1. Header Navigation */}
       <View style={styles.header}>
@@ -318,6 +301,7 @@ export function CreateClubScreen({
         </View>
 
         {/* Submit Button */}
+        {formError ? <Text style={styles.formError}>{formError}</Text> : null}
         <Pressable
           accessibilityRole="button"
           disabled={loading}
@@ -339,6 +323,13 @@ export function CreateClubScreen({
 
 function createStyles(Colors: ColorTokens, isDark: boolean) {
   return StyleSheet.create({
+    formError: {
+      fontFamily: Typography.medium,
+      fontSize: 12.5,
+      color: Colors.status.error,
+      marginBottom: 10,
+      textAlign: 'center',
+    },
     container: {
       flex: 1,
       backgroundColor: Colors.background.canvas,

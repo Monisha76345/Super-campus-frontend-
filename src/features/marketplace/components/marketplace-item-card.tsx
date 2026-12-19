@@ -1,5 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
-import React, { memo, useMemo } from 'react';
+import { memo, useMemo } from 'react';
 import {
   Image,
   Pressable,
@@ -13,14 +13,14 @@ import { Typography } from '@/constants/fonts';
 import { useColors } from '@/theme/app-theme';
 import { MarketplaceItem } from '@/features/marketplace/types/marketplace.types';
 
-interface MarketplaceItemCardProps {
+type MarketplaceItemCardProps = {
   item: MarketplaceItem;
   onPress: () => void;
   onLikeToggle?: () => void;
   showStatusBadge?: boolean;
   isAdmin?: boolean;
   onAdminDelete?: () => void;
-}
+};
 
 export const MarketplaceItemCard = memo(function MarketplaceItemCard({
   item,

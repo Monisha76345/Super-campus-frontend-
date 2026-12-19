@@ -1,91 +1,47 @@
-import { apiRequest } from '@/lib/api/api-client';
+import { z } from 'zod';
+
+import { FEED_PAGE_SIZE } from '@/features/community/constants/community.constants';
 import {
+  communityPostSchema,
+  deleteResultSchema,
+  likeResultSchema,
+  mySubmissionsSchema,
+} from '@/features/community/schemas/community.schema';
+import type {
   CommunityPost,
   CreatePostPayload,
+  FeedFilter,
+  LikeResult,
   MySubmissionsData,
 } from '@/features/community/types/community.types';
+import { apiRequest } from '@/lib/api/api-client';
 
-export async function fetchCommunityFeedApi(
-  token?: string,
-  tenantId?: string,
-  tab?: string,
-  page: number = 1,
-  limit: number = 20,
-): Promise<CommunityPost[]> {
-  const queryParts: string[] = [];
-  if (tab) queryParts.push(`tab=${encodeURIComponent(tab)}`);
-  if (page) queryParts.push(`page=${page}`);
-  if (limit) queryParts.push(`limit=${limit}`);
+const postPath = (postId: string, suffix = '') => `/community/posts/${encodeURIComponent(postId)}${suffix}`;
 
-  const qs = queryParts.length > 0 ? `?${queryParts.join('&')}` : '';
-  return apiRequest<CommunityPost[]>(`/community/posts${qs}`, {
-    method: 'GET',
-    token,
-    tenantId,
-  });
-}
+export const communityApi = {
+  async listFeed(tab: FeedFilter, page = 1, limit = FEED_PAGE_SIZE): Promise<CommunityPost[]> {
+    const params = new URLSearchParams({ tab, page: String(page), limit: String(limit) });
+    return z.array(communityPostSchema).parse(await apiRequest<unknown>(`/community/posts?${params}`));
+  },
 
-export async function createCommunityPostApi(
-  token: string,
-  tenantId: string,
-  payload: CreatePostPayload,
-): Promise<CommunityPost> {
-  return apiRequest<CommunityPost>('/community/posts', {
-    method: 'POST',
-    token,
-    tenantId,
-    body: payload,
-  });
-}
+  async createPost(body: CreatePostPayload): Promise<CommunityPost> {
+    return communityPostSchema.parse(await apiRequest<unknown>('/community/posts', { method: 'POST', body }));
+  },
 
-export async function fetchMySubmissionsApi(
-  token: string,
-  tenantId: string,
-): Promise<MySubmissionsData> {
-  return apiRequest<MySubmissionsData>('/community/my-submissions', {
-    method: 'GET',
-    token,
-    tenantId,
-  });
-}
+  async getMySubmissions(): Promise<MySubmissionsData> {
+    return mySubmissionsSchema.parse(await apiRequest<unknown>('/community/my-submissions'));
+  },
 
-export async function togglePostLikeApi(
-  token: string,
-  tenantId: string,
-  postId: string,
-): Promise<{ likeCount: number; isLikedByMe: boolean }> {
-  return apiRequest<{ likeCount: number; isLikedByMe: boolean }>(
-    `/community/posts/${postId}/like`,
-    {
-      method: 'POST',
-      token,
-      tenantId,
-    },
-  );
-}
+  async toggleLike(postId: string): Promise<LikeResult> {
+    return likeResultSchema.parse(await apiRequest<unknown>(postPath(postId, '/like'), { method: 'POST' }));
+  },
 
-export async function addPostCommentApi(
-  token: string,
-  tenantId: string,
-  postId: string,
-  content: string,
-): Promise<CommunityPost> {
-  return apiRequest<CommunityPost>(`/community/posts/${postId}/comments`, {
-    method: 'POST',
-    token,
-    tenantId,
-    body: { content },
-  });
-}
+  async addComment(postId: string, content: string): Promise<CommunityPost> {
+    const data = await apiRequest<unknown>(postPath(postId, '/comments'), { method: 'POST', body: { content } });
+    return communityPostSchema.parse(data);
+  },
 
-export async function deletePostApi(
-  token: string,
-  tenantId: string,
-  postId: string,
-): Promise<{ deleted: boolean }> {
-  return apiRequest<{ deleted: boolean }>(`/community/posts/${postId}`, {
-    method: 'DELETE',
-    token,
-    tenantId,
-  });
-}
+  async deletePost(postId: string): Promise<void> {
+    deleteResultSchema.parse(await apiRequest<unknown>(postPath(postId), { method: 'DELETE' }));
+  },
+};

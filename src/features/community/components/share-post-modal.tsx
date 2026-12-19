@@ -1,8 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
-import React, { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import {
   ActivityIndicator,
-  Alert,
   Modal,
   Platform,
   Pressable,
@@ -14,71 +13,33 @@ import {
   View,
 } from 'react-native';
 
-import { ColorTokens } from '@/constants/colors';
+import { useAppAlert } from '@/components/ui';
+import type { ColorTokens } from '@/constants/colors';
 import { Typography } from '@/constants/fonts';
-import { fetchThreadsApi, searchUsersApi, sendMessageApi, startDirectChatApi, ChatThread, SearchUser } from '@/features/chat';
+import { type SearchUser, useChatActions, useChatThreads, useDebouncedUserSearch } from '@/features/chat';
+import type { CommunityPost } from '@/features/community/types/community.types';
+import { errorMessage } from '@/lib/api/error-message';
 import { useAppTheme } from '@/theme/app-theme';
-import { CommunityPost } from '@/features/community/types/community.types';
 
-interface SharePostModalProps {
-  visible: boolean;
+type SharePostModalProps = {
   onClose: () => void;
-  post: CommunityPost | null;
-  token?: string;
-  tenantId?: string;
-}
+  post: CommunityPost;
+};
 
-export function SharePostModal({
-  visible,
-  onClose,
-  post,
-  token = '',
-  tenantId = '',
-}: SharePostModalProps) {
+export function SharePostModal({ onClose, post }: SharePostModalProps) {
   const { scheme, colors: Colors } = useAppTheme();
   const isDark = scheme === 'dark';
   const styles = useMemo(() => createStyles(Colors, isDark), [Colors, isDark]);
+  const { showAlert } = useAppAlert();
 
-  const [threads, setThreads] = useState<ChatThread[]>([]);
-  const [loadingThreads, setLoadingThreads] = useState(false);
+  const threadsResource = useChatThreads();
+  const threads = threadsResource.data ?? [];
+  const loadingThreads = threadsResource.isLoading;
   const [searchQuery, setSearchQuery] = useState('');
-  const [searchResults, setSearchResults] = useState<SearchUser[]>([]);
-  const [searching, setSearching] = useState(false);
+  const { results: searchResults, isSearching: searching } = useDebouncedUserSearch(searchQuery);
+  const { startDirect, sendMessage } = useChatActions();
   const [sendingTargetId, setSendingTargetId] = useState<string | null>(null);
   const [sentMap, setSentMap] = useState<Record<string, boolean>>({});
-
-  useEffect(() => {
-    if (visible && token && tenantId) {
-      setLoadingThreads(true);
-      fetchThreadsApi(token, tenantId)
-        .then((data) => setThreads(data))
-        .catch(() => setThreads([]))
-        .finally(() => setLoadingThreads(false));
-    }
-  }, [visible, token, tenantId]);
-
-  useEffect(() => {
-    if (!searchQuery.trim() || !token || !tenantId) {
-      setSearchResults([]);
-      return;
-    }
-
-    const timer = setTimeout(async () => {
-      setSearching(true);
-      try {
-        const users = await searchUsersApi(token, tenantId, searchQuery);
-        setSearchResults(users);
-      } catch {
-        setSearchResults([]);
-      } finally {
-        setSearching(false);
-      }
-    }, 280);
-
-    return () => clearTimeout(timer);
-  }, [searchQuery, token, tenantId]);
-
-  if (!post) return null;
 
   const postShareUrl = `https://supercampus.io/posts/${post.id}`;
   const shareText = `Check out this campus post by ${post.authorName} on Supercampus:\n\n"${post.content?.slice(0, 160)}${
@@ -106,11 +67,11 @@ export function SharePostModal({
       const messageBody = `📌 [Shared Post from ${post.authorName}]:\n${post.content || 'Attached media'}\n${
         post.mediaUrls && post.mediaUrls.length > 0 ? `\nMedia: ${post.mediaUrls[0]}` : ''
       }`;
-      await sendMessageApi(token, tenantId, threadId, messageBody);
+      await sendMessage.mutate(threadId, { content: messageBody });
       setSentMap((prev) => ({ ...prev, [threadId]: true }));
-      Alert.alert('Shared! 🚀', `Post shared to "${threadName}".`);
-    } catch (err: any) {
-      Alert.alert('Send Failed', err?.message || 'Could not send post to this conversation.');
+      showAlert('Shared!', `Post shared to "${threadName}".`, 'success');
+    } catch (err) {
+      showAlert('Send Failed', errorMessage(err, 'Could not send post to this conversation.'), 'error');
     } finally {
       setSendingTargetId(null);
     }
@@ -122,15 +83,15 @@ export function SharePostModal({
     setSendingTargetId(targetUserId);
 
     try {
-      const thread = await startDirectChatApi(token, tenantId, targetUserId);
+      const thread = await startDirect.mutate(targetUserId);
       const messageBody = `📌 [Shared Post from ${post.authorName}]:\n${post.content || 'Attached media'}\n${
         post.mediaUrls && post.mediaUrls.length > 0 ? `\nMedia: ${post.mediaUrls[0]}` : ''
       }`;
-      await sendMessageApi(token, tenantId, thread.id, messageBody);
+      await sendMessage.mutate(thread.id, { content: messageBody });
       setSentMap((prev) => ({ ...prev, [targetUserId]: true }));
-      Alert.alert('Shared! 🚀', `Post sent to ${user.fullName}.`);
-    } catch (err: any) {
-      Alert.alert('Send Failed', err?.message || 'Could not send post to this user.');
+      showAlert('Shared!', `Post sent to ${user.fullName}.`, 'success');
+    } catch (err) {
+      showAlert('Send Failed', errorMessage(err, 'Could not send post to this user.'), 'error');
     } finally {
       setSendingTargetId(null);
     }
@@ -138,7 +99,7 @@ export function SharePostModal({
 
   return (
     <Modal
-      visible={visible}
+      visible
       transparent
       animationType="slide"
       onRequestClose={onClose}>

@@ -56,8 +56,8 @@ src/
 │   └── sports/          ← Court booking, passes, find players
 ├── constants/           ← Design tokens, colors, layout metrics
 ├── theme/               ← AppThemeProvider, useAppTheme / useColors / useThemedStyles, theme preference storage
-├── hooks/               ← Generic app-wide hooks (e.g. use-async-resource)
-├── lib/                 ← Infrastructure: api/ (client, errors, media), config/ (env), storage/, navigation/
+├── hooks/               ← Generic app-wide hooks (use-async-resource, use-mutation)
+├── lib/                 ← Infrastructure: api/ (client, errors, error-message, media), config/ (env), files/ (open-document), storage/, navigation/, validation/ (field-errors)
 └── types/               ← Types used by 2+ features (navigation tabs, session auth)
 ```
 
@@ -123,7 +123,14 @@ src/features/notifications/          ← reference implementation
 └── index.ts        ← The ONLY public entry point for other features and routes
 ```
 
-File names are kebab-case (`notification-row.tsx` exports `NotificationRow`). Signed-in API credentials come from `useSessionAuth()` (`@/features/auth`), which falls back to `EXPO_PUBLIC_TENANT_ID`.
+File names are kebab-case (`notification-row.tsx` exports `NotificationRow`). `apiRequest` attaches the session token and tenant itself — API functions never take `token` / `tenantId` parameters, and query strings are built with `URLSearchParams`.
+
+#### Shared hook building blocks
+- `useAsyncResource(load, fallbackError)` (`@/hooks/use-async-resource`) → `{ data, isLoading, isRefreshing, error, refetch, revalidate, setData }`. `refetch` shows the pull-to-refresh spinner; `revalidate` reloads silently; `setData` applies optimistic updates.
+- `useSignedInLoader(load, enabled)` (`@/features/auth`) gates a loader until a session exists.
+- `useMutation(run, fallbackError)` (`@/hooks/use-mutation`) → `{ mutate, isPending, error, reset }`; `mutate` rethrows so callers can show `useAppAlert()` outcomes.
+- Role checks go through `hasAnyRole` / `isAdminRole` (`@/features/auth`), never string matching on `user.role`.
+- Modals are lazy-mounted by the parent (`{isOpen && <XModal ... />}`) so hidden modals don't render or fetch.
 
 #### The Golden Data Flow Rule:
 ```
@@ -159,6 +166,8 @@ Designed for high-contrast readability, sleek modern aesthetics, and battery eff
 | `palette.white` | `#F8FAFC` | High-contrast title and body text |
 | `palette.slate.400` | `#94A3B8` | Muted placeholders & secondary labels |
 | `palette.red.500` | `#EF4444` | Validation and system error alerts |
+
+Categorical colours (badges, charts, icon tiles) use the `accent` group (`green`, `blue`, `indigo`, `pink`, `amber`, `sky`, `slate`, `red`, `purple`, `orange`) defined for both palettes; tinted backgrounds use `withAlpha(hex, alpha)` from `@/constants/colors` instead of hand-written `rgba(...)`.
 
 ---
 

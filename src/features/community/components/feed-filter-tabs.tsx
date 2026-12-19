@@ -4,12 +4,14 @@ import { Typography } from '@/constants/fonts';
 import { ColorTokens } from '@/constants/colors';
 import { useAppTheme } from '@/theme/app-theme';
 
-export type FeedFilterType = 'campus' | 'following' | 'clubs';
+import type { FeedFilter } from '@/features/community/types/community.types';
 
-interface FeedFilterTabsProps {
+export type FeedFilterType = FeedFilter;
+
+type FeedFilterTabsProps = {
   selectedFilter: FeedFilterType;
   onSelectFilter: (filter: FeedFilterType) => void;
-}
+};
 
 export function FeedFilterTabs({
   selectedFilter,

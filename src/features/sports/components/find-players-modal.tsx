@@ -1,9 +1,8 @@
 import { Ionicons } from '@expo/vector-icons';
 import { StatusBar } from 'expo-status-bar';
-import React, { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import {
   ActivityIndicator,
-  Alert,
   Modal,
   Pressable,
   ScrollView,
@@ -14,25 +13,26 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { ColorTokens } from '@/constants/colors';
+import { useAppAlert } from '@/components/ui';
+import type { ColorTokens } from '@/constants/colors';
+import { errorMessage } from '@/lib/api/error-message';
+import { firstIssueMessage } from '@/lib/validation/field-errors';
 import { useAppTheme } from '@/theme/app-theme';
 
-import { fetchOpenGamesApi, joinGameByCodeApi } from '@/features/sports/api/sports-api';
-import { SportsBooking } from '@/features/sports/types/sports.types';
+import { useJoinGameByCode } from '@/features/sports/hooks/use-sports-booking-actions';
+import { useOpenGames } from '@/features/sports/hooks/use-sports-bookings';
+import { inviteCodeSchema } from '@/features/sports/schemas/sports.schema';
+import type { SportsBooking } from '@/features/sports/types/sports.types';
 
-interface FindPlayersModalProps {
+type FindPlayersModalProps = {
   visible: boolean;
   onClose: () => void;
-  token?: string;
-  tenantId?: string;
   onJoinSuccess: (booking: SportsBooking) => void;
-}
+};
 
 export function FindPlayersModal({
   visible,
   onClose,
-  token,
-  tenantId,
   onJoinSuccess,
 }: FindPlayersModalProps) {
   const insets = useSafeAreaInsets();
@@ -40,51 +40,31 @@ export function FindPlayersModal({
   const isDark = scheme === 'dark';
   const styles = useMemo(() => createStyles(Colors, isDark), [Colors, isDark]);
 
+  const { showAlert } = useAppAlert();
+  const gamesResource = useOpenGames(visible);
+  const joinGame = useJoinGameByCode();
+  const openGames = gamesResource.data ?? [];
+  const loadingGames = gamesResource.isLoading;
+  const joiningCode = joinGame.isPending;
+
   const [inviteCode, setInviteCode] = useState('');
-  const [openGames, setOpenGames] = useState<SportsBooking[]>([]);
-  const [loadingGames, setLoadingGames] = useState(false);
-  const [joiningCode, setJoiningCode] = useState(false);
   const [joiningGameId, setJoiningGameId] = useState<string | null>(null);
 
-  const loadOpenGames = async () => {
-    try {
-      setLoadingGames(true);
-      const list = await fetchOpenGamesApi(token, tenantId);
-      setOpenGames(list);
-    } catch (e) {
-      console.warn('Error loading open games', e);
-    } finally {
-      setLoadingGames(false);
-    }
-  };
-
-  useEffect(() => {
-    if (visible) {
-      loadOpenGames();
-    }
-  }, [visible]);
-
   const handleJoinWithCode = async (codeToJoin?: string) => {
-    const code = (codeToJoin || inviteCode).trim().toUpperCase();
-    if (!code) {
-      Alert.alert('Invitation Code Required', 'Please enter a valid 6-digit invitation code.');
-      return;
-    }
-    if (!token) {
-      Alert.alert('Authentication Required', 'Please log in to join campus games.');
+    const parsed = inviteCodeSchema.safeParse(codeToJoin || inviteCode);
+    if (!parsed.success) {
+      showAlert('Invitation Code Required', firstIssueMessage(parsed.error), 'warning');
       return;
     }
 
     try {
-      setJoiningCode(true);
-      const booking = await joinGameByCodeApi(token, tenantId || 'nmit', code);
+      const booking = await joinGame.mutate(parsed.data);
       setInviteCode('');
       onClose();
       onJoinSuccess(booking);
-    } catch (err: any) {
-      Alert.alert('Could Not Join Game', err?.message || 'Invalid or expired invitation code.');
+    } catch (err) {
+      showAlert('Could Not Join Game', errorMessage(err, 'Invalid or expired invitation code.'), 'error');
     } finally {
-      setJoiningCode(false);
       setJoiningGameId(null);
     }
   };
@@ -149,6 +129,11 @@ export function FindPlayersModal({
                 color={isDark ? '#38BDF8' : Colors.primary.main}
               />
             </View>
+          ) : gamesResource.error && openGames.length === 0 ? (
+            <Pressable onPress={gamesResource.refetch} style={styles.emptyCard} accessibilityRole="button">
+              <Text style={styles.emptyCardTitle}>{gamesResource.error}</Text>
+              <Text style={styles.emptyCardBody}>Tap to try again.</Text>
+            </Pressable>
           ) : openGames.length === 0 ? (
             <View style={styles.emptyCard}>
               <Text style={styles.emptyCardTitle}>Be the first to bring people together</Text>

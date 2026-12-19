@@ -1,105 +1,53 @@
+import { z } from 'zod';
+
+import { chatMessageSchema, chatThreadSchema, searchUserSchema } from '@/features/chat/schemas/chat.schema';
+import type {
+  ChatMessage,
+  ChatThread,
+  CreateGroupPayload,
+  SearchUser,
+  SendMessagePayload,
+  UpdateGroupPayload,
+} from '@/features/chat/types/chat.types';
 import { apiRequest } from '@/lib/api/api-client';
-import { ChatMessage, ChatThread, SearchUser } from '@/features/chat/types/chat.types';
 
-export async function fetchThreadsApi(token: string, tenantId: string): Promise<ChatThread[]> {
-  return apiRequest<ChatThread[]>('/chat/threads', {
-    method: 'GET',
-    token,
-    tenantId,
-  });
-}
+const threadPath = (threadId: string, suffix = '') => `/chat/threads/${encodeURIComponent(threadId)}${suffix}`;
 
-export async function fetchMessagesApi(
-  token: string,
-  tenantId: string,
-  threadId: string,
-): Promise<ChatMessage[]> {
-  return apiRequest<ChatMessage[]>(`/chat/threads/${threadId}/messages`, {
-    method: 'GET',
-    token,
-    tenantId,
-  });
-}
+export const chatApi = {
+  async listThreads(): Promise<ChatThread[]> {
+    return z.array(chatThreadSchema).parse(await apiRequest<unknown>('/chat/threads'));
+  },
 
-export async function startDirectChatApi(
-  token: string,
-  tenantId: string,
-  recipientUserId: string,
-): Promise<ChatThread> {
-  return apiRequest<ChatThread>('/chat/threads/direct', {
-    method: 'POST',
-    token,
-    tenantId,
-    body: { recipientUserId },
-  });
-}
+  async getThread(threadId: string): Promise<ChatThread> {
+    return chatThreadSchema.parse(await apiRequest<unknown>(threadPath(threadId)));
+  },
 
-export async function sendMessageApi(
-  token: string,
-  tenantId: string,
-  threadId: string,
-  content: string,
-  mediaUrl?: string,
-  mediaType?: 'IMAGE' | 'VIDEO',
-): Promise<ChatMessage> {
-  return apiRequest<ChatMessage>(`/chat/threads/${threadId}/messages`, {
-    method: 'POST',
-    token,
-    tenantId,
-    body: { content, mediaUrl, mediaType },
-  });
-}
+  async listMessages(threadId: string): Promise<ChatMessage[]> {
+    return z.array(chatMessageSchema).parse(await apiRequest<unknown>(threadPath(threadId, '/messages')));
+  },
 
-export async function searchUsersApi(
-  token: string,
-  tenantId: string,
-  query: string,
-): Promise<SearchUser[]> {
-  const qs = query.trim() ? `?query=${encodeURIComponent(query.trim())}` : '';
-  return apiRequest<SearchUser[]>(`/chat/users/search${qs}`, {
-    method: 'GET',
-    token,
-    tenantId,
-  });
-}
+  async startDirect(recipientUserId: string): Promise<ChatThread> {
+    const data = await apiRequest<unknown>('/chat/threads/direct', { method: 'POST', body: { recipientUserId } });
+    return chatThreadSchema.parse(data);
+  },
 
-export async function createGroupChatApi(
-  token: string,
-  tenantId: string,
-  name: string,
-  memberUserIds: string[],
-  photoKey?: string,
-): Promise<ChatThread> {
-  return apiRequest<ChatThread>('/chat/threads/group', {
-    method: 'POST',
-    token,
-    tenantId,
-    body: { name, memberUserIds, photoKey },
-  });
-}
+  async sendMessage(threadId: string, body: SendMessagePayload): Promise<ChatMessage> {
+    const data = await apiRequest<unknown>(threadPath(threadId, '/messages'), { method: 'POST', body });
+    return chatMessageSchema.parse(data);
+  },
 
-export async function fetchThreadDetailsApi(
-  token: string,
-  tenantId: string,
-  threadId: string,
-): Promise<ChatThread> {
-  return apiRequest<ChatThread>(`/chat/threads/${threadId}`, {
-    method: 'GET',
-    token,
-    tenantId,
-  });
-}
+  async searchUsers(query: string): Promise<SearchUser[]> {
+    const trimmed = query.trim();
+    const qs = trimmed ? `?${new URLSearchParams({ query: trimmed }).toString()}` : '';
+    return z.array(searchUserSchema).parse(await apiRequest<unknown>(`/chat/users/search${qs}`));
+  },
 
-export async function updateGroupChatApi(
-  token: string,
-  tenantId: string,
-  threadId: string,
-  body: { name?: string; photoKey?: string; addMemberUserIds?: string[]; removeUserId?: string },
-): Promise<ChatThread> {
-  return apiRequest<ChatThread>(`/chat/threads/${threadId}/group`, {
-    method: 'PATCH',
-    token,
-    tenantId,
-    body,
-  });
-}
+  async createGroup(body: CreateGroupPayload): Promise<ChatThread> {
+    return chatThreadSchema.parse(await apiRequest<unknown>('/chat/threads/group', { method: 'POST', body }));
+  },
+
+  async updateGroup(threadId: string, body: UpdateGroupPayload): Promise<ChatThread> {
+    const data = await apiRequest<unknown>(threadPath(threadId, '/group'), { method: 'PATCH', body });
+    return chatThreadSchema.parse(data);
+  },
+};

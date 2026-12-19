@@ -1,9 +1,8 @@
 import { Ionicons } from '@expo/vector-icons';
 import * as DocumentPicker from 'expo-document-picker';
-import React, { useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   ActivityIndicator,
-  Alert,
   KeyboardAvoidingView,
   Platform,
   Pressable,
@@ -15,27 +14,28 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { ColorTokens } from '@/constants/colors';
+import type { ColorTokens } from '@/constants/colors';
 import { Typography } from '@/constants/fonts';
 import { useAppTheme } from '@/theme/app-theme';
-import { useAuthSession } from '@/features/auth';
-import { CreateOpportunityPayload } from '@/features/connect/types/connect.types';
-import { createOpportunityApi } from '@/features/connect/api/connect-api';
+import { useAppAlert } from '@/components/ui';
+import { hasAnyRole, useAuthSession } from '@/features/auth';
+import { JOB_POSTER_ROLES } from '@/features/connect/constants/connect.constants';
+import { useConnectActions } from '@/features/connect/hooks/use-connect-actions';
+import { createOpportunityFormSchema } from '@/features/connect/schemas/connect.schema';
+import type { OpportunityType } from '@/features/connect/types/connect.types';
+import { errorMessage } from '@/lib/api/error-message';
+import { firstIssueMessage } from '@/lib/validation/field-errors';
 
-interface CreateOpportunityScreenProps {
+type CreateOpportunityScreenProps = {
   campusName: string;
-  type: 'INTERNSHIP' | 'JOB';
-  token: string;
-  tenantId: string;
+  type: OpportunityType;
   onBack: () => void;
   onOpportunityCreated: () => void;
-}
+};
 
 export function CreateOpportunityScreen({
   campusName,
   type,
-  token,
-  tenantId,
   onBack,
   onOpportunityCreated,
 }: CreateOpportunityScreenProps) {
@@ -48,24 +48,21 @@ export function CreateOpportunityScreen({
   const isInternship = type === 'INTERNSHIP';
   const screenTitle = isInternship ? 'Create internship' : 'Create job';
 
-  const roleNorm = (user?.role || '').toLowerCase().replace(/[-_]/g, '');
-  const canPostJob =
-    roleNorm === 'alumni' ||
-    roleNorm === 'faculty' ||
-    roleNorm === 'admin' ||
-    roleNorm === 'superadmin' ||
-    roleNorm === 'campusadmin';
+  const canPostJob = hasAnyRole(user?.role, JOB_POSTER_ROLES);
+  const { showAlert } = useAppAlert();
+  const { createOpportunity } = useConnectActions();
 
   // Role restriction for jobs: only alumni, admin, and faculty can post
   useEffect(() => {
     if (type === 'JOB' && !canPostJob) {
-      Alert.alert(
+      showAlert(
         'Posting Restricted 🔒',
         'Only Alumni, Faculty, and Campus Administrators are authorized to post job openings. Students can browse and apply directly.',
+        'warning',
         [{ text: 'Understood', onPress: onBack }],
       );
     }
-  }, [type, canPostJob, onBack]);
+  }, [type, canPostJob, onBack, showAlert]);
 
   const [title, setTitle] = useState('');
   const [company, setCompany] = useState('');
@@ -75,7 +72,8 @@ export function CreateOpportunityScreen({
   const [stipendOrSalary, setStipendOrSalary] = useState('');
   const [deadline, setDeadline] = useState('');
   const [attachedDoc, setAttachedDoc] = useState<{ uri: string; name: string; size?: number } | null>(null);
-  const [loading, setLoading] = useState(false);
+  const [formError, setFormError] = useState<string | null>(null);
+  const loading = createOpportunity.isPending;
 
   const handlePickDocument = async () => {
     try {
@@ -97,67 +95,43 @@ export function CreateOpportunityScreen({
           size: file.size,
         });
       }
-    } catch (err: any) {
-      Alert.alert('File Selection', err?.message || 'Could not pick document.');
+    } catch (err) {
+      showAlert('File Selection', errorMessage(err, 'Could not pick document.'), 'error');
     }
   };
 
   const handlePublish = async () => {
-    if (!title.trim()) {
-      Alert.alert('Required Field', 'Please enter position title.');
+    const parsed = createOpportunityFormSchema.safeParse({
+      title,
+      company,
+      type,
+      description,
+      location,
+      skillsAndEligibility: skills,
+      stipendOrSalary,
+      deadline,
+      documentUrl: attachedDoc?.uri,
+      documentName: attachedDoc?.name,
+    });
+    if (!parsed.success) {
+      setFormError(firstIssueMessage(parsed.error));
       return;
     }
-    if (!company.trim()) {
-      Alert.alert('Required Field', 'Please enter company or organization name.');
-      return;
-    }
-    if (!description.trim()) {
-      Alert.alert('Required Field', 'Please enter responsibilities and full position details.');
-      return;
-    }
-    if (!location.trim()) {
-      Alert.alert('Required Field', 'Please enter location (e.g. Bangalore, On-site, Remote).');
-      return;
-    }
-
-    setLoading(true);
+    setFormError(null);
     try {
-      const payload: CreateOpportunityPayload = {
-        title: title.trim(),
-        company: company.trim(),
-        type,
-        location: location.trim(),
-        description: description.trim(),
-        skillsAndEligibility: skills.trim() || undefined,
-        stipendOrSalary: stipendOrSalary.trim() || undefined,
-        deadline: deadline.trim() || undefined,
-        documentUrl: attachedDoc?.uri,
-        documentName: attachedDoc?.name,
-      };
-
-      const effectiveToken = token || user?.token || '';
-      await createOpportunityApi(effectiveToken, tenantId, payload);
-      Alert.alert(
-        'Success 🎉',
-        `${isInternship ? 'Internship' : 'Job'} published successfully!`,
-        [
-          {
-            text: 'OK',
-            onPress: onOpportunityCreated,
-          },
-        ],
-      );
-    } catch (err: any) {
-      Alert.alert('Publish Error', err?.message || 'Could not publish opportunity.');
-    } finally {
-      setLoading(false);
+      await createOpportunity.mutate(parsed.data);
+      showAlert('Success 🎉', `${isInternship ? 'Internship' : 'Job'} published successfully!`, 'success', [
+        { text: 'OK', onPress: onOpportunityCreated },
+      ]);
+    } catch (err) {
+      showAlert('Publish Error', errorMessage(err, 'Could not publish opportunity.'), 'error');
     }
   };
 
   return (
     <KeyboardAvoidingView
       style={[styles.container, { paddingTop: insets.top + 6 }]}
-      behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+      behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
       {/* 1. Header */}
       <View style={styles.header}>
         <Pressable
@@ -311,6 +285,7 @@ export function CreateOpportunityScreen({
         </View>
 
         {/* 10. Publish button */}
+        {formError ? <Text style={styles.formError}>{formError}</Text> : null}
         <Pressable
           accessibilityRole="button"
           disabled={loading}
@@ -329,6 +304,13 @@ export function CreateOpportunityScreen({
 
 function createStyles(Colors: ColorTokens, isDark: boolean) {
   return StyleSheet.create({
+    formError: {
+      fontFamily: Typography.medium,
+      fontSize: 12.5,
+      color: Colors.status.error,
+      marginBottom: 10,
+      textAlign: 'center',
+    },
     container: {
       flex: 1,
       backgroundColor: Colors.background.canvas,

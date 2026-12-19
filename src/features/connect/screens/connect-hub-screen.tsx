@@ -1,64 +1,59 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import React, { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { View } from 'react-native';
 
 import { useAuthSession } from '@/features/auth';
+import { DEFAULT_CAMPUS_SHORT_NAME, FULL_SCREEN_MODES } from '@/features/connect/constants/connect.constants';
+import { connectRouteParamsSchema } from '@/features/connect/schemas/connect.schema';
+import { ConnectDirectoryScreen } from '@/features/connect/screens/connect-directory-screen';
+import { ConnectFeedScreen } from '@/features/connect/screens/connect-feed-screen';
+import { ConnectHomeScreen } from '@/features/connect/screens/connect-home-screen';
+import { CreateClubScreen } from '@/features/connect/screens/create-club-screen';
+import { CreateEventScreen } from '@/features/connect/screens/create-event-screen';
+import { CreateOpportunityScreen } from '@/features/connect/screens/create-opportunity-screen';
+import { MemberProfileScreen } from '@/features/connect/screens/member-profile-screen';
+import type {
+  ConnectMember,
+  ConnectTab,
+  ConnectViewMode,
+  OpportunityType,
+} from '@/features/connect/types/connect.types';
 import { AppBottomTabs } from '@/layouts';
 import { openTab } from '@/lib/navigation/app-navigation';
 import { useAppTheme } from '@/theme/app-theme';
-import { LogoLoader } from '@/components/ui';
-import { ConnectHomeScreen } from '@/features/connect/screens/connect-home-screen';
-import { ConnectDirectoryScreen } from '@/features/connect/screens/connect-directory-screen';
-import { ConnectFeedScreen } from '@/features/connect/screens/connect-feed-screen';
-import { CreateEventScreen } from '@/features/connect/screens/create-event-screen';
-import { CreateClubScreen } from '@/features/connect/screens/create-club-screen';
-import { CreateOpportunityScreen } from '@/features/connect/screens/create-opportunity-screen';
-import { MemberProfileScreen } from '@/features/connect/screens/member-profile-screen';
-import { ConnectMember, ConnectTab } from '@/features/connect/types/connect.types';
 
-type ConnectViewMode =
-  | 'hub'
-  | 'directory'
-  | 'feed'
-  | 'create_event'
-  | 'create_club'
-  | 'create_opportunity'
-  | 'member_profile';
+const opportunityTab = (type: OpportunityType): ConnectTab => (type === 'INTERNSHIP' ? 'internships' : 'jobs');
 
 export function ConnectHubScreen() {
   const router = useRouter();
   const { colors: Colors } = useAppTheme();
   const { user } = useAuthSession();
-  const token = user?.token || '';
-  const tenantId = user?.tenantId || 'nmit';
-  const campusName = user?.campusName?.replace(/\s*campus\s*/i, '').trim() || 'NMIT';
+  const campusName = user?.campusName?.replace(/\s*campus\s*/i, '').trim() || DEFAULT_CAMPUS_SHORT_NAME;
 
-  const params = useLocalSearchParams<{ tab?: ConnectTab; mode?: ConnectViewMode }>();
+  const params = connectRouteParamsSchema.parse(useLocalSearchParams());
   const [mode, setMode] = useState<ConnectViewMode>(params.mode || (params.tab ? 'feed' : 'hub'));
   const [previousMode, setPreviousMode] = useState<ConnectViewMode>('hub');
   const [selectedMember, setSelectedMember] = useState<ConnectMember | null>(null);
   const [selectedFeedTab, setSelectedFeedTab] = useState<ConnectTab>(params.tab || 'events');
-  const [opportunityType, setOpportunityType] = useState<'INTERNSHIP' | 'JOB'>('INTERNSHIP');
+  const [opportunityType, setOpportunityType] = useState<OpportunityType>('INTERNSHIP');
 
-  useEffect(() => {
+  const [seenParams, setSeenParams] = useState({ tab: params.tab, mode: params.mode });
+  if (seenParams.tab !== params.tab || seenParams.mode !== params.mode) {
+    setSeenParams({ tab: params.tab, mode: params.mode });
     if (params.tab) {
       setSelectedFeedTab(params.tab);
       setMode('feed');
     } else if (params.mode) {
       setMode(params.mode);
     }
-  }, [params.tab, params.mode]);
+  }
 
   const transitionTo = (nextMode: ConnectViewMode, tab?: ConnectTab) => {
     if (tab) setSelectedFeedTab(tab);
     setMode(nextMode);
   };
 
-  const handleSelectCategory = (tab: ConnectTab) => {
-    transitionTo('feed', tab);
-  };
-
-  const handleOpenCreateOpportunity = (type: 'INTERNSHIP' | 'JOB') => {
+  const handleOpenCreateOpportunity = (type: OpportunityType) => {
     setOpportunityType(type);
     transitionTo('create_opportunity');
   };
@@ -69,16 +64,15 @@ export function ConnectHubScreen() {
     transitionTo('member_profile');
   };
 
+  const showTabs = !(FULL_SCREEN_MODES as readonly ConnectViewMode[]).includes(mode);
+
   return (
     <View style={{ flex: 1, backgroundColor: Colors.background.canvas }}>
       {mode === 'hub' && (
         <ConnectHomeScreen
           campusName={campusName}
-          token={token}
-          tenantId={tenantId}
-          onRefresh={() => transitionTo('hub')}
           onOpenNotifications={() => router.push('/notifications')}
-          onSelectCategory={handleSelectCategory}
+          onSelectCategory={(tab) => transitionTo('feed', tab)}
           onOpenClubsFeed={() => transitionTo('feed', 'clubs')}
           onOpenEventsFeed={() => transitionTo('feed', 'events')}
           onViewMemberProfile={handleViewMemberProfile}
@@ -86,20 +80,13 @@ export function ConnectHubScreen() {
       )}
 
       {mode === 'directory' && (
-        <ConnectDirectoryScreen
-          token={token}
-          tenantId={tenantId}
-          onBack={() => transitionTo('hub')}
-          onViewMemberProfile={handleViewMemberProfile}
-        />
+        <ConnectDirectoryScreen onBack={() => transitionTo('hub')} onViewMemberProfile={handleViewMemberProfile} />
       )}
 
       {mode === 'feed' && (
         <ConnectFeedScreen
           campusName={campusName}
           initialTab={selectedFeedTab}
-          token={token}
-          tenantId={tenantId}
           onBack={() => transitionTo('hub')}
           onOpenCreateEvent={() => transitionTo('create_event')}
           onOpenCreateClub={() => transitionTo('create_club')}
@@ -110,8 +97,6 @@ export function ConnectHubScreen() {
       {mode === 'create_event' && (
         <CreateEventScreen
           campusName={campusName}
-          token={token}
-          tenantId={tenantId}
           onBack={() => transitionTo('feed', 'events')}
           onEventCreated={() => transitionTo('feed', 'events')}
         />
@@ -120,8 +105,6 @@ export function ConnectHubScreen() {
       {mode === 'create_club' && (
         <CreateClubScreen
           campusName={campusName}
-          token={token}
-          tenantId={tenantId}
           onBack={() => transitionTo('feed', 'clubs')}
           onClubCreated={() => transitionTo('feed', 'clubs')}
         />
@@ -131,32 +114,16 @@ export function ConnectHubScreen() {
         <CreateOpportunityScreen
           campusName={campusName}
           type={opportunityType}
-          token={token}
-          tenantId={tenantId}
-          onBack={() => transitionTo('feed', opportunityType === 'INTERNSHIP' ? 'internships' : 'jobs')}
-          onOpportunityCreated={() => transitionTo('feed', opportunityType === 'INTERNSHIP' ? 'internships' : 'jobs')}
+          onBack={() => transitionTo('feed', opportunityTab(opportunityType))}
+          onOpportunityCreated={() => transitionTo('feed', opportunityTab(opportunityType))}
         />
       )}
 
       {mode === 'member_profile' && selectedMember && (
-        <MemberProfileScreen
-          member={selectedMember}
-          token={token}
-          tenantId={tenantId}
-          onBack={() => transitionTo(previousMode)}
-        />
+        <MemberProfileScreen member={selectedMember} onBack={() => transitionTo(previousMode)} />
       )}
 
-      {/* Floating 5-tab Bottom Navigation Bar (hidden on dedicated modals/screens) */}
-      {mode !== 'member_profile' &&
-        mode !== 'create_event' &&
-        mode !== 'create_club' &&
-        mode !== 'create_opportunity' && (
-        <AppBottomTabs
-          activeTab="connect"
-          onTabChange={(tab) => openTab(router, tab)}
-        />
-      )}
+      {showTabs && <AppBottomTabs activeTab="connect" onTabChange={(tab) => openTab(router, tab)} />}
     </View>
   );
 }

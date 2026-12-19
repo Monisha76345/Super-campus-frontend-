@@ -1,17 +1,34 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { useEffect, useEffectEvent, useMemo, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 
-import { ColorTokens } from '@/constants/colors';
+import { useAppAlert } from '@/components/ui';
+import type { ColorTokens } from '@/constants/colors';
 import { Typography } from '@/constants/fonts';
-import { useAuthSession } from '@/features/auth';
-import { outpassApi, OutpassItem } from '@/features/outpass';
-import { CourtPassModal, cancelSportsBookingApi, fetchMySportsBookingsApi, SportsBooking } from '@/features/sports';
+import { useActiveOutpass } from '@/features/outpass';
+import {
+  CourtPassModal,
+  type SportsBooking,
+  useCancelSportsBooking,
+  useMySportsBookings,
+} from '@/features/sports';
+import { errorMessage } from '@/lib/api/error-message';
 import { useAppTheme } from '@/theme/app-theme';
 
-interface StatusCardsGridProps {
+type StatusCardsGridProps = {
   refreshTrigger?: boolean;
+};
+
+const todayIsoDate = () => new Date().toISOString().slice(0, 10);
+
+function pickUpcomingBooking(bookings: SportsBooking[]): SportsBooking | null {
+  const today = todayIsoDate();
+  const confirmed = bookings.filter((booking) => booking.status === 'CONFIRMED' && booking.bookingDate >= today);
+  confirmed.sort(
+    (a, b) => a.bookingDate.localeCompare(b.bookingDate) || a.startTime.localeCompare(b.startTime),
+  );
+  return confirmed[0] ?? null;
 }
 
 export function StatusCardsGrid({ refreshTrigger }: StatusCardsGridProps) {
@@ -19,71 +36,35 @@ export function StatusCardsGrid({ refreshTrigger }: StatusCardsGridProps) {
   const isDark = scheme === 'dark';
   const styles = useMemo(() => createStyles(Colors, isDark), [Colors, isDark]);
   const router = useRouter();
-  const { user } = useAuthSession();
+  const { showAlert } = useAppAlert();
 
-  const token = user?.token;
-  const tenantId = user?.tenantId || 'nmit';
-
-  const [upcomingBooking, setUpcomingBooking] = useState<SportsBooking | null>(null);
-  const [activeOutpass, setActiveOutpass] = useState<OutpassItem | null>(null);
-  const [loading, setLoading] = useState(false);
+  const bookings = useMySportsBookings();
+  const { activeOutpass, refetch: refetchOutpass } = useActiveOutpass();
+  const cancelBooking = useCancelSportsBooking();
+  const upcomingBooking = bookings.data ? pickUpcomingBooking(bookings.data) : null;
+  const loading = bookings.isLoading;
   const [passModalBooking, setPassModalBooking] = useState<SportsBooking | null>(null);
 
-  const loadData = useCallback(async () => {
-    if (!token) return;
-    try {
-      setLoading(true);
-      const [bookings, outpasses] = await Promise.all([
-        fetchMySportsBookingsApi(token, tenantId),
-        outpassApi.getMyRequests({ token, tenantId }).catch(() => [] as OutpassItem[]),
-      ]);
-
-      // 1. Pick the earliest active upcoming booking
-      const todayStr = new Date().toISOString().slice(0, 10);
-      const confirmed = bookings.filter((b) => b.status === 'CONFIRMED' && b.bookingDate >= todayStr);
-      confirmed.sort((a, b) => {
-        if (a.bookingDate !== b.bookingDate) {
-          return a.bookingDate.localeCompare(b.bookingDate);
-        }
-        return a.startTime.localeCompare(b.startTime);
-      });
-      setUpcomingBooking(confirmed[0] || null);
-
-      // 2. Pick upcoming/active outpass (ACTIVE > APPROVED > PENDING)
-      const sortedOutpasses = [...outpasses].filter((o) =>
-        ['ACTIVE', 'APPROVED', 'PENDING'].includes(o.status)
-      );
-      sortedOutpasses.sort((a, b) => {
-        const priority: Record<string, number> = { ACTIVE: 1, APPROVED: 2, PENDING: 3 };
-        const pA = priority[a.status] || 99;
-        const pB = priority[b.status] || 99;
-        if (pA !== pB) return pA - pB;
-        return new Date(a.departureTime).getTime() - new Date(b.departureTime).getTime();
-      });
-      setActiveOutpass(sortedOutpasses[0] || null);
-    } catch (e) {
-      console.warn('StatusCardsGrid loadData error:', e);
-    } finally {
-      setLoading(false);
-    }
-  }, [token, tenantId]);
+  const refreshAll = useEffectEvent(() => {
+    void bookings.revalidate();
+    void refetchOutpass();
+  });
 
   useEffect(() => {
-    loadData();
-  }, [loadData, refreshTrigger]);
+    if (refreshTrigger) refreshAll();
+  }, [refreshTrigger]);
 
   const handleCancelBooking = async (bookingId: string) => {
-    if (!token) return;
     try {
-      await cancelSportsBookingApi(token, tenantId, bookingId);
+      await cancelBooking.mutate(bookingId);
       setPassModalBooking(null);
-      await loadData();
-    } catch (e) {
-      console.warn('Cancel booking error:', e);
+      await bookings.revalidate();
+    } catch (err) {
+      showAlert('Cancel Failed', errorMessage(err, 'Could not cancel booking.'), 'error');
     }
   };
 
-  const getSportIcon = (sportType?: string): keyof typeof Ionicons.glyphMap => {
+  const getSportIcon = (sportType?: string | null): keyof typeof Ionicons.glyphMap => {
     switch (sportType) {
       case 'BASKETBALL':
         return 'basketball-outline';
@@ -97,7 +78,7 @@ export function StatusCardsGrid({ refreshTrigger }: StatusCardsGridProps) {
     }
   };
 
-  const isToday = upcomingBooking?.bookingDate === new Date().toISOString().slice(0, 10);
+  const isToday = upcomingBooking?.bookingDate === todayIsoDate();
   const dateLabel = isToday ? 'Today' : upcomingBooking?.bookingDate;
 
   const formatPassTime = (isoString?: string | null): string => {

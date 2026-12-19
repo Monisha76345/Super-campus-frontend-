@@ -1,9 +1,9 @@
 import * as SecureStore from 'expo-secure-store';
 import { Platform } from 'react-native';
 
-import { ReferralInfo } from '@/features/referral/types/referral.types';
-
-const REFERRAL_KEY = 'supercampus.referral_info';
+import { REFERRAL_STORAGE_KEY as REFERRAL_KEY } from '@/features/referral/constants/referral.constants';
+import { referralInfoSchema } from '@/features/referral/schemas/referral.schema';
+import type { ReferralInfo } from '@/features/referral/types/referral.types';
 
 async function readRaw(): Promise<string | null> {
   if (Platform.OS === 'web') {
@@ -33,7 +33,7 @@ export const referralStorage = {
     try {
       const raw = await readRaw();
       if (!raw) return null;
-      return JSON.parse(raw) as ReferralInfo;
+      return referralInfoSchema.parse(JSON.parse(raw));
     } catch {
       await removeRaw();
       return null;

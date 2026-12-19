@@ -1,9 +1,8 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
-import React, { useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import {
   ActivityIndicator,
-  Alert,
   Image,
   Linking,
   Modal,
@@ -16,13 +15,15 @@ import {
   View,
 } from 'react-native';
 
-import { ColorTokens } from '@/constants/colors';
+import type { ColorTokens } from '@/constants/colors';
 import { Typography } from '@/constants/fonts';
-import { AppMessageModal, AppMessageType, LogoLoader } from '@/components/ui';
+import { LogoLoader, useAppAlert } from '@/components/ui';
 import { useColors } from '@/theme/app-theme';
-import { MarketplaceItem } from '@/features/marketplace/types/marketplace.types';
+import type { MarketplaceItem } from '@/features/marketplace/types/marketplace.types';
+import { isStoreSellerRole } from '@/features/marketplace/utils/marketplace-filters';
+import { errorMessage } from '@/lib/api/error-message';
 
-interface MarketplaceDetailModalProps {
+type MarketplaceDetailModalProps = {
   visible: boolean;
   item: MarketplaceItem | null;
   onClose: () => void;
@@ -33,7 +34,7 @@ interface MarketplaceDetailModalProps {
   onDelete?: (id: string) => Promise<void>;
   currentUserId?: string;
   isAdmin: boolean;
-}
+};
 
 export function MarketplaceDetailModal({
   visible,
@@ -58,123 +59,85 @@ export function MarketplaceDetailModal({
   const [contactSheetVisible, setContactSheetVisible] = useState(false);
   const [fullscreenPhotoIndex, setFullscreenPhotoIndex] = useState<number | null>(null);
 
-  const [modalConfig, setModalConfig] = useState<{
-    visible: boolean;
-    type: AppMessageType;
-    title: string;
-    message: string;
-    primaryButtonText?: string;
-    onPrimaryPress?: () => void;
-    secondaryButtonText?: string;
-    onSecondaryPress?: () => void;
-  }>({
-    visible: false,
-    type: 'info',
-    title: '',
-    message: '',
-  });
-
-  const showModal = (
-    title: string,
-    message: string,
-    type: AppMessageType = 'info',
-    primaryButtonText = 'OK',
-    onPrimaryPress?: () => void,
-    secondaryButtonText?: string,
-    onSecondaryPress?: () => void,
-  ) => {
-    setModalConfig({
-      visible: true,
-      type,
-      title,
-      message,
-      primaryButtonText,
-      onPrimaryPress,
-      secondaryButtonText,
-      onSecondaryPress,
-    });
-  };
+  const { showAlert } = useAppAlert();
 
   if (!visible || !item) return null;
 
   const isSeller = currentUserId === item.sellerId;
   const hasPhotos = Array.isArray(item.images) && item.images.length > 0;
 
-  const handleApprove = async () => {
+  const runAction = async (
+    loadingText: string,
+    work: () => Promise<void> | undefined,
+    success: { title: string; message: string },
+    fallbackError: string,
+  ) => {
     try {
-      setLoadingActionText('Approving listing...');
+      setLoadingActionText(loadingText);
       setLoadingAction(true);
-      await onApprove?.(item.id);
-      showModal(
-        'Approved',
-        'Listing has been approved and is now live on the campus marketplace!',
-        'success',
-        'OK',
-        onClose,
-      );
-    } catch (e: any) {
-      showModal('Error', e?.message || 'Could not approve listing.', 'error');
+      await work();
+      showAlert(success.title, success.message, 'success', [{ text: 'OK', onPress: onClose }]);
+      return true;
+    } catch (err) {
+      showAlert('Error', errorMessage(err, fallbackError), 'error');
+      return false;
     } finally {
       setLoadingAction(false);
     }
   };
+
+  const handleApprove = () =>
+    runAction(
+      'Approving listing...',
+      () => onApprove?.(item.id),
+      { title: 'Approved', message: 'Listing has been approved and is now live on the campus marketplace!' },
+      'Could not approve listing.',
+    );
 
   const handleReject = async () => {
-    try {
-      setLoadingActionText('Rejecting listing...');
-      setLoadingAction(true);
-      await onReject?.(item.id, rejectReason.trim() || undefined);
+    const rejected = await runAction(
+      'Rejecting listing...',
+      () => onReject?.(item.id, rejectReason.trim() || undefined),
+      { title: 'Rejected', message: 'Listing has been rejected.' },
+      'Could not reject listing.',
+    );
+    if (rejected) {
       setRejectPrompt(false);
       setRejectReason('');
-      showModal('Rejected', 'Listing has been rejected.', 'success', 'OK', onClose);
-    } catch (e: any) {
-      showModal('Error', e?.message || 'Could not reject listing.', 'error');
-    } finally {
-      setLoadingAction(false);
     }
   };
 
-  const handleMarkSold = async () => {
-    try {
-      setLoadingActionText('Updating status...');
-      setLoadingAction(true);
-      await onMarkSold?.(item.id);
-      showModal('Updated', 'Item has been marked as sold.', 'success', 'OK', onClose);
-    } catch (e: any) {
-      showModal('Error', e?.message || 'Could not mark item as sold.', 'error');
-    } finally {
-      setLoadingAction(false);
-    }
-  };
+  const handleMarkSold = () =>
+    runAction(
+      'Updating status...',
+      () => onMarkSold?.(item.id),
+      { title: 'Updated', message: 'Item has been marked as sold.' },
+      'Could not mark item as sold.',
+    );
 
   const handleDelete = () => {
-    showModal(
-      'Delete Listing',
-      'Are you sure you want to permanently delete this listing?',
-      'warning',
-      'Delete',
-      async () => {
-        try {
-          setLoadingActionText('Deleting listing...');
-          setLoadingAction(true);
-          await onDelete?.(item.id);
-          onClose();
-        } catch (e: any) {
-          showModal('Error', e?.message || 'Could not delete listing.', 'error');
-        } finally {
-          setLoadingAction(false);
-        }
+    showAlert('Delete Listing', 'Are you sure you want to permanently delete this listing?', 'warning', [
+      { text: 'Cancel', style: 'cancel' },
+      {
+        text: 'Delete',
+        style: 'destructive',
+        onPress: async () => {
+          try {
+            setLoadingActionText('Deleting listing...');
+            setLoadingAction(true);
+            await onDelete?.(item.id);
+            onClose();
+          } catch (err) {
+            showAlert('Error', errorMessage(err, 'Could not delete listing.'), 'error');
+          } finally {
+            setLoadingAction(false);
+          }
+        },
       },
-      'Cancel',
-      () => setModalConfig((prev) => ({ ...prev, visible: false })),
-    );
+    ]);
   };
 
-  const isOfficialAdmin =
-    item.sellerRole?.toUpperCase() === 'CAMPUS_ADMIN' ||
-    item.sellerRole?.toUpperCase() === 'ADMIN' ||
-    item.sellerRole?.toLowerCase() === 'campus_admin' ||
-    item.sellerRole?.toLowerCase() === 'admin';
+  const isOfficialAdmin = isStoreSellerRole(item.sellerRole);
 
   const handleChatSeller = () => {
     setContactSheetVisible(false);
@@ -192,7 +155,7 @@ export function MarketplaceDetailModal({
     if (!item.contactPhone) return;
     const phoneUrl = `tel:${item.contactPhone.replace(/\s+/g, '')}`;
     Linking.openURL(phoneUrl).catch(() => {
-      showModal('Call Failed', 'Unable to initiate phone call on this device.', 'error');
+      showAlert('Call Failed', 'Unable to initiate phone call on this device.', 'error');
     });
   };
 
@@ -214,7 +177,7 @@ export function MarketplaceDetailModal({
       })
       .catch(() => {
         Linking.openURL(webWaUrl).catch(() => {
-          showModal('WhatsApp Failed', 'Unable to open WhatsApp.', 'error');
+          showAlert('WhatsApp Failed', 'Unable to open WhatsApp.', 'error');
         });
       });
   };
@@ -226,7 +189,7 @@ export function MarketplaceDetailModal({
       `Hi ${item.sellerName},\n\nI'm interested in your marketplace listing "${item.title}" priced at ₹${item.price}.\n\nIs it still available?`
     );
     Linking.openURL(`mailto:${item.contactEmail}?subject=${subject}&body=${body}`).catch(() => {
-      showModal('Email Failed', 'Unable to open email client.', 'error');
+      showAlert('Email Failed', 'Unable to open email client.', 'error');
     });
   };
 
@@ -578,24 +541,6 @@ export function MarketplaceDetailModal({
           </View>
         </View>
       </Modal>
-
-      <AppMessageModal
-        visible={modalConfig.visible}
-        type={modalConfig.type}
-        title={modalConfig.title}
-        message={modalConfig.message}
-        primaryButtonText={modalConfig.primaryButtonText}
-        onPrimaryPress={() => {
-          setModalConfig((prev) => ({ ...prev, visible: false }));
-          modalConfig.onPrimaryPress?.();
-        }}
-        secondaryButtonText={modalConfig.secondaryButtonText}
-        onSecondaryPress={() => {
-          setModalConfig((prev) => ({ ...prev, visible: false }));
-          modalConfig.onSecondaryPress?.();
-        }}
-        onClose={() => setModalConfig((prev) => ({ ...prev, visible: false }))}
-      />
 
       {loadingAction && <LogoLoader overlay text={loadingActionText} />}
     

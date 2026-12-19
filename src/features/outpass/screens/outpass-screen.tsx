@@ -1,9 +1,8 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
   ActivityIndicator,
-  Alert,
   Image,
   KeyboardAvoidingView,
   Modal,
@@ -17,28 +16,39 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { useAppAlert } from '@/components/ui';
+import type { ColorTokens } from '@/constants/colors';
 import { Typography } from '@/constants/fonts';
-import { ColorTokens } from '@/constants/colors';
+import { errorMessage } from '@/lib/api/error-message';
+import { type FieldErrors, fieldErrors } from '@/lib/validation/field-errors';
 import { useColors } from '@/theme/app-theme';
 import { useAuthSession } from '@/features/auth';
-import { outpassApi } from '@/features/outpass/api/outpass-api';
-import { OutpassItem, OutpassStatus, PassType } from '@/features/outpass/types/outpass.types';
+import {
+  DEFAULT_OUTPASS_RETURN,
+  DEFAULT_PICKER_TIME,
+  LATEST_OUTPASS_RETURN,
+  REJECTION_PRESETS,
+} from '@/features/outpass/constants/outpass.constants';
+import { useCancelOutpass } from '@/features/outpass/hooks/use-cancel-outpass';
+import { useCreateOutpass } from '@/features/outpass/hooks/use-create-outpass';
+import { useGateScan } from '@/features/outpass/hooks/use-gate-scan';
+import { useOutpassPrefill } from '@/features/outpass/hooks/use-outpass-prefill';
+import { useOutpassRequests } from '@/features/outpass/hooks/use-outpass-requests';
+import { useReviewOutpass } from '@/features/outpass/hooks/use-review-outpass';
+import { createOutpassFormSchema } from '@/features/outpass/schemas/outpass.schema';
+import type {
+  AdminOutpassFilter,
+  CreateOutpassForm,
+  GateScanInput,
+  OutpassItem,
+  OutpassStatus,
+  PassType,
+  ReviewOutpassInput,
+} from '@/features/outpass/types/outpass.types';
+import { formatOutpassDate, isSameDayOutpass } from '@/features/outpass/utils/outpass-schedule';
 
-function formatDate(isoString: string): string {
-  try {
-    const date = new Date(isoString);
-    if (isNaN(date.getTime())) return isoString;
-    const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sept', 'Oct', 'Nov', 'Dec'];
-    const day = date.getDate();
-    const month = months[date.getMonth()];
-    const year = date.getFullYear();
-    const hours = String(date.getHours()).padStart(2, '0');
-    const minutes = String(date.getMinutes()).padStart(2, '0');
-    return `${day} ${month} ${year}, ${hours}:${minutes}`;
-  } catch {
-    return isoString;
-  }
-}
+const MS_PER_HOUR = 60 * 60 * 1000;
+const ADMIN_FILTER_TABS: readonly AdminOutpassFilter[] = ['PENDING', 'APPROVED', 'REJECTED', 'ALL'];
 
 export function OutpassScreen() {
   const router = useRouter();
@@ -53,17 +63,30 @@ export function OutpassScreen() {
   const [passType, setPassType] = useState<PassType>('OUTPASS');
   const [destination, setDestination] = useState('');
   const [reason, setReason] = useState('');
-  const [parentPhone, setParentPhone] = useState<string | null>(null);
-  const [parentPhoneLoading, setParentPhoneLoading] = useState(false);
   const [departureTime, setDepartureTime] = useState<Date | null>(null);
   const [returnTime, setReturnTime] = useState<Date | null>(null);
+  const [formErrors, setFormErrors] = useState<FieldErrors<keyof CreateOutpassForm>>({});
+  const { showAlert } = useAppAlert();
 
-  // Screen states: strictly loaded from DB via API
-  const [requests, setRequests] = useState<OutpassItem[]>([]);
-  const [refreshing, setRefreshing] = useState(false);
-  const [submitting, setSubmitting] = useState(false);
+  const requestsResource = useOutpassRequests(isAdmin ? 'admin' : 'mine');
+  const requests = requestsResource.data ?? [];
+  const refreshing = requestsResource.isLoading || requestsResource.isRefreshing;
+  const fetchRequests = requestsResource.refetch;
+  const replaceRequest = (updated: OutpassItem) =>
+    requestsResource.setData((prev) => prev?.map((item) => (item.id === updated.id ? updated : item)));
+
+  const prefill = useOutpassPrefill(!isAdmin);
+  const parentPhone = prefill.data?.parentPhone?.trim() || null;
+  const parentPhoneLoading = prefill.isLoading;
+
+  const createOutpass = useCreateOutpass();
+  const cancelOutpass = useCancelOutpass();
+  const reviewOutpass = useReviewOutpass();
+  const gateScan = useGateScan();
+  const submitting = createOutpass.isPending;
+
   const [activeQrPass, setActiveQrPass] = useState<OutpassItem | null>(null);
-  const [adminFilter, setAdminFilter] = useState<'ALL' | 'PENDING' | 'APPROVED' | 'REJECTED'>('PENDING');
+  const [adminFilter, setAdminFilter] = useState<AdminOutpassFilter>('PENDING');
   const [actionBusyId, setActionBusyId] = useState<string | null>(null);
   const [rejectionModalItem, setRejectionModalItem] = useState<OutpassItem | null>(null);
   const [rejectionReasonInput, setRejectionReasonInput] = useState('');
@@ -74,68 +97,16 @@ export function OutpassScreen() {
   const [calYear, setCalYear] = useState<number>(new Date().getFullYear());
   const [calMonth, setCalMonth] = useState<number>(new Date().getMonth());
   const [calDay, setCalDay] = useState<number>(new Date().getDate());
-  const [calHour, setCalHour] = useState<number>(9);
-  const [calMinute, setCalMinute] = useState<number>(0);
+  const [calHour, setCalHour] = useState<number>(DEFAULT_PICKER_TIME.hour);
+  const [calMinute, setCalMinute] = useState<number>(DEFAULT_PICKER_TIME.minute);
 
-  const fetchRequests = useCallback(async () => {
-    if (!user?.token || !user?.tenantId) {
-      return;
-    }
-    try {
-      setRefreshing(true);
-      const data = isAdmin
-        ? await outpassApi.getAdminRequests({ token: user.token, tenantId: user.tenantId })
-        : await outpassApi.getMyRequests({ token: user.token, tenantId: user.tenantId });
-      if (Array.isArray(data)) {
-        setRequests(data);
-      }
-    } catch {
-      // Keep existing list on network issue
-    } finally {
-      setRefreshing(false);
-    }
-  }, [user, isAdmin]);
-
-  const fetchPrefill = useCallback(async () => {
-    if (!user?.token || !user?.tenantId || isAdmin) {
-      return;
-    }
-    try {
-      setParentPhoneLoading(true);
-      const prefill = await outpassApi.getPrefill({
-        token: user.token,
-        tenantId: user.tenantId,
-      });
-      setParentPhone(prefill.parentPhone?.trim() || null);
-    } catch {
-      setParentPhone(null);
-    } finally {
-      setParentPhoneLoading(false);
-    }
-  }, [user, isAdmin]);
-
-  useEffect(() => {
-    fetchRequests();
-  }, [fetchRequests]);
-
-  useEffect(() => {
-    fetchPrefill();
-  }, [fetchPrefill]);
-
-  const handleReview = async (id: string, status: 'APPROVED' | 'REJECTED', note?: string) => {
-    if (!user?.token || !user?.tenantId) return;
+  const handleReview = async (id: string, status: ReviewOutpassInput['status'], note?: string) => {
     try {
       setActionBusyId(id);
-      const updated = await outpassApi.reviewRequest(
-        { token: user.token, tenantId: user.tenantId },
-        id,
-        { status, rejectionReason: note }
-      );
-      setRequests((prev) => prev.map((item) => (item.id === id ? updated : item)));
-      Alert.alert('Outpass Updated', `Outpass marked as ${status.toLowerCase()} successfully.`);
-    } catch (err: unknown) {
-      const message = err instanceof Error ? err.message : 'Could not review outpass';
-      Alert.alert('Review Failed', message);
+      replaceRequest(await reviewOutpass.mutate(id, { status, rejectionReason: note }));
+      showAlert('Outpass Updated', `Outpass marked as ${status.toLowerCase()} successfully.`, 'success');
+    } catch (err) {
+      showAlert('Review Failed', errorMessage(err, 'Could not review outpass'), 'error');
     } finally {
       setActionBusyId(null);
       setRejectionModalItem(null);
@@ -143,165 +114,101 @@ export function OutpassScreen() {
     }
   };
 
-  const handleCancel = async (id: string) => {
-    if (!user?.token || !user?.tenantId) return;
-    Alert.alert(
-      'Cancel Outpass',
-      'Are you sure you want to cancel this pending outpass request?',
-      [
-        { text: 'Keep', style: 'cancel' },
-        {
-          text: 'Cancel Outpass',
-          style: 'destructive',
-          onPress: async () => {
-            try {
-              setActionBusyId(id);
-              const cancelled = await outpassApi.cancelRequest(
-                { token: user.token, tenantId: user.tenantId },
-                id
-              );
-              setRequests((prev) => prev.map((item) => (item.id === id ? cancelled : item)));
-              Alert.alert('Cancelled', 'Your outpass request has been cancelled.');
-            } catch (err: unknown) {
-              const msg = err instanceof Error ? err.message : 'Could not cancel request';
-              Alert.alert('Failed', msg);
-            } finally {
-              setActionBusyId(null);
-            }
-          },
+  const handleCancel = (id: string) => {
+    showAlert('Cancel Outpass', 'Are you sure you want to cancel this pending outpass request?', 'warning', [
+      { text: 'Keep', style: 'cancel' },
+      {
+        text: 'Cancel Outpass',
+        style: 'destructive',
+        onPress: async () => {
+          try {
+            setActionBusyId(id);
+            replaceRequest(await cancelOutpass.mutate(id));
+            showAlert('Cancelled', 'Your outpass request has been cancelled.', 'success');
+          } catch (err) {
+            showAlert('Failed', errorMessage(err, 'Could not cancel request'), 'error');
+          } finally {
+            setActionBusyId(null);
+          }
         },
-      ]
-    );
+      },
+    ]);
   };
 
-  const handleGateScan = async (item: OutpassItem, explicitAction?: 'EXIT' | 'ENTRY') => {
-    if (!user?.token || !user?.tenantId) return;
+  const handleGateScan = async (item: OutpassItem, explicitAction?: GateScanInput['scanType']) => {
     try {
       setActionBusyId(item.id);
-      const res = await outpassApi.gateScan(
-        { token: user.token, tenantId: user.tenantId },
-        { qrToken: item.qrToken || item.id, scanType: explicitAction }
-      );
-      setRequests((prev) => prev.map((r) => (r.id === item.id ? res.outpass : r)));
+      const res = await gateScan.mutate({ qrToken: item.qrToken || item.id, scanType: explicitAction });
+      replaceRequest(res.outpass);
       if (activeQrPass?.id === item.id) {
         setActiveQrPass(res.outpass);
       }
       const title = res.actionTaken === 'EXIT' ? 'Gate Exit Verified!' : 'Gate Entry Verified!';
       const parentAlert = res.parentPhone
-        ? `\n\nAutomated SMS Sent to Parent (${res.parentPhone}):\n"${res.messageText}"`
+        ? `\n\nAutomated SMS Sent to Parent (${res.parentPhone}):\n“${res.messageText}”`
         : '\n\n(No parent phone registered for SMS)';
-      Alert.alert(title, `Pass status is now '${res.outpass.status}'.${parentAlert}`);
-    } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : 'Gate scan failed';
-      Alert.alert('Scan Failed', msg);
+      showAlert(title, `Pass status is now ‘${res.outpass.status}’.${parentAlert}`, 'success');
+    } catch (err) {
+      showAlert('Scan Failed', errorMessage(err, 'Gate scan failed'), 'error');
     } finally {
       setActionBusyId(null);
     }
   };
 
   const handleSetPassType = (type: PassType) => {
-    if (type === 'OUTPASS') {
-      if (departureTime && returnTime) {
-        const isSameDay =
-          departureTime.getFullYear() === returnTime.getFullYear() &&
-          departureTime.getMonth() === returnTime.getMonth() &&
-          departureTime.getDate() === returnTime.getDate();
-        const isPast10Pm =
-          returnTime.getHours() > 22 ||
-          (returnTime.getHours() === 22 && returnTime.getMinutes() > 0);
-
-        if (!isSameDay || isPast10Pm) {
-          const adjusted = new Date(departureTime);
-          adjusted.setHours(21, 30, 0, 0);
-          setReturnTime(adjusted);
-          Alert.alert(
-            'Outpass Schedule Adjusted',
-            'Outpasses require returning on the same day before 10:00 PM. Return time adjusted to 09:30 PM.'
-          );
-        }
-      }
+    if (type === 'OUTPASS' && departureTime && returnTime && !isSameDayOutpass(departureTime, returnTime)) {
+      const adjusted = new Date(departureTime);
+      adjusted.setHours(DEFAULT_OUTPASS_RETURN.hour, DEFAULT_OUTPASS_RETURN.minute, 0, 0);
+      setReturnTime(adjusted);
+      showAlert(
+        'Outpass Schedule Adjusted',
+        'Outpasses require returning on the same day before 10:00 PM. Return time adjusted to 09:30 PM.',
+        'info',
+      );
     }
     setPassType(type);
   };
 
   const handleSubmit = async () => {
     if (!isHostelite) {
-      Alert.alert('Hostel Resident Only', 'Only registered hostel residents can submit an outpass.');
+      showAlert('Hostel Resident Only', 'Only registered hostel residents can submit an outpass.', 'warning');
       return;
     }
-    if (!destination.trim()) {
-      Alert.alert('Required Field', 'Please enter a destination.');
+    const parsed = createOutpassFormSchema.safeParse({ destination, reason, departureTime, returnTime, passType });
+    if (!parsed.success) {
+      setFormErrors(fieldErrors(parsed.error));
       return;
     }
-    if (!reason.trim()) {
-      Alert.alert('Required Field', 'Please enter a reason.');
-      return;
-    }
-    if (!departureTime) {
-      Alert.alert('Required Field', 'Please select a departure time.');
-      return;
-    }
-    if (!returnTime) {
-      Alert.alert('Required Field', 'Please select a return time.');
-      return;
-    }
-    if (returnTime <= departureTime) {
-      Alert.alert('Invalid Date Range', 'Return time must be after departure time.');
-      return;
-    }
+    setFormErrors({});
+    const form = parsed.data;
 
-    // Enforce 10:00 PM and same day rule:
-    // If return time is past 10:00 PM or on another day, it is automatically classified as LEAVE
-    const isSameDay =
-      departureTime.getFullYear() === returnTime.getFullYear() &&
-      departureTime.getMonth() === returnTime.getMonth() &&
-      departureTime.getDate() === returnTime.getDate();
-    const isPast10Pm =
-      returnTime.getHours() > 22 ||
-      (returnTime.getHours() === 22 && returnTime.getMinutes() > 0);
-
-    let effectivePassType = passType;
-    if (!isSameDay || isPast10Pm) {
-      effectivePassType = 'LEAVE';
-    }
+    // Returning after 10:00 PM or on another day makes this a LEAVE application.
+    const effectivePassType = isSameDayOutpass(form.departureTime, form.returnTime) ? form.passType : 'LEAVE';
 
     try {
-      setSubmitting(true);
-      const payload = {
+      const created = await createOutpass.mutate({
         passType: effectivePassType,
-        destination: destination.trim(),
-        reason: reason.trim(),
-        departureTime: departureTime.toISOString(),
-        returnTime: returnTime.toISOString(),
-      };
-
-      if (!user?.token || !user?.tenantId) {
-        Alert.alert('Authentication Required', 'Please sign in to submit an outpass request.');
-        return;
-      }
-
-      const created = await outpassApi.createRequest(
-        { token: user.token, tenantId: user.tenantId },
-        payload
-      );
-      setRequests((prev) => [created, ...prev]);
+        destination: form.destination,
+        reason: form.reason,
+        departureTime: form.departureTime.toISOString(),
+        returnTime: form.returnTime.toISOString(),
+      });
+      requestsResource.setData((prev) => [created, ...(prev ?? [])]);
 
       setDestination('');
       setReason('');
       setDepartureTime(null);
       setReturnTime(null);
       setPassType('OUTPASS');
-      Alert.alert(
+      showAlert(
         'Success',
         effectivePassType === 'LEAVE'
           ? 'Leave application submitted successfully for hostel review.'
-          : 'Outpass request submitted successfully.'
+          : 'Outpass request submitted successfully.',
+        'success',
       );
-    } catch (err: unknown) {
-      const message = err instanceof Error ? err.message : 'Could not submit request';
-      Alert.alert('Submission Failed', message);
-    } finally {
-      setSubmitting(false);
+    } catch (err) {
+      showAlert('Submission Failed', errorMessage(err, 'Could not submit request'), 'error');
     }
   };
 
@@ -310,7 +217,7 @@ export function OutpassScreen() {
     let initial = current || (target === 'return' && departureTime ? new Date(departureTime) : new Date());
     if (target === 'return' && !current && departureTime && passType === 'OUTPASS') {
       initial = new Date(departureTime);
-      initial.setHours(21, 0, 0, 0);
+      initial.setHours(DEFAULT_OUTPASS_RETURN.hour, 0, 0, 0);
     }
     setCalYear(initial.getFullYear());
     setCalMonth(initial.getMonth());
@@ -321,69 +228,45 @@ export function OutpassScreen() {
     setPickerTarget(target);
   };
 
+  const selectReturnTime = (chosen: Date, conversionMessage: string) => {
+    if (!isSameDayOutpass(departureTime, chosen) && passType === 'OUTPASS') {
+      setPassType('LEAVE');
+      showAlert('Converted to Leave', conversionMessage, 'info');
+    }
+    setReturnTime(chosen);
+  };
+
   const confirmCalendarSelection = () => {
     const chosen = new Date(calYear, calMonth, calDay, calHour, calMinute, 0);
     if (pickerTarget === 'departure') {
       setDepartureTime(chosen);
-      if (passType === 'OUTPASS') {
-        if (!returnTime || returnTime <= chosen) {
-          const defReturn = new Date(chosen);
-          defReturn.setHours(21, 30, 0, 0);
-          if (defReturn <= chosen) {
-            defReturn.setHours(21, 59, 0, 0);
-          }
-          setReturnTime(defReturn);
+      if (passType === 'OUTPASS' && (!returnTime || returnTime <= chosen)) {
+        const defaultReturn = new Date(chosen);
+        defaultReturn.setHours(DEFAULT_OUTPASS_RETURN.hour, DEFAULT_OUTPASS_RETURN.minute, 0, 0);
+        if (defaultReturn <= chosen) {
+          defaultReturn.setHours(LATEST_OUTPASS_RETURN.hour, LATEST_OUTPASS_RETURN.minute, 0, 0);
         }
+        setReturnTime(defaultReturn);
       }
     } else if (pickerTarget === 'return') {
-      const isSameDay = departureTime
-        ? departureTime.getFullYear() === chosen.getFullYear() &&
-          departureTime.getMonth() === chosen.getMonth() &&
-          departureTime.getDate() === chosen.getDate()
-        : true;
-      const isPast10Pm =
-        chosen.getHours() > 22 ||
-        (chosen.getHours() === 22 && chosen.getMinutes() > 0);
-
-      if (!isSameDay || isPast10Pm) {
-        if (passType === 'OUTPASS') {
-          setPassType('LEAVE');
-          Alert.alert(
-            'Converted to Leave',
-            'Return time is after 10:00 PM (or overnight). Outpasses must return before 10:00 PM on the same day, so this request is now classified as a Leave application.'
-          );
-        }
-      }
-      setReturnTime(chosen);
+      selectReturnTime(
+        chosen,
+        'Return time is after 10:00 PM (or overnight). Outpasses must return before 10:00 PM on the same day, so this request is now classified as a Leave application.',
+      );
     }
     setPickerTarget(null);
   };
 
   const applyPickerSelection = (offsetHours: number) => {
     const base = pickerTarget === 'return' && departureTime ? new Date(departureTime) : new Date();
-    const selected = new Date(base.getTime() + offsetHours * 3600 * 1000);
+    const selected = new Date(base.getTime() + offsetHours * MS_PER_HOUR);
     if (pickerTarget === 'departure') {
       setDepartureTime(selected);
     } else if (pickerTarget === 'return') {
-      const isSameDay = departureTime
-        ? departureTime.getFullYear() === selected.getFullYear() &&
-          departureTime.getMonth() === selected.getMonth() &&
-          departureTime.getDate() === selected.getDate()
-        : true;
-      const isPast10Pm =
-        selected.getHours() > 22 ||
-        (selected.getHours() === 22 && selected.getMinutes() > 0);
-
-      if (!isSameDay || isPast10Pm) {
-        if (passType === 'OUTPASS') {
-          setPassType('LEAVE');
-          Alert.alert(
-            'Converted to Leave',
-            'Return time is after 10:00 PM (or overnight). This request is automatically classified as a Leave application.'
-          );
-        }
-      }
-      setReturnTime(selected);
+      selectReturnTime(
+        selected,
+        'Return time is after 10:00 PM (or overnight). This request is automatically classified as a Leave application.',
+      );
     }
     setPickerTarget(null);
   };
@@ -421,7 +304,7 @@ export function OutpassScreen() {
   return (
     <View style={[styles.root, { paddingTop: insets.top }]}>
       <KeyboardAvoidingView
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
         style={styles.keyboardView}>
         {/* Top App Bar */}
         <View style={styles.header}>
@@ -472,7 +355,7 @@ export function OutpassScreen() {
 
               {/* Filter Tabs */}
               <View style={styles.filterTabsRow}>
-                {(['PENDING', 'APPROVED', 'REJECTED', 'ALL'] as const).map((tab) => {
+                {ADMIN_FILTER_TABS.map((tab) => {
                   const active = adminFilter === tab;
                   const count =
                     tab === 'ALL'
@@ -593,6 +476,7 @@ export function OutpassScreen() {
                   onChangeText={setDestination}
                 />
               </View>
+              {formErrors.destination ? <Text style={styles.fieldError}>{formErrors.destination}</Text> : null}
 
               {/* Reason Field */}
               <View style={styles.inputWrapper}>
@@ -604,6 +488,7 @@ export function OutpassScreen() {
                   onChangeText={setReason}
                 />
               </View>
+              {formErrors.reason ? <Text style={styles.fieldError}>{formErrors.reason}</Text> : null}
 
               {/* Parent Contact Number (Locked Official Record - Non-editable by students) */}
               <View style={styles.lockedParentContainer}>
@@ -639,10 +524,11 @@ export function OutpassScreen() {
                     styles.selectLabel,
                     departureTime ? styles.selectValueText : null,
                   ]}>
-                  {departureTime ? formatDate(departureTime.toISOString()) : 'Departure time'}
+                  {departureTime ? formatOutpassDate(departureTime.toISOString()) : 'Departure time'}
                 </Text>
                 <Text style={styles.selectBtnText}>Select</Text>
               </Pressable>
+              {formErrors.departureTime ? <Text style={styles.fieldError}>{formErrors.departureTime}</Text> : null}
 
               {/* Return Time */}
               <Pressable
@@ -653,10 +539,11 @@ export function OutpassScreen() {
                     styles.selectLabel,
                     returnTime ? styles.selectValueText : null,
                   ]}>
-                  {returnTime ? formatDate(returnTime.toISOString()) : 'Return time'}
+                  {returnTime ? formatOutpassDate(returnTime.toISOString()) : 'Return time'}
                 </Text>
                 <Text style={styles.selectBtnText}>Select</Text>
               </Pressable>
+              {formErrors.returnTime ? <Text style={styles.fieldError}>{formErrors.returnTime}</Text> : null}
 
               {/* Submit Button */}
               <Pressable
@@ -762,19 +649,19 @@ export function OutpassScreen() {
 
                 {/* Timestamps */}
                 <Text style={styles.cardMeta}>
-                  Departure: {formatDate(item.departureTime)}
+                  Departure: {formatOutpassDate(item.departureTime)}
                 </Text>
                 <Text style={styles.cardMeta}>
-                  Return: {formatDate(item.returnTime)}
+                  Return: {formatOutpassDate(item.returnTime)}
                 </Text>
                 {item.actualExitTime ? (
                   <Text style={[styles.cardMeta, { color: '#10B981', fontFamily: Typography.bold }]}>
-                    Gate Exit Logged: {formatDate(item.actualExitTime)}
+                    Gate Exit Logged: {formatOutpassDate(item.actualExitTime)}
                   </Text>
                 ) : null}
                 {item.actualEntryTime ? (
                   <Text style={[styles.cardMeta, { color: '#38BDF8', fontFamily: Typography.bold }]}>
-                    Gate Return Logged: {formatDate(item.actualEntryTime)}
+                    Gate Return Logged: {formatOutpassDate(item.actualEntryTime)}
                   </Text>
                 ) : null}
                 {item.parentPhone ? (
@@ -786,7 +673,7 @@ export function OutpassScreen() {
                   </View>
                 ) : null}
                 <Text style={styles.cardMeta}>
-                  Requested {formatDate(item.createdAt)}
+                  Requested {formatOutpassDate(item.createdAt)}
                 </Text>
 
                 {/* If Rejected: Show reason note */}
@@ -1208,13 +1095,13 @@ export function OutpassScreen() {
               <View style={styles.qrMetaItem}>
                 <Text style={styles.qrMetaLabel}>VALID FROM</Text>
                 <Text style={styles.qrMetaValue} numberOfLines={1}>
-                  {activeQrPass ? formatDate(activeQrPass.departureTime) : ''}
+                  {activeQrPass ? formatOutpassDate(activeQrPass.departureTime) : ''}
                 </Text>
               </View>
               <View style={styles.qrMetaItem}>
                 <Text style={styles.qrMetaLabel}>RETURN BEFORE</Text>
                 <Text style={styles.qrMetaValue} numberOfLines={1}>
-                  {activeQrPass ? formatDate(activeQrPass.returnTime) : ''}
+                  {activeQrPass ? formatOutpassDate(activeQrPass.returnTime) : ''}
                 </Text>
               </View>
             </View>
@@ -1267,7 +1154,7 @@ export function OutpassScreen() {
 
             {/* Quick reason presets */}
             <View style={styles.quickReasonsRow}>
-              {['Exams ongoing', 'Curfew hours active', 'Parent verification needed'].map((preset) => (
+              {REJECTION_PRESETS.map((preset) => (
                 <Pressable
                   key={preset}
                   onPress={() => setRejectionReasonInput(preset)}
@@ -1312,6 +1199,13 @@ function createStyles(Colors: ColorTokens) {
   const cardShadow = light ? '0px 6px 16px rgba(15, 23, 42, 0.06)' : '0px 10px 24px rgba(0, 0, 0, 0.35)';
 
   return StyleSheet.create({
+    fieldError: {
+      fontFamily: Typography.medium,
+      fontSize: 12,
+      color: Colors.status.error,
+      marginTop: -6,
+      marginBottom: 10,
+    },
     root: {
       flex: 1,
       backgroundColor: Colors.background.canvas,

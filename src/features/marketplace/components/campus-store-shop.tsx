@@ -1,8 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { useEffect, useEffectEvent, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
-  Alert,
   Pressable,
   RefreshControl,
   ScrollView,
@@ -12,122 +11,91 @@ import {
   View,
 } from 'react-native';
 
-import { ColorTokens } from '@/constants/colors';
+import { useAppAlert } from '@/components/ui';
+import type { ColorTokens } from '@/constants/colors';
 import { Typography } from '@/constants/fonts';
-import { useAuthSession } from '@/features/auth';
 import {
-  FoodBusiness,
-  FoodOrder,
-  FoodPaymentType,
-  FoodProduct,
+  type FoodBusiness,
+  type FoodCartPayload,
+  type FoodOrder,
+  type FoodPaymentType,
+  type FoodProduct,
+  type FoodRazorpayParams,
   formatPaise,
-  LocalCartLine,
-  newCheckoutId,
+  type LocalCartLine,
 } from '@/features/food';
-import {
-  claimStoreCodPaymentApi,
-  createStoreOrderApi,
-  fetchMyStoreOrdersApi,
-  fetchStoreBusinessesApi,
-  fetchStoreOrderApi,
-  fetchStoreProductsApi,
-  fetchStoreRazorpayApi,
-  fetchStoreStatusApi,
-  updateStoreCartApi,
-} from '@/features/marketplace/api/store-api';
-import { ApiError } from '@/lib/api/api-error';
+import { STORE_DELIVERY_TYPE } from '@/features/marketplace/constants/marketplace.constants';
+import { useCampusStore } from '@/features/marketplace/hooks/use-campus-store';
+import { useStoreCheckout } from '@/features/marketplace/hooks/use-store-checkout';
+import { errorMessage } from '@/lib/api/error-message';
 import { useColors } from '@/theme/app-theme';
+
+const ORDER_ID_PREVIEW_LENGTH = 8;
 
 type Step = 'stores' | 'menu' | 'cart' | 'orders' | 'pay';
 
-interface CampusStoreShopProps {
+type CampusStoreShopProps = {
   refreshing?: boolean;
   onRefreshDone?: () => void;
-}
+};
 
 export function CampusStoreShop({ refreshing, onRefreshDone }: CampusStoreShopProps) {
   const Colors = useColors();
   const styles = useMemo(() => createStyles(Colors), [Colors]);
-  const { user } = useAuthSession();
-  const token = user?.token || '';
-  const tenantId = user?.tenantId || 'nmit';
+  const { showAlert } = useAppAlert();
+  const storeResource = useCampusStore();
+  const checkout = useStoreCheckout();
+  const stores = storeResource.data?.stores ?? [];
+  const orders = storeResource.data?.orders ?? [];
+  const loading = storeResource.isLoading;
+  const busy =
+    checkout.loadCatalog.isPending ||
+    checkout.priceCart.isPending ||
+    checkout.placeOrder.isPending ||
+    checkout.refreshOrder.isPending;
 
   const [step, setStep] = useState<Step>('stores');
-  const [loading, setLoading] = useState(true);
-  const [busy, setBusy] = useState(false);
-  const [enabled, setEnabled] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [stores, setStores] = useState<FoodBusiness[]>([]);
+  const [actionError, setError] = useState<string | null>(null);
   const [selected, setSelected] = useState<FoodBusiness | null>(null);
   const [products, setProducts] = useState<FoodProduct[]>([]);
   const [productFilter, setProductFilter] = useState('');
   const [cart, setCart] = useState<LocalCartLine[]>([]);
   const [note, setNote] = useState('');
   const [serverTotalPaise, setServerTotalPaise] = useState<number | null>(null);
-  const [orders, setOrders] = useState<FoodOrder[]>([]);
   const [pendingOrder, setPendingOrder] = useState<FoodOrder | null>(null);
-  const [razorpayParams, setRazorpayParams] = useState<Record<string, unknown> | null>(null);
+  const [razorpayParams, setRazorpayParams] = useState<FoodRazorpayParams | null>(null);
   const [pollHint, setPollHint] = useState<string | null>(null);
 
-  const loadStores = useCallback(async () => {
-    if (!token) {
-      setError('Sign in to shop the official campus store.');
-      setEnabled(false);
-      setStores([]);
-      setOrders([]);
-      setLoading(false);
-      onRefreshDone?.();
-      return;
-    }
-    setLoading(true);
-    setError(null);
-    try {
-      const status = await fetchStoreStatusApi(token, tenantId);
-      setEnabled(status.enabled);
-      if (!status.enabled) {
-        setStores([]);
-        setOrders([]);
-        setError(
-          'ChangePay is not configured. Set CHANGEPAY_* env on the API, then restart. Official Campus Store checkout needs SellerApp catalog.',
-        );
-        return;
-      }
-      const [list, myOrders] = await Promise.all([
-        fetchStoreBusinessesApi(token, tenantId),
-        fetchMyStoreOrdersApi(token, tenantId).catch(() => [] as FoodOrder[]),
-      ]);
-      setStores(list);
-      setOrders(myOrders);
-      if (!list.length) {
-        setError('No ChangePay store businesses found for this cluster yet. Onboard the campus store in SellerApp.');
-      }
-    } catch (err) {
-      setEnabled(false);
-      setStores([]);
-      setOrders([]);
-      setError(err instanceof ApiError ? err.message : 'Could not load campus store.');
-    } finally {
-      setLoading(false);
-      onRefreshDone?.();
-    }
-  }, [token, tenantId, onRefreshDone]);
+  const storeNotice = !storeResource.data
+    ? null
+    : !storeResource.data.enabled
+      ? 'ChangePay is not configured. Set CHANGEPAY_* env on the API, then restart. Official Campus Store checkout needs SellerApp catalog.'
+      : storeResource.data.stores.length === 0
+        ? 'No ChangePay store businesses found for this cluster yet. Onboard the campus store in SellerApp.'
+        : null;
+  const error = actionError ?? storeResource.error ?? storeNotice;
+
+  const reloadStores = storeResource.refetch;
+  const finishParentRefresh = useEffectEvent(async () => {
+    await reloadStores();
+    onRefreshDone?.();
+  });
 
   useEffect(() => {
-    void loadStores();
-  }, [loadStores]);
+    if (refreshing) void finishParentRefresh();
+  }, [refreshing]);
 
-  useEffect(() => {
-    if (refreshing) {
-      void loadStores();
-    }
-  }, [refreshing, loadStores]);
+  const cartPayload = (business: FoodBusiness): FoodCartPayload => ({
+    business_id: business.business_id,
+    delivery_type: STORE_DELIVERY_TYPE,
+    order_items: cart.map((line) => ({ sku_id: line.skuId, quantity: line.quantity })),
+    customer_note: note.trim() || undefined,
+  });
 
   const openStore = async (store: FoodBusiness) => {
-    if (!token) return;
-    setBusy(true);
     setError(null);
     try {
-      const catalog = await fetchStoreProductsApi(token, tenantId, store.business_id);
+      const catalog = await checkout.loadCatalog.mutate(store.business_id);
       setSelected(store);
       setProducts(catalog.results ?? []);
       setCart([]);
@@ -137,28 +105,18 @@ export function CampusStoreShop({ refreshing, onRefreshDone }: CampusStoreShopPr
       setRazorpayParams(null);
       setStep('menu');
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'Could not load catalog.');
-    } finally {
-      setBusy(false);
+      setError(errorMessage(err, 'Could not load catalog.'));
     }
   };
 
   const searchProducts = async () => {
-    if (!token || !selected) return;
-    setBusy(true);
+    if (!selected) return;
     setError(null);
     try {
-      const catalog = await fetchStoreProductsApi(
-        token,
-        tenantId,
-        selected.business_id,
-        productFilter.trim() || undefined,
-      );
+      const catalog = await checkout.loadCatalog.mutate(selected.business_id, productFilter.trim() || undefined);
       setProducts(catalog.results ?? []);
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'Could not search products.');
-    } finally {
-      setBusy(false);
+      setError(errorMessage(err, 'Could not search products.'));
     }
   };
 
@@ -166,7 +124,7 @@ export function CampusStoreShop({ refreshing, onRefreshDone }: CampusStoreShopPr
     const sku =
       product.skus?.find((s) => s.is_active !== false && s.in_stock !== false) ?? product.skus?.[0];
     if (!sku) {
-      Alert.alert('Unavailable', 'No sellable variant is available for this item.');
+      showAlert('Unavailable', 'No sellable variant is available for this item.', 'warning');
       return;
     }
     setCart((prev) => {
@@ -201,111 +159,72 @@ export function CampusStoreShop({ refreshing, onRefreshDone }: CampusStoreShopPr
   };
 
   const priceCart = async () => {
-    if (!token || !selected || cart.length === 0) return;
-    setBusy(true);
+    if (!selected || cart.length === 0) return;
     setError(null);
     try {
-      const priced = await updateStoreCartApi(token, tenantId, {
-        business_id: selected.business_id,
-        delivery_type: 'SELF_PICK_UP',
-        order_items: cart.map((line) => ({ sku_id: line.skuId, quantity: line.quantity })),
-        customer_note: note.trim() || undefined,
-      });
+      const priced = await checkout.priceCart.mutate(cartPayload(selected));
       setServerTotalPaise(priced.order_total ?? null);
       if (Array.isArray(priced.errors) && priced.errors.length > 0) {
         setError('Cart has pricing warnings. Check items and try again.');
       }
       setStep('cart');
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'Could not price cart.');
-    } finally {
-      setBusy(false);
+      setError(errorMessage(err, 'Could not price cart.'));
     }
   };
 
+  const shortOrderNumber = (order: FoodOrder) => order.order_short_number || order.order_id.slice(0, ORDER_ID_PREVIEW_LENGTH);
+
   const placeOrder = async (paymentType: FoodPaymentType) => {
-    if (!token || !selected || cart.length === 0) return;
-    setBusy(true);
+    if (!selected || cart.length === 0) return;
     setError(null);
     setPollHint(null);
     try {
-      await updateStoreCartApi(token, tenantId, {
-        business_id: selected.business_id,
-        delivery_type: 'SELF_PICK_UP',
-        order_items: cart.map((line) => ({ sku_id: line.skuId, quantity: line.quantity })),
-        customer_note: note.trim() || undefined,
-      });
-      const order = await createStoreOrderApi(token, tenantId, {
-        business_id: selected.business_id,
-        checkout_id: newCheckoutId(),
-        delivery_type: 'SELF_PICK_UP',
-        payment_type: paymentType,
-        order_items: cart.map((line) => ({ sku_id: line.skuId, quantity: line.quantity })),
-        customer_note: note.trim() || undefined,
-      });
+      const placed = await checkout.placeOrder.mutate(paymentType, cartPayload(selected));
+      setCart([]);
 
-      if (paymentType === 'COD') {
-        try {
-          await claimStoreCodPaymentApi(token, tenantId, order.order_id);
-        } catch {
-          // Store may require pay-first; order can still exist.
-        }
-        setCart([]);
-        Alert.alert(
+      if (!placed.razorpayParams) {
+        showAlert(
           'Order placed',
-          `Order ${order.order_short_number || order.order_id.slice(0, 8)} created. Pay on campus pickup unless the store requires online payment.`,
+          `Order ${shortOrderNumber(placed.order)} created. Pay on campus pickup unless the store requires online payment.`,
+          'success',
         );
         setStep('stores');
         setSelected(null);
-        void loadStores();
+        void reloadStores();
         return;
       }
 
-      // RAZORPAY path — create/get gateway params and wait for ChangePay SUCCESS
-      let params =
-        (order.payment_info?.razorpay_params as Record<string, unknown> | undefined) || null;
-      if (!params) {
-        params = await fetchStoreRazorpayApi(token, tenantId, order.order_id);
-      }
-      setPendingOrder(order);
-      setRazorpayParams(params);
-      setCart([]);
+      setPendingOrder(placed.order);
+      setRazorpayParams(placed.razorpayParams);
       setStep('pay');
       setPollHint(
         'Complete payment in Razorpay Checkout (native SDK / payment link). Then tap Refresh payment status. Paid only when ChangePay reports SUCCESS.',
       );
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'Could not place order.');
-    } finally {
-      setBusy(false);
+      setError(errorMessage(err, 'Could not place order.'));
     }
   };
 
   const refreshPaymentStatus = async () => {
-    if (!token || !pendingOrder?.order_id) return;
-    setBusy(true);
+    if (!pendingOrder?.order_id) return;
     setError(null);
     try {
-      const latest = await fetchStoreOrderApi(token, tenantId, pendingOrder.order_id);
+      const latest = await checkout.refreshOrder.mutate(pendingOrder.order_id);
       setPendingOrder(latest);
       const status = (latest.payment_info?.status || '').toUpperCase();
       if (status === 'SUCCESS') {
-        Alert.alert(
-          'Payment confirmed',
-          `Order ${latest.order_short_number || latest.order_id.slice(0, 8)} is paid. Collect at campus pickup.`,
-        );
+        showAlert('Payment confirmed', `Order ${shortOrderNumber(latest)} is paid. Collect at campus pickup.`, 'success');
         setPendingOrder(null);
         setRazorpayParams(null);
         setStep('stores');
         setSelected(null);
-        void loadStores();
+        void reloadStores();
       } else {
         setPollHint(`Payment status: ${status || 'PENDING'}. Refresh again after paying.`);
       }
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'Could not refresh payment status.');
-    } finally {
-      setBusy(false);
+      setError(errorMessage(err, 'Could not refresh payment status.'));
     }
   };
 
@@ -377,8 +296,8 @@ export function CampusStoreShop({ refreshing, onRefreshDone }: CampusStoreShopPr
       <ScrollView
         refreshControl={
           <RefreshControl
-            refreshing={!!refreshing}
-            onRefresh={() => void loadStores()}
+            refreshing={Boolean(refreshing) || storeResource.isRefreshing}
+            onRefresh={() => void reloadStores()}
             tintColor={Colors.primary.accent}
           />
         }

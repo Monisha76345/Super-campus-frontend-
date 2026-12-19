@@ -1,11 +1,12 @@
 import { Ionicons } from '@expo/vector-icons';
 import { StatusBar } from 'expo-status-bar';
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
-  Alert,
   Animated,
   Modal,
+  type NativeScrollEvent,
+  type NativeSyntheticEvent,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -16,92 +17,50 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { ColorTokens } from '@/constants/colors';
+import { useAppAlert } from '@/components/ui';
+import type { ColorTokens } from '@/constants/colors';
 import { useAuthSession } from '@/features/auth';
-import { searchUsersApi, SearchUser } from '@/features/chat';
+import { type SearchUser, useUserSearch } from '@/features/chat';
+import { errorMessage } from '@/lib/api/error-message';
 import { useAppTheme } from '@/theme/app-theme';
 
 import { AdminSportsControlsModal } from '@/features/sports/components/admin-sports-controls-modal';
-
 import {
-  createSportsBookingApi,
-  fetchSlotAvailabilityApi,
-  fetchSportsFacilitiesApi,
-} from '@/features/sports/api/sports-api';
-import {
+  CAMPUS_SPORTS_LIST,
+  type SportCardItem,
+  type SportVenueFilter,
+} from '@/features/sports/constants/campus-sports.constants';
+import { useSlotAvailability } from '@/features/sports/hooks/use-slot-availability';
+import { useCreateSportsBooking } from '@/features/sports/hooks/use-sports-booking-actions';
+import { useSportsFacilities } from '@/features/sports/hooks/use-sports-facilities';
+import type {
   SlotAvailability,
   SportsBooking,
   SportsFacility,
   SportType,
 } from '@/features/sports/types/sports.types';
+import { placeholderFacility } from '@/features/sports/utils/sports-fallbacks';
+import { isoDateFromToday } from '@/features/sports/utils/sports-time';
 
-export interface SportCardItem {
-  sportType: SportType;
-  title: string;
-  subtitle: string;
-  tag: 'Indoor' | 'Outdoor';
-  icon: keyof typeof Ionicons.glyphMap;
-}
+/** Slot lists taller than this many rows show the "scroll for more" cue. */
+const VISIBLE_SLOT_ROWS = 4;
+const SLOT_LIST_VISIBLE_HEIGHT = 185;
+const SCROLL_END_TOLERANCE = 20;
+const SCROLL_CUE_OFFSET = 4;
+const SCROLL_CUE_DURATION_MS = 750;
+const MAX_TEAMMATE_RESULTS = 12;
+const DEFAULT_ROSTER_SIZE = 4;
 
-export const CAMPUS_SPORTS_LIST: SportCardItem[] = [
-  {
-    sportType: 'BADMINTON',
-    title: 'Badminton',
-    subtitle: '1 court · Indoor Stadium',
-    tag: 'Indoor',
-    icon: 'tennisball-outline',
-  },
-  {
-    sportType: 'BASKETBALL',
-    title: 'Basketball',
-    subtitle: '1 court · Main Sports Complex',
-    tag: 'Outdoor',
-    icon: 'basketball-outline',
-  },
-  {
-    sportType: 'FOOTBALL',
-    title: 'Football',
-    subtitle: '1 turf · Main Athletic Ground',
-    tag: 'Outdoor',
-    icon: 'football-outline',
-  },
-  {
-    sportType: 'PICKLEBALL',
-    title: 'Pickleball',
-    subtitle: '2 courts · NMIT Pickleball Courts',
-    tag: 'Outdoor',
-    icon: 'tennisball',
-  },
-  {
-    sportType: 'TENNIS',
-    title: 'Tennis',
-    subtitle: '1 court · NMIT Tennis Arena',
-    tag: 'Outdoor',
-    icon: 'tennisball-outline',
-  },
-  {
-    sportType: 'TABLE_TENNIS',
-    title: 'Table Tennis',
-    subtitle: '1 table · Indoor Stadium',
-    tag: 'Indoor',
-    icon: 'disc-outline',
-  },
-];
-
-interface ChooseSportModalProps {
+type ChooseSportModalProps = {
   visible: boolean;
   onClose: () => void;
-  token?: string;
-  tenantId?: string;
   onBookingSuccess: (booking: SportsBooking) => void;
   initialSport?: SportType | null;
-}
+};
 
 export function ChooseSportModal({
   visible,
   onClose,
-  token,
-  tenantId,
   onBookingSuccess,
   initialSport,
 }: ChooseSportModalProps) {
@@ -110,32 +69,41 @@ export function ChooseSportModal({
   const isDark = scheme === 'dark';
   const styles = useMemo(() => createStyles(Colors, isDark), [Colors, isDark]);
 
-  const [facilities, setFacilities] = useState<SportsFacility[]>([]);
-  const [loading, setLoading] = useState(false);
+  const { showAlert } = useAppAlert();
   const [search, setSearch] = useState('');
-  const [selectedFilter, setSelectedFilter] = useState<'All' | 'Indoor' | 'Outdoor'>('All');
+  const [selectedFilter, setSelectedFilter] = useState<SportVenueFilter>('All');
+  const facilitiesResource = useSportsFacilities(
+    {
+      venueType: selectedFilter === 'All' ? undefined : selectedFilter === 'Indoor' ? 'INDOOR' : 'OUTDOOR',
+      search: search.trim() || undefined,
+    },
+    visible,
+  );
+  const facilities = useMemo(() => facilitiesResource.data ?? [], [facilitiesResource.data]);
 
   // Slot booking sheet state
   const [activeFacility, setActiveFacility] = useState<SportsFacility | null>(null);
   const [selectedSportType, setSelectedSportType] = useState<SportType | null>(null);
-  const [selectedDate, setSelectedDate] = useState(() => new Date().toISOString().slice(0, 10));
-  const [slots, setSlots] = useState<SlotAvailability[]>([]);
-  const [loadingSlots, setLoadingSlots] = useState(false);
+  const [selectedDate, setSelectedDate] = useState(() => isoDateFromToday());
+  const slotsResource = useSlotAvailability(activeFacility?.id ?? null, selectedDate);
+  const slots = useMemo(() => slotsResource.data?.slots ?? [], [slotsResource.data]);
+  const loadingSlots = slotsResource.isLoading;
   const [selectedSlot, setSelectedSlot] = useState<SlotAvailability | null>(null);
   const [hasMoreSlotsToScroll, setHasMoreSlotsToScroll] = useState(false);
-  const scrollCueAnim = useRef(new Animated.Value(0)).current;
+  const [slotsShown, setSlotsShown] = useState(slots);
+  const scrollCueAnim = useState(() => new Animated.Value(0))[0];
 
   useEffect(() => {
     const anim = Animated.loop(
       Animated.sequence([
         Animated.timing(scrollCueAnim, {
-          toValue: 4,
-          duration: 750,
+          toValue: SCROLL_CUE_OFFSET,
+          duration: SCROLL_CUE_DURATION_MS,
           useNativeDriver: true,
         }),
         Animated.timing(scrollCueAnim, {
           toValue: 0,
-          duration: 750,
+          duration: SCROLL_CUE_DURATION_MS,
           useNativeDriver: true,
         }),
       ]),
@@ -144,32 +112,35 @@ export function ChooseSportModal({
     return () => anim.stop();
   }, [scrollCueAnim]);
 
-  useEffect(() => {
-    setHasMoreSlotsToScroll(slots.length > 4);
-  }, [slots]);
+  if (slotsShown !== slots) {
+    setSlotsShown(slots);
+    setHasMoreSlotsToScroll(slots.length > VISIBLE_SLOT_ROWS);
+  }
 
   const handleSlotsContentSizeChange = (_: number, h: number) => {
-    setHasMoreSlotsToScroll(h > 185);
+    setHasMoreSlotsToScroll(h > SLOT_LIST_VISIBLE_HEIGHT);
   };
 
-  const handleSlotsScroll = (e: any) => {
+  const handleSlotsScroll = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
     const { layoutMeasurement, contentOffset, contentSize } = e.nativeEvent;
-    const isNearBottom = layoutMeasurement.height + contentOffset.y >= contentSize.height - 20;
+    const isNearBottom = layoutMeasurement.height + contentOffset.y >= contentSize.height - SCROLL_END_TOLERANCE;
     if (isNearBottom) {
       if (hasMoreSlotsToScroll) setHasMoreSlotsToScroll(false);
-    } else if (contentSize.height > layoutMeasurement.height + 20) {
+    } else if (contentSize.height > layoutMeasurement.height + SCROLL_END_TOLERANCE) {
       if (!hasMoreSlotsToScroll) setHasMoreSlotsToScroll(true);
     }
   };
   const [isOpenGame, setIsOpenGame] = useState(false);
-  const [bookingInProgress, setBookingInProgress] = useState(false);
+  const createBooking = useCreateSportsBooking();
+  const bookingInProgress = createBooking.isPending;
 
   // Teammates selection during booking
   const [selectedTeammates, setSelectedTeammates] = useState<SearchUser[]>([]);
   const [showUserPicker, setShowUserPicker] = useState(false);
   const [userSearchQuery, setUserSearchQuery] = useState('');
   const [userSearchResults, setUserSearchResults] = useState<SearchUser[]>([]);
-  const [isSearchingUsers, setIsSearchingUsers] = useState(false);
+  const userSearch = useUserSearch();
+  const isSearchingUsers = userSearch.isPending;
 
   const { user } = useAuthSession();
   const roleNorm = (user?.role || '').toLowerCase();
@@ -180,63 +151,53 @@ export function ChooseSportModal({
 
   const [adminModalVisible, setAdminModalVisible] = useState(false);
 
-  // Generate 2 rolling calendar dates: Today and Tomorrow (Bookings allowed up to 2 days only)
-  const availableDates = useMemo(() => {
-    const list = [];
-    for (let i = 0; i < 2; i++) {
-      const d = new Date();
-      d.setDate(d.getDate() + i);
-      const dateStr = d.toISOString().slice(0, 10);
-      const label = i === 0 ? 'Today' : 'Tomorrow';
-      list.push({ dateStr, label });
-    }
-    return list;
-  }, []);
+  // Bookings are allowed for today and tomorrow only.
+  const availableDates = useMemo(
+    () => [
+      { dateStr: isoDateFromToday(0), label: 'Today' },
+      { dateStr: isoDateFromToday(1), label: 'Tomorrow' },
+    ],
+    [],
+  );
 
-  useEffect(() => {
-    // Keep selected date strictly within the 2 available rolling days
-    if (!availableDates.some((d) => d.dateStr === selectedDate)) {
-      setSelectedDate(availableDates[0].dateStr);
-    }
-  }, [availableDates, selectedDate]);
-
-  // Fetch facilities
-  const loadFacilities = async () => {
-    try {
-      setLoading(true);
-      const list = await fetchSportsFacilitiesApi(token, tenantId, {
-        venueType: selectedFilter === 'All' ? undefined : selectedFilter.toUpperCase(),
-        search: search.trim() || undefined,
-      });
-      setFacilities(list);
-    } catch (e) {
-      console.warn('Error loading facilities', e);
-    } finally {
-      setLoading(false);
-    }
+  const resetSlotSelection = () => {
+    setSelectedSlot(null);
+    setSelectedTeammates([]);
+    setShowUserPicker(false);
   };
 
-  useEffect(() => {
-    if (visible) {
-      loadFacilities();
-    }
-  }, [visible, selectedFilter, search]);
+  const changeFacility = (facility: SportsFacility | null) => {
+    setActiveFacility(facility);
+    if (facility) resetSlotSelection();
+  };
 
-  // Handle initialSport auto-selection
-  useEffect(() => {
+  const changeDate = (date: string) => {
+    setSelectedDate(date);
+    resetSlotSelection();
+  };
+
+  // Preselect the requested sport whenever the sheet opens or courts reload; clear it on close.
+  const [syncedWith, setSyncedWith] = useState<{
+    visible: boolean;
+    initialSport: SportType | null | undefined;
+    facilities: SportsFacility[];
+  }>({ visible: false, initialSport: undefined, facilities: [] });
+  if (
+    syncedWith.visible !== visible ||
+    syncedWith.initialSport !== initialSport ||
+    syncedWith.facilities !== facilities
+  ) {
+    setSyncedWith({ visible, initialSport, facilities });
     if (visible && initialSport) {
       setSelectedSportType(initialSport);
       const match = facilities.find((f) => f.sportType === initialSport);
-      if (match) {
-        setActiveFacility(match);
-      }
+      if (match) changeFacility(match);
     } else if (!visible) {
       setActiveFacility(null);
       setSelectedSportType(null);
     }
-  }, [visible, initialSport, facilities]);
+  }
 
-  // Filter 4 sports matching Screenshot 5
   const filteredSports = useMemo(() => {
     return CAMPUS_SPORTS_LIST.filter((item) => {
       if (selectedFilter !== 'All' && item.tag !== selectedFilter) {
@@ -256,25 +217,11 @@ export function ChooseSportModal({
 
   const handleSelectSportCard = (sport: SportCardItem) => {
     setSelectedSportType(sport.sportType);
-    const matchingFacility =
+    changeFacility(
       facilities.find((f) => f.sportType === sport.sportType) ||
-      facilities.find((f) => f.name.toLowerCase().includes(sport.title.toLowerCase())) ||
-      {
-        id: `fac-${sport.sportType.toLowerCase()}-1`,
-        campusId: 'nmit',
-        name: `${sport.title} Court`,
-        sportType: sport.sportType,
-        venueType: (sport.tag === 'Indoor' ? 'INDOOR' : 'OUTDOOR') as any,
-        location: sport.subtitle.split('·')[1]?.trim() || 'Campus Sports Area',
-        openingTime: "06:00:00",
-        closingTime: "22:00:00",
-        slotDurationMinutes: 60,
-        maxPlayers: sport.sportType === 'FOOTBALL' ? 14 : sport.sportType === 'BASKETBALL' ? 10 : 4,
-        isActive: 1,
-      };
-    if (matchingFacility) {
-      setActiveFacility(matchingFacility);
-    }
+        facilities.find((f) => f.name.toLowerCase().includes(sport.title.toLowerCase())) ||
+        placeholderFacility(sport),
+    );
   };
 
   const availableCourtsForSport = useMemo(() => {
@@ -282,50 +229,24 @@ export function ChooseSportModal({
     return facilities.filter((f) => f.sportType === selectedSportType);
   }, [facilities, selectedSportType]);
 
-  // Fetch slots whenever activeFacility or selectedDate changes
-  useEffect(() => {
-    if (!activeFacility) return;
-    (async () => {
-      try {
-        setLoadingSlots(true);
-        setSelectedSlot(null);
-        setSelectedTeammates([]);
-        setShowUserPicker(false);
-        const res = await fetchSlotAvailabilityApi(token, tenantId, activeFacility.id, selectedDate);
-        setSlots(res.slots);
-      } catch (e) {
-        console.warn('Error loading slots', e);
-      } finally {
-        setLoadingSlots(false);
-      }
-    })();
-  }, [activeFacility, selectedDate]);
-
   const handleSearchTeammates = async (query: string) => {
     setUserSearchQuery(query);
-    if (!token) return;
     try {
-      setIsSearchingUsers(true);
-      const res = await searchUsersApi(token, tenantId || 'nmit', query);
-      const filtered = res.filter(
-        (u) => !selectedTeammates.some((t) => t.userId === u.userId),
-      );
-      setUserSearchResults(filtered);
-    } catch (e) {
-      console.warn('Error searching teammates:', e);
-    } finally {
-      setIsSearchingUsers(false);
+      const res = await userSearch.mutate(query);
+      setUserSearchResults(res.filter((u) => !selectedTeammates.some((t) => t.userId === u.userId)));
+    } catch {
+      setUserSearchResults([]);
     }
   };
 
-  const handleAddTeammate = (user: SearchUser) => {
-    const maxTeammates = (activeFacility?.maxPlayers || 4) - 1;
-    if (selectedTeammates.length >= maxTeammates) {
-      Alert.alert('Roster Full', `Maximum players for this court is ${activeFacility?.maxPlayers}.`);
+  const handleAddTeammate = (teammate: SearchUser) => {
+    const maxPlayers = activeFacility?.maxPlayers || DEFAULT_ROSTER_SIZE;
+    if (selectedTeammates.length >= maxPlayers - 1) {
+      showAlert('Roster Full', `Maximum players for this court is ${maxPlayers}.`, 'warning');
       return;
     }
-    setSelectedTeammates([...selectedTeammates, user]);
-    setUserSearchResults(userSearchResults.filter((u) => u.userId !== user.userId));
+    setSelectedTeammates([...selectedTeammates, teammate]);
+    setUserSearchResults(userSearchResults.filter((u) => u.userId !== teammate.userId));
   };
 
   const handleRemoveTeammate = (userId: string) => {
@@ -333,20 +254,19 @@ export function ChooseSportModal({
   };
 
   const handleConfirmBooking = async () => {
-    if (!activeFacility || !selectedSlot || !token) {
-      Alert.alert('Selection Required', 'Please select a bookable time slot.');
+    if (!activeFacility || !selectedSlot) {
+      showAlert('Selection Required', 'Please select a bookable time slot.', 'warning');
       return;
     }
 
     try {
-      setBookingInProgress(true);
-      const newBooking = await createSportsBookingApi(token, tenantId || 'nmit', {
+      const newBooking = await createBooking.mutate({
         facilityId: activeFacility.id,
         bookingDate: selectedDate,
         startTime: selectedSlot.startTime,
         endTime: selectedSlot.endTime,
         isOpenGame,
-        maxPlayers: activeFacility.maxPlayers || 4,
+        maxPlayers: activeFacility.maxPlayers || DEFAULT_ROSTER_SIZE,
         teammates: selectedTeammates.map((t) => ({
           userId: t.userId,
           userName: t.fullName,
@@ -357,7 +277,7 @@ export function ChooseSportModal({
       const bookingWithSport: SportsBooking = {
         ...newBooking,
         facilityName: newBooking.facilityName || activeFacility.name,
-        sportType: (newBooking.sportType || activeFacility.sportType || selectedSportType) as SportType,
+        sportType: newBooking.sportType || activeFacility.sportType || selectedSportType,
         venueType: newBooking.venueType || activeFacility.venueType,
         location: newBooking.location || activeFacility.location,
       };
@@ -366,10 +286,8 @@ export function ChooseSportModal({
       setSelectedTeammates([]);
       onClose();
       onBookingSuccess(bookingWithSport);
-    } catch (err: any) {
-      Alert.alert('Booking Error', err?.message || 'Could not confirm court booking.');
-    } finally {
-      setBookingInProgress(false);
+    } catch (err) {
+      showAlert('Booking Error', errorMessage(err, 'Could not confirm court booking.'), 'error');
     }
   };
 
@@ -520,7 +438,7 @@ export function ChooseSportModal({
                       return (
                         <Pressable
                           key={court.id}
-                          onPress={() => setActiveFacility(court)}
+                          onPress={() => changeFacility(court)}
                           style={[styles.courtChip, isCourtActive && styles.courtChipActive]}
                         >
                           <Text
@@ -548,7 +466,7 @@ export function ChooseSportModal({
                     return (
                       <Pressable
                         key={item.dateStr}
-                        onPress={() => setSelectedDate(item.dateStr)}
+                        onPress={() => changeDate(item.dateStr)}
                         style={[styles.dateChip, active && styles.dateChipActive]}
                       >
                         <Text style={[styles.dateChipText, active && styles.dateChipTextActive]}>
@@ -757,7 +675,7 @@ export function ChooseSportModal({
 
                       {/* Keep list in parent ScrollView — nested ScrollView blocked teammate scrolling */}
                       <View>
-                        {userSearchResults.slice(0, 12).map((u) => (
+                        {userSearchResults.slice(0, MAX_TEAMMATE_RESULTS).map((u) => (
                           <View key={u.userId} style={styles.userPickerItem}>
                             <View style={styles.userPickerAvatar}>
                               <Text style={styles.userPickerAvatarText}>
@@ -838,16 +756,10 @@ export function ChooseSportModal({
         <AdminSportsControlsModal
           visible={adminModalVisible}
           onClose={() => setAdminModalVisible(false)}
-          token={token}
-          tenantId={tenantId}
           initialFacilityId={activeFacility?.id}
           onUpdated={() => {
-            loadFacilities();
-            if (activeFacility) {
-              fetchSlotAvailabilityApi(token, tenantId, activeFacility.id, selectedDate)
-                .then((res) => setSlots(res.slots || []))
-                .catch(() => {});
-            }
+            void facilitiesResource.refetch();
+            void slotsResource.refetch();
           }}
         />
       </View>

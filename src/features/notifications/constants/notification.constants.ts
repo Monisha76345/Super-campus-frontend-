@@ -1,3 +1,5 @@
+export const NOTIFICATION_FIRST_PAGE = 1;
+
 export const NOTIFICATION_PAGE_SIZE = 50;
 
 export const UNREAD_COUNT_POLL_MS = 45_000;

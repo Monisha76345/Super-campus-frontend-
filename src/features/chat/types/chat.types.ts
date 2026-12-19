@@ -1,52 +1,30 @@
-export interface ParticipantSummary {
-  userId: string;
-  fullName: string;
-  usn: string | null;
-  role: string;
-  initials: string;
-  department: string | null;
-  photoKey?: string | null;
-}
+import type { z } from 'zod';
 
-export interface ChatThread {
-  id: string;
-  type: 'DIRECT' | 'GROUP';
-  name?: string | null;
-  photoKey?: string | null;
-  recipient: ParticipantSummary;
-  participantsCount?: number;
-  participants?: ParticipantSummary[];
-  lastMessageText: string | null;
-  lastMessageAt: string | null;
-  formattedDate: string | null;
-  unreadCount: number;
-}
+import type {
+  chatMediaTypeSchema,
+  chatMessageSchema,
+  chatThreadSchema,
+  createGroupFormSchema,
+  participantSummarySchema,
+  searchUserSchema,
+} from '@/features/chat/schemas/chat.schema';
 
-export interface ChatMessage {
-  id: string;
-  threadId: string;
-  senderId: string;
-  senderName: string;
-  senderUsn: string | null;
-  senderPhotoKey?: string | null;
-  senderInitials?: string | null;
+export type ParticipantSummary = z.infer<typeof participantSummarySchema>;
+export type ChatThread = z.infer<typeof chatThreadSchema>;
+export type ChatMediaType = z.infer<typeof chatMediaTypeSchema>;
+export type ChatMessage = z.infer<typeof chatMessageSchema>;
+export type SearchUser = z.infer<typeof searchUserSchema>;
+export type CreateGroupPayload = z.output<typeof createGroupFormSchema>;
+
+export type SendMessagePayload = {
   content: string;
-  mediaUrl?: string | null;
-  mediaType?: 'IMAGE' | 'VIDEO' | null;
-  status: 'SENT' | 'DELIVERED' | 'READ';
-  isMine: boolean;
-  createdAt: string;
-  formattedTime: string;
-}
+  mediaUrl?: string;
+  mediaType?: ChatMediaType;
+};
 
-export interface SearchUser {
-  userId: string;
-  id?: string;
-  fullName: string;
-  usn: string;
-  collegeEmail: string;
-  role: string;
-  department: string | null;
-  initials: string;
-  photoKey?: string | null;
-}
+export type UpdateGroupPayload = {
+  name?: string;
+  photoKey?: string;
+  addMemberUserIds?: string[];
+  removeUserId?: string;
+};

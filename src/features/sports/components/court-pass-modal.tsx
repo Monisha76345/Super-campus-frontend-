@@ -1,8 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
-import React, { useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import {
   ActivityIndicator,
-  Alert,
   Image,
   Modal,
   Pressable,
@@ -12,17 +11,19 @@ import {
   View,
 } from 'react-native';
 
-import { ColorTokens } from '@/constants/colors';
+import { useAppAlert } from '@/components/ui';
+import type { ColorTokens } from '@/constants/colors';
+import { errorMessage } from '@/lib/api/error-message';
 import { useAppTheme } from '@/theme/app-theme';
 
-import { SportsBooking } from '@/features/sports/types/sports.types';
+import type { SportsBooking } from '@/features/sports/types/sports.types';
 
-interface CourtPassModalProps {
+type CourtPassModalProps = {
   visible: boolean;
   booking: SportsBooking | null;
   onClose: () => void;
   onCancelBooking?: (bookingId: string) => Promise<void>;
-}
+};
 
 export function CourtPassModal({
   visible,
@@ -34,6 +35,7 @@ export function CourtPassModal({
   const isDark = scheme === 'dark';
   const styles = useMemo(() => createStyles(Colors, isDark), [Colors, isDark]);
 
+  const { showAlert } = useAppAlert();
   const [cancelling, setCancelling] = useState(false);
   const [copied, setCopied] = useState(false);
 
@@ -64,9 +66,10 @@ export function CourtPassModal({
   };
 
   const handleCancel = () => {
-    Alert.alert(
+    showAlert(
       'Cancel Reservation?',
       'Are you sure you want to cancel this court reservation? This will free the slot for other students.',
+      'warning',
       [
         { text: 'Keep Reservation', style: 'cancel' },
         {
@@ -78,8 +81,8 @@ export function CourtPassModal({
               setCancelling(true);
               await onCancelBooking(booking.id);
               onClose();
-            } catch (err: any) {
-              Alert.alert('Cancellation Failed', err?.message || 'Could not cancel booking.');
+            } catch (err) {
+              showAlert('Cancellation Failed', errorMessage(err, 'Could not cancel booking.'), 'error');
             } finally {
               setCancelling(false);
             }

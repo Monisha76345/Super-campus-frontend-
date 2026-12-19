@@ -1,5 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
-import React, { useMemo } from 'react';
+import { useMemo } from 'react';
 import {
   Modal,
   Pressable,
@@ -14,12 +14,12 @@ import { useAppTheme } from '@/theme/app-theme';
 
 import { SportsBooking } from '@/features/sports/types/sports.types';
 
-interface MyBookingsModalProps {
+type MyBookingsModalProps = {
   visible: boolean;
   onClose: () => void;
   bookings: SportsBooking[];
   onSelectBooking: (booking: SportsBooking) => void;
-}
+};
 
 export function MyBookingsModal({
   visible,

@@ -9,10 +9,10 @@ import { ColorTokens } from '@/constants/colors';
 import { Typography } from '@/constants/fonts';
 import { useColors } from '@/theme/app-theme';
 
-interface GreetingBannerProps {
+type GreetingBannerProps = {
   userName: string;
   subtitle?: string;
-}
+};
 
 export function GreetingBanner({
   userName,

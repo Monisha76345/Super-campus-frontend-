@@ -1,84 +1,62 @@
 import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
 import * as WebBrowser from 'expo-web-browser';
-import { useCallback, useEffect, useMemo, useState } from 'react';
-import {
-  ActivityIndicator,
-  Alert,
-  Pressable,
-  StyleSheet,
-  Text,
-  TextInput,
-  View,
-} from 'react-native';
+import { useMemo, useState } from 'react';
+import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 
-import { Banner, CampusCard, Note } from '@/components/ui';
-import { ColorTokens } from '@/constants/colors';
+import { Banner, CampusCard, Note, useAppAlert } from '@/components/ui';
+import type { ColorTokens } from '@/constants/colors';
 import { Typography } from '@/constants/fonts';
-import { useAuthSession } from '@/features/auth';
 import { CampusScreen } from '@/layouts';
-import { ApiError } from '@/lib/api/api-error';
+import { errorMessage } from '@/lib/api/error-message';
+import { firstIssueMessage } from '@/lib/validation/field-errors';
 import { useColors } from '@/theme/app-theme';
-import {
-  createFoodAddressApi,
-  createFoodOrderApi,
-  createFoodRazorpayCheckoutSessionApi,
-  fetchFoodAddressesApi,
-  fetchFoodBusinessApi,
-  fetchFoodBusinessesApi,
-  fetchFoodOrderApi,
-  fetchFoodProductsApi,
-  fetchFoodStatusApi,
-  fetchMyFoodOrdersApi,
-  foodRazorpayCheckoutUrl,
-  formatPaise,
-  newCheckoutId,
-  resolveProductImage,
-  updateFoodCartApi,
-} from '@/features/food/api/food-api';
-import {
-  FoodAddress,
+import { CAMPUS_ADDRESS_DEFAULTS } from '@/features/food/constants/food.constants';
+import { useFoodAddresses } from '@/features/food/hooks/use-food-addresses';
+import { useFoodCatalog } from '@/features/food/hooks/use-food-catalog';
+import { useFoodCheckout } from '@/features/food/hooks/use-food-checkout';
+import { useFoodStoreMenu } from '@/features/food/hooks/use-food-store-menu';
+import { createFoodAddressFormSchema } from '@/features/food/schemas/food.schema';
+import type {
   FoodBusiness,
+  FoodCartPayload,
   FoodDeliveryType,
   FoodOrder,
   FoodProduct,
   LocalCartLine,
 } from '@/features/food/types/food.types';
+import { formatPaise, resolveProductImage } from '@/features/food/utils/food-utils';
 
 type Step = 'stores' | 'menu' | 'cart' | 'orders' | 'pay';
 
-const NMIT_DEFAULTS = {
-  lat: 13.128,
-  lon: 77.587,
-  city: 'Bengaluru',
-  state: 'Karnataka',
-  pincode: '560064',
-};
+const CHANGEPAY_NOT_CONFIGURED =
+  'ChangePay is not configured on the backend. Add CHANGEPAY_BASE_URL, CHANGEPAY_THIRD_PARTY_ID, CHANGEPAY_EXTERNAL_TOKEN, and CHANGEPAY_CLUSTER_ID, then restart the API.';
+const ORDER_SHORT_ID_LENGTH = 8;
 
 WebBrowser.maybeCompleteAuthSession();
+
+function isPaid(order: FoodOrder): boolean {
+  return (order.payment_info?.status || '').toUpperCase() === 'SUCCESS';
+}
 
 export function FoodScreen() {
   const Colors = useColors();
   const styles = useMemo(() => createStyles(Colors), [Colors]);
-  const { user } = useAuthSession();
-  const token = user?.token || '';
-  const tenantId = user?.tenantId || 'nmit';
+  const { showAlert } = useAppAlert();
+  const catalog = useFoodCatalog();
+  const storeMenu = useFoodStoreMenu();
+  const checkout = useFoodCheckout();
 
   const [step, setStep] = useState<Step>('stores');
-  const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
-  const [enabled, setEnabled] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [stores, setStores] = useState<FoodBusiness[]>([]);
+  const [actionError, setActionError] = useState<string | null>(null);
   const [selected, setSelected] = useState<FoodBusiness | null>(null);
   const [products, setProducts] = useState<FoodProduct[]>([]);
   const [cart, setCart] = useState<LocalCartLine[]>([]);
   const [note, setNote] = useState('');
   const [serverTotalPaise, setServerTotalPaise] = useState<number | null>(null);
-  const [orders, setOrders] = useState<FoodOrder[]>([]);
   const [deliveryType, setDeliveryType] = useState<FoodDeliveryType>('SELF_PICK_UP');
-  const [addresses, setAddresses] = useState<FoodAddress[]>([]);
-  const [selectedAddressId, setSelectedAddressId] = useState<string | null>(null);
+  const [chosenAddressId, setChosenAddressId] = useState<string | null>(null);
   const [showAddressForm, setShowAddressForm] = useState(false);
   const [addressName, setAddressName] = useState('Hostel');
   const [prettyAddress, setPrettyAddress] = useState('NMIT Campus, Bengaluru');
@@ -90,76 +68,33 @@ export function FoodScreen() {
   const canPickup = selected?.has_self_pick_up !== false;
   const canDeliver = selected?.has_delivery === true;
 
-  const loadStores = useCallback(async () => {
-    if (!token) {
-      setError('Sign in to order food.');
-      setEnabled(false);
-      setStores([]);
-      setOrders([]);
-      setLoading(false);
-      return;
-    }
-    setLoading(true);
-    setError(null);
-    try {
-      const status = await fetchFoodStatusApi(token, tenantId);
-      setEnabled(status.enabled);
-      if (!status.enabled) {
-        setStores([]);
-        setOrders([]);
-        setError(
-          'ChangePay is not configured on the backend. Add CHANGEPAY_BASE_URL, CHANGEPAY_THIRD_PARTY_ID, CHANGEPAY_EXTERNAL_TOKEN, and CHANGEPAY_CLUSTER_ID, then restart the API.',
-        );
-        return;
-      }
-      const [list, myOrders] = await Promise.all([
-        fetchFoodBusinessesApi(token, tenantId),
-        fetchMyFoodOrdersApi(token, tenantId).catch(() => [] as FoodOrder[]),
-      ]);
-      setStores(list);
-      setOrders(myOrders);
-      if (!list.length) {
-        setError('No ChangePay businesses found for this cluster yet.');
-      }
-    } catch (err) {
-      setEnabled(false);
-      setStores([]);
-      setOrders([]);
-      setError(err instanceof ApiError ? err.message : 'Could not load food stores.');
-    } finally {
-      setLoading(false);
-    }
-  }, [token, tenantId]);
+  const loading = catalog.isLoading;
+  const enabled = catalog.data?.enabled ?? false;
+  const stores = catalog.data?.stores ?? [];
+  const orders = catalog.data?.orders ?? [];
+  const catalogError =
+    catalog.error ??
+    (catalog.data && !catalog.data.enabled ? CHANGEPAY_NOT_CONFIGURED : null) ??
+    (catalog.data?.enabled && stores.length === 0 ? 'No ChangePay businesses found for this cluster yet.' : null);
+  const error = actionError ?? catalogError;
+  const setError = setActionError;
+  const loadStores = catalog.refetch;
 
-  const loadAddresses = useCallback(async () => {
-    if (!token) return;
-    try {
-      const list = await fetchFoodAddressesApi(token, tenantId);
-      setAddresses(list);
-      setSelectedAddressId((prev) => {
-        if (prev && list.some((a) => a.address_id === prev)) return prev;
-        return list[0]?.address_id ?? null;
-      });
-    } catch {
-      // Addresses load is best-effort until delivery is chosen.
-    }
-  }, [token, tenantId]);
-
-  useEffect(() => {
-    void loadStores();
-  }, [loadStores]);
+  const addressesResource = useFoodAddresses(canDeliver);
+  const addresses = addressesResource.data ?? [];
+  // Keep the user's choice while it still exists; otherwise default to the first saved address.
+  const selectedAddressId =
+    chosenAddressId && addresses.some((address) => address.address_id === chosenAddressId)
+      ? chosenAddressId
+      : (addresses[0]?.address_id ?? null);
 
   const openStore = async (store: FoodBusiness) => {
-    if (!token) return;
     setBusy(true);
     setError(null);
     try {
-      const [catalog, business] = await Promise.all([
-        fetchFoodProductsApi(token, tenantId, store.business_id),
-        fetchFoodBusinessApi(token, tenantId, store.business_id).catch(() => store),
-      ]);
+      const { business, products: menu } = await storeMenu.mutate(store);
       setSelected(business);
-      setProducts(catalog.results ?? []);
+      setProducts(menu);
       setCart([]);
       setServerTotalPaise(null);
       setPendingOrder(null);
@@ -167,12 +102,9 @@ export function FoodScreen() {
       const pickupOk = business.has_self_pick_up !== false;
       const deliveryOk = business.has_delivery === true;
       setDeliveryType(pickupOk ? 'SELF_PICK_UP' : deliveryOk ? 'DA_DELIVERY' : 'SELF_PICK_UP');
-      if (deliveryOk) {
-        await loadAddresses();
-      }
       setStep('menu');
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'Could not load menu.');
+      setError(errorMessage(err, 'Could not load menu.'));
     } finally {
       setBusy(false);
     }
@@ -182,7 +114,7 @@ export function FoodScreen() {
     const sku =
       product.skus?.find((s) => s.is_active !== false && s.in_stock !== false) ?? product.skus?.[0];
     if (!sku) {
-      Alert.alert('Unavailable', 'No sellable size is available for this item.');
+      showAlert('Unavailable', 'No sellable size is available for this item.', 'warning');
       return;
     }
     const imageUrl = resolveProductImage(product);
@@ -218,7 +150,7 @@ export function FoodScreen() {
     setServerTotalPaise(null);
   };
 
-  const buildCartPayload = () => {
+  const buildCartPayload = (): FoodCartPayload | null => {
     if (!selected) return null;
     if (deliveryType === 'DA_DELIVERY' && !selectedAddressId) {
       return null;
@@ -234,99 +166,97 @@ export function FoodScreen() {
   };
 
   const priceCart = async () => {
-    if (!token || !selected || cart.length === 0) return;
+    if (!selected || cart.length === 0) return;
     if (deliveryType === 'DA_DELIVERY' && !selectedAddressId) {
       setError('Select or add a delivery location before reviewing the cart.');
       setShowAddressForm(addresses.length === 0);
       setStep('cart');
       return;
     }
+    const payload = buildCartPayload();
+    if (!payload) {
+      setError('Select a delivery location to continue.');
+      return;
+    }
     setBusy(true);
     setError(null);
     try {
-      const payload = buildCartPayload();
-      if (!payload) {
-        setError('Select a delivery location to continue.');
-        return;
-      }
-      const priced = await updateFoodCartApi(token, tenantId, payload);
+      const priced = await checkout.priceCart.mutate(payload);
       setServerTotalPaise(priced.order_total ?? null);
       if (Array.isArray(priced.errors) && priced.errors.length > 0) {
         setError('Cart has pricing warnings. Check items and try again.');
       }
       setStep('cart');
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'Could not price cart.');
+      setError(errorMessage(err, 'Could not price cart.'));
     } finally {
       setBusy(false);
     }
   };
 
   const saveAddress = async () => {
-    if (!token) return;
-    if (!addressName.trim() || !prettyAddress.trim() || !house.trim()) {
-      setError('Fill address name, house/block, and full address.');
+    const parsed = createFoodAddressFormSchema.safeParse({
+      address_name: addressName,
+      pretty_address: prettyAddress,
+      lat: CAMPUS_ADDRESS_DEFAULTS.lat,
+      lon: CAMPUS_ADDRESS_DEFAULTS.lon,
+      geo_addr: {
+        house,
+        city: CAMPUS_ADDRESS_DEFAULTS.city,
+        state: CAMPUS_ADDRESS_DEFAULTS.state,
+        pincode: CAMPUS_ADDRESS_DEFAULTS.pincode,
+        landmark: landmark.trim() || 'Campus',
+      },
+    });
+    if (!parsed.success || !house.trim()) {
+      setError(parsed.success ? 'Fill address name, house/block, and full address.' : firstIssueMessage(parsed.error));
       return;
     }
     setBusy(true);
     setError(null);
     try {
-      const created = await createFoodAddressApi(token, tenantId, {
-        address_name: addressName.trim(),
-        pretty_address: prettyAddress.trim(),
-        lat: NMIT_DEFAULTS.lat,
-        lon: NMIT_DEFAULTS.lon,
-        geo_addr: {
-          house: house.trim(),
-          city: NMIT_DEFAULTS.city,
-          state: NMIT_DEFAULTS.state,
-          pincode: NMIT_DEFAULTS.pincode,
-          landmark: landmark.trim() || 'Campus',
-        },
-      });
-      await loadAddresses();
-      setSelectedAddressId(created.address_id);
+      const created = await checkout.saveAddress.mutate(parsed.data);
+      addressesResource.setData((prev) => [...(prev ?? []), created]);
+      setChosenAddressId(created.address_id);
       setShowAddressForm(false);
       setServerTotalPaise(null);
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'Could not save delivery address.');
+      setError(errorMessage(err, 'Could not save delivery address.'));
     } finally {
       setBusy(false);
     }
   };
 
-  const openRazorpayCheckout = async (orderId: string) => {
-    const session = await createFoodRazorpayCheckoutSessionApi(token, tenantId, orderId);
-    const checkoutUrl = foodRazorpayCheckoutUrl(session.ticket);
-    const result = await WebBrowser.openAuthSessionAsync(
-      checkoutUrl,
-      'supercampus://food-payment',
+  const finishPaidOrder = (order: FoodOrder) => {
+    showAlert(
+      'Payment confirmed',
+      `Order ${order.order_short_number || order.order_id.slice(0, ORDER_SHORT_ID_LENGTH)} is paid.`,
+      'success',
     );
-    return result;
+    setPendingOrder(null);
+    setPollHint(null);
+    setStep('stores');
+    setSelected(null);
+    void loadStores();
   };
 
   const placeOrder = async () => {
-    if (!token || !selected || cart.length === 0) return;
+    if (!selected || cart.length === 0) return;
     if (deliveryType === 'DA_DELIVERY' && !selectedAddressId) {
       setError('Select a delivery location before paying.');
       setShowAddressForm(addresses.length === 0);
+      return;
+    }
+    const payload = buildCartPayload();
+    if (!payload) {
+      setError('Select a delivery location to continue.');
       return;
     }
     setBusy(true);
     setError(null);
     setPollHint(null);
     try {
-      const payload = buildCartPayload();
-      if (!payload) {
-        setError('Select a delivery location to continue.');
-        return;
-      }
-      await updateFoodCartApi(token, tenantId, payload);
-      const order = await createFoodOrderApi(token, tenantId, {
-        ...payload,
-        checkout_id: newCheckoutId(),
-        payment_type: 'RAZORPAY',
-      });
+      const order = await checkout.placeOrder.mutate(payload);
 
       setPendingOrder(order);
       setCart([]);
@@ -334,77 +264,60 @@ export function FoodScreen() {
       setPollHint('Opening Razorpay… After payment, status updates when ChangePay confirms SUCCESS.');
 
       try {
-        await openRazorpayCheckout(order.order_id);
+        await checkout.openPayment.mutate(order.order_id);
       } catch (checkoutErr) {
         setPollHint(
-          checkoutErr instanceof ApiError
-            ? checkoutErr.message
-            : 'Could not open Razorpay. Use Pay with Razorpay below, then refresh status.',
+          errorMessage(checkoutErr, 'Could not open Razorpay. Use Pay with Razorpay below, then refresh status.'),
         );
       }
 
       // Always refresh after the browser closes — SDK success is not proof of payment.
-      const latest = await fetchFoodOrderApi(token, tenantId, order.order_id);
+      const latest = await checkout.refreshOrder.mutate(order.order_id);
       setPendingOrder(latest);
-      const status = (latest.payment_info?.status || '').toUpperCase();
-      if (status === 'SUCCESS') {
-        Alert.alert(
-          'Payment confirmed',
-          `Order ${latest.order_short_number || latest.order_id.slice(0, 8)} is paid.`,
-        );
-        setPendingOrder(null);
-        setStep('stores');
-        setSelected(null);
-        void loadStores();
+      if (isPaid(latest)) {
+        finishPaidOrder(latest);
       } else {
+        const status = (latest.payment_info?.status || '').toUpperCase();
         setPollHint(
           `Payment status: ${status || 'INITIATED'}. If you finished in Razorpay, tap Refresh payment status.`,
         );
       }
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'Could not place order.');
+      setError(errorMessage(err, 'Could not place order.'));
     } finally {
       setBusy(false);
     }
   };
 
   const refreshPaymentStatus = async () => {
-    if (!token || !pendingOrder?.order_id) return;
+    if (!pendingOrder?.order_id) return;
     setBusy(true);
     setError(null);
     try {
-      const latest = await fetchFoodOrderApi(token, tenantId, pendingOrder.order_id);
+      const latest = await checkout.refreshOrder.mutate(pendingOrder.order_id);
       setPendingOrder(latest);
-      const status = (latest.payment_info?.status || '').toUpperCase();
-      if (status === 'SUCCESS') {
-        Alert.alert(
-          'Payment confirmed',
-          `Order ${latest.order_short_number || latest.order_id.slice(0, 8)} is paid.`,
-        );
-        setPendingOrder(null);
-        setPollHint(null);
-        setStep('stores');
-        setSelected(null);
-        void loadStores();
+      if (isPaid(latest)) {
+        finishPaidOrder(latest);
       } else {
+        const status = (latest.payment_info?.status || '').toUpperCase();
         setPollHint(`Payment status: ${status || 'PENDING'}. Refresh again after paying.`);
       }
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'Could not refresh payment status.');
+      setError(errorMessage(err, 'Could not refresh payment status.'));
     } finally {
       setBusy(false);
     }
   };
 
   const resumeRazorpay = async () => {
-    if (!token || !pendingOrder?.order_id) return;
+    if (!pendingOrder?.order_id) return;
     setBusy(true);
     setError(null);
     try {
-      await openRazorpayCheckout(pendingOrder.order_id);
+      await checkout.openPayment.mutate(pendingOrder.order_id);
       await refreshPaymentStatus();
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'Could not open Razorpay checkout.');
+      setError(errorMessage(err, 'Could not open Razorpay checkout.'));
       setBusy(false);
     }
   };
@@ -503,7 +416,7 @@ export function FoodScreen() {
               .map((item) => item.product_name)
               .filter(Boolean)
               .join(', ');
-            const orderNo = order.order_short_number || order.order_id.slice(0, 8);
+            const orderNo = order.order_short_number || order.order_id.slice(0, ORDER_SHORT_ID_LENGTH);
             return (
               <View key={order.order_id} style={styles.orderRow}>
                 <View style={{ flex: 1 }}>
@@ -641,7 +554,6 @@ export function FoodScreen() {
                 onPress={() => {
                   setDeliveryType('DA_DELIVERY');
                   setServerTotalPaise(null);
-                  void loadAddresses();
                   setShowAddressForm(addresses.length === 0);
                 }}
                 style={[styles.modeChip, deliveryType === 'DA_DELIVERY' && styles.modeChipActive]}>
@@ -656,9 +568,10 @@ export function FoodScreen() {
             ) : (
               <Pressable
                 onPress={() =>
-                  Alert.alert(
+                  showAlert(
                     'Delivery unavailable',
                     'This cafe has not enabled delivery in ChangePay SellerApp yet. Use self pickup, or ask the merchant to turn on has_delivery.',
+                    'info',
                   )
                 }
                 style={[styles.modeChip, styles.modeChipDisabled]}>
@@ -682,7 +595,7 @@ export function FoodScreen() {
                     <Pressable
                       key={addr.address_id}
                       onPress={() => {
-                        setSelectedAddressId(addr.address_id);
+                        setChosenAddressId(addr.address_id);
                         setServerTotalPaise(null);
                       }}
                       style={[styles.addressRow, active && styles.addressRowActive]}>

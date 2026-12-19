@@ -6,10 +6,10 @@ import { ColorTokens } from '@/constants/colors';
 import { useColors } from '@/theme/app-theme';
 import { Typography } from '@/constants/fonts';
 
-interface SocialLoginRowProps {
+type SocialLoginRowProps = {
   onGooglePress?: () => void;
   onApplePress?: () => void;
-}
+};
 
 export function SocialLoginRow({ onGooglePress, onApplePress }: SocialLoginRowProps) {
   const Colors = useColors();

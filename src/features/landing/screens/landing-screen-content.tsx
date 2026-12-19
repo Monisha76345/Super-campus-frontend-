@@ -1,7 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
-import React, { useEffect, useRef } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { useEffect, useEffectEvent, useRef } from 'react';
+import { type GestureResponderEvent, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { useAuthSession } from '@/features/auth';
 import { Typography } from '@/constants/fonts';
@@ -11,6 +11,8 @@ import { LandingHero } from '@/features/landing/components/landing-hero';
  * Opening screen: animated emblem, Super Campus title,
  * and direct referral link / invite code entrance.
  */
+const SPLASH_DURATION_MS = 2400;
+
 export function LandingScreenContent() {
   const router = useRouter();
   const { user, isReady } = useAuthSession();
@@ -28,7 +30,9 @@ export function LandingScreenContent() {
     }
   };
 
-  const openReferral = (e?: any) => {
+  const onSplashTimeout = useEffectEvent(proceed);
+
+  const openReferral = (e?: GestureResponderEvent) => {
     e?.stopPropagation?.();
     if (hasNavigated.current) return;
     hasNavigated.current = true;
@@ -37,9 +41,9 @@ export function LandingScreenContent() {
 
   useEffect(() => {
     if (!isReady) return;
-    const timer = setTimeout(proceed, 2400);
+    const timer = setTimeout(onSplashTimeout, SPLASH_DURATION_MS);
     return () => clearTimeout(timer);
-  }, [isReady, user]);
+  }, [isReady]);
 
   return (
     <Pressable onPress={proceed} style={styles.container}>

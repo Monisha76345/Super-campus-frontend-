@@ -1,0 +1,36 @@
+---
+description: State, forms, loading/error, env config, and lib vs utils for the mobile app
+alwaysApply: true
+---
+
+# App conventions
+
+### State
+
+- **Server state** → owned by the feature hook (`use-*.ts`) that calls `api/`. Never copy it into a global context.
+- **Local UI state** → `useState` / `useReducer` in the component.
+- **Global client state** → React Context (session in `features/auth/session`, theme in `src/theme/app-theme.tsx`). Add a new context only for state shared across many screens.
+- **Session** → read/write only through `src/lib/storage/session-storage.ts` (SecureStore). Never `AsyncStorage` for tokens.
+
+### Forms (Zod)
+
+- Schema in feature `schemas/*.schema.ts`; form value type via `z.infer`.
+- Validate on submit with `schema.safeParse(values)`; map issues to per-field inline error text (`status.error` color). No ad-hoc `if` validation chains.
+- Shared form primitives (`Input`, `Checkbox`, `DatePickerField`) → `src/components/ui`; feature forms → feature `components/`.
+- Forms sit inside `KeyboardAvoidingView` (`behavior={Platform.OS === 'ios' ? 'padding' : 'height'}`) with `keyboardShouldPersistTaps="handled"`.
+
+### Loading & errors
+
+- Every fetching screen handles loading, error (with retry), empty, and success.
+- Loading → `LogoLoader` / skeleton; error → plain message from `ApiError` plus a retry action.
+- Pull-to-refresh (`RefreshControl`) on feed and list screens.
+
+### Environment
+
+- Only `EXPO_PUBLIC_`-prefixed vars. Read and validate **all** env in `src/lib/config/public-env.ts` (Zod at startup, fail fast).
+- Never read `process.env.EXPO_PUBLIC_*` in components, hooks, or schemas — import the typed config from `@/lib/config/public-env`.
+
+### `lib/` vs feature `utils/`
+
+- `src/lib/` = infra (API client, `ApiError`, media upload, session storage, env config).
+- `features/*/utils/` = pure domain helpers. No network, no React.

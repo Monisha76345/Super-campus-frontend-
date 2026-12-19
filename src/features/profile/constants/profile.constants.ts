@@ -13,3 +13,5 @@ export const ResidencyStatus = {
 } as const;
 
 export type ResidencyStatus = (typeof ResidencyStatus)[keyof typeof ResidencyStatus];
+
+export const ACCOUNT_DELETION_REASONS = ['service_unavailable', 'dont_like_app', 'bad_experience', 'others'] as const;

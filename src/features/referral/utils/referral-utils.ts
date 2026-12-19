@@ -1,8 +1,7 @@
 import * as Clipboard from 'expo-clipboard';
 import { Share } from 'react-native';
 
-const DEFAULT_REFERRAL_CODE = 'CAMPUS2026';
-const REFERRAL_BASE_URL = 'https://supercampus.io/join';
+import { DEFAULT_REFERRAL_CODE, REFERRAL_BASE_URL } from '@/features/referral/constants/referral.constants';
 
 export function parseReferralCode(input: string): string {
   if (!input) return '';
@@ -27,7 +26,7 @@ export function parseReferralCode(input: string): string {
 
 export function generateReferralLink(code?: string): string {
   const cleanCode = (code || DEFAULT_REFERRAL_CODE).trim().toUpperCase();
-  return `${REFERRAL_BASE_URL}?ref=${encodeURIComponent(cleanCode)}`;
+  return `${REFERRAL_BASE_URL}?${new URLSearchParams({ ref: cleanCode }).toString()}`;
 }
 
 export async function copyReferralLink(code?: string): Promise<string> {

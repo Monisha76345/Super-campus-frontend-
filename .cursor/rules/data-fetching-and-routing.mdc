@@ -1,0 +1,31 @@
+---
+description: API layer, data hooks, and Expo Router conventions
+globs: "{src/features/**,src/app/**,src/lib/**,src/hooks/**}/*.{ts,tsx}"
+alwaysApply: false
+---
+
+# Data fetching & routing
+
+## API layer (`features/<domain>/api/`)
+
+1. Every call goes through `apiRequest` from `@/lib/api/api-client` — never raw `fetch`, never a second HTTP client.
+2. Parse every response with the feature's Zod schema (`schema.parse(data)`) before returning it.
+3. API functions take typed params and return typed data; no React, no state, no navigation.
+4. Build query strings with `URLSearchParams`, not string concatenation.
+5. Tokens and tenant come from the session inside `apiRequest`; don't thread them through every screen.
+
+## Hooks (`features/<domain>/hooks/use-*.ts`)
+
+1. One hook per server resource or mutation (`use-outpass-list.ts`, `use-create-outpass.ts`).
+2. Hooks return `{ data, isLoading, error, refetch }` (or `{ mutate, isPending, error }`) with explicit return types.
+3. Ignore results from stale requests (unmount / param change) so old responses never overwrite new ones.
+4. After a mutation, refresh only the data it changed.
+5. No fetch chains spread across several `useEffect`s; one effect per resource, inside the hook.
+
+## Expo Router
+
+1. File-based routing under `src/app/` is the source of truth; never hand-register routes.
+2. Route files stay thin (read params, render the feature screen).
+3. Validate `useLocalSearchParams()` with Zod before use.
+4. Typed navigation: `router.push({ pathname: '/outpass', params: { id } })` — no hand-built URL strings.
+5. Auth gating lives in layouts (`_layout.tsx`), not in each screen.

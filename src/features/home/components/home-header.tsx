@@ -1,13 +1,14 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useMemo } from 'react';
-import { Alert, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 
-import { ColorTokens } from '@/constants/colors';
+import { useAppAlert } from '@/components/ui';
+import type { ColorTokens } from '@/constants/colors';
 import { Typography } from '@/constants/fonts';
 import { initials } from '@/features/auth';
 import { useColors } from '@/theme/app-theme';
 
-interface HomeHeaderProps {
+type HomeHeaderProps = {
   campusName: string;
   userName: string;
   unreadCount?: number;
@@ -26,11 +27,12 @@ export function HomeHeader({
 }: HomeHeaderProps) {
   const Colors = useColors();
   const styles = useMemo(() => createStyles(Colors), [Colors]);
+  const { showAlert } = useAppAlert();
   return (
     <View style={styles.headerContainer}>
       {/* Left: User Avatar + Name Greeting */}
       <Pressable
-        onPress={onProfilePress || (() => Alert.alert('Profile', `Logged in as ${userName}`))}
+        onPress={onProfilePress || (() => showAlert('Profile', `Logged in as ${userName}`, 'info'))}
         style={({ pressed }) => [styles.profileSection, pressed && styles.pressed]}>
         <View style={styles.avatarRing}>
           <View style={styles.avatarInner}>
@@ -51,7 +53,7 @@ export function HomeHeader({
         <Pressable
           onPress={
             onNotificationPress ||
-            (() => Alert.alert('Notifications', 'You are all caught up!'))
+            (() => showAlert('Notifications', 'You are all caught up!', 'info'))
           }
           style={({ pressed }) => [styles.bellButton, pressed && styles.pressed]}
           accessibilityLabel={

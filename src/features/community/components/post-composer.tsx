@@ -1,9 +1,8 @@
 import { Ionicons } from '@expo/vector-icons';
 import * as ImagePicker from 'expo-image-picker';
-import React, { useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import {
   ActivityIndicator,
-  Alert,
   Image,
   Modal,
   Pressable,
@@ -13,13 +12,17 @@ import {
   TextInput,
   View,
 } from 'react-native';
-import { Typography } from '@/constants/fonts';
-import { ColorTokens } from '@/constants/colors';
-import { useAppTheme } from '@/theme/app-theme';
-import { openGlobalImageCropper } from '@/components/ui';
-import { PostVisibility } from '@/features/community/types/community.types';
 
-interface PostComposerProps {
+import { openGlobalImageCropper, useAppAlert } from '@/components/ui';
+import type { ColorTokens } from '@/constants/colors';
+import { Typography } from '@/constants/fonts';
+import { MAX_POST_MEDIA } from '@/features/community/constants/community.constants';
+import type { PostVisibility } from '@/features/community/types/community.types';
+import { useAppTheme } from '@/theme/app-theme';
+
+const MAX_VIDEO_SECONDS = 150;
+
+type PostComposerProps = {
   userInitial?: string;
   isSubmitting?: boolean;
   onClose?: () => void;
@@ -33,12 +36,13 @@ export function PostComposer({
   onSubmit,
 }: PostComposerProps) {
   const { scheme, colors: Colors } = useAppTheme();
+  const { showAlert } = useAppAlert();
   const isDark = scheme === 'dark';
   const styles = useMemo(() => createStyles(Colors, isDark), [Colors, isDark]);
 
   const [content, setContent] = useState('');
   const [visibility, setVisibility] = useState<PostVisibility>('CAMPUS');
-  const [selectedMedia, setSelectedMedia] = useState<Array<{ uri: string; type: 'image' | 'video'; duration?: number }>>([]);
+  const [selectedMedia, setSelectedMedia] = useState<{ uri: string; type: 'image' | 'video'; duration?: number }[]>([]);
   const [showMediaChoiceModal, setShowMediaChoiceModal] = useState(false);
 
   const processPickedAsset = (asset: ImagePicker.ImagePickerAsset) => {
@@ -51,10 +55,11 @@ export function PostComposer({
     if (asset.duration) {
       durationSec =
         asset.duration > 1000 ? Math.round(asset.duration / 1000) : Math.round(asset.duration);
-      if (isVideo && durationSec > 150) {
-        Alert.alert(
+      if (isVideo && durationSec > MAX_VIDEO_SECONDS) {
+        showAlert(
           'Video Too Long',
-          `Selected video is ${durationSec}s. Supercampus allows videos up to 150 seconds (2.5 mins).`,
+          `Selected video is ${durationSec}s. Supercampus allows videos up to ${MAX_VIDEO_SECONDS} seconds.`,
+          'warning',
         );
         return null;
       }
@@ -70,13 +75,13 @@ export function PostComposer({
   const handlePickFromGallery = async (mediaType: 'image' | 'video') => {
     setShowMediaChoiceModal(false);
     if (selectedMedia.length >= 4) {
-      Alert.alert('Limit Reached', 'You can attach up to 4 photos or videos.');
+      showAlert('Limit Reached', `You can attach up to ${MAX_POST_MEDIA} photos or videos.`, 'warning');
       return;
     }
 
     const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
     if (!perm.granted) {
-      Alert.alert('Permission Needed', 'Please allow photo/video access in device settings.');
+      showAlert('Permission Needed', 'Please allow photo/video access in device settings.', 'warning');
       return;
     }
 
@@ -89,7 +94,7 @@ export function PostComposer({
     });
 
     if (!result.canceled && result.assets) {
-      const items: Array<{ uri: string; type: 'image' | 'video'; duration?: number }> = [];
+      const items: { uri: string; type: 'image' | 'video'; duration?: number }[] = [];
       for (const asset of result.assets) {
         const processed = processPickedAsset(asset);
         if (processed) items.push(processed);
@@ -125,13 +130,13 @@ export function PostComposer({
   const handleCaptureCamera = async (mediaType: 'image' | 'video') => {
     setShowMediaChoiceModal(false);
     if (selectedMedia.length >= 4) {
-      Alert.alert('Limit Reached', 'You can attach up to 4 photos or videos.');
+      showAlert('Limit Reached', `You can attach up to ${MAX_POST_MEDIA} photos or videos.`, 'warning');
       return;
     }
 
     const perm = await ImagePicker.requestCameraPermissionsAsync();
     if (!perm.granted) {
-      Alert.alert('Permission Needed', 'Please allow camera access in device settings.');
+      showAlert('Permission Needed', 'Please allow camera access in device settings.', 'warning');
       return;
     }
 
@@ -168,7 +173,7 @@ export function PostComposer({
 
   const handlePost = async () => {
     if (!content.trim() && selectedMedia.length === 0) {
-      Alert.alert('Empty Post', 'Please write a message or select a photo/video to share.');
+      showAlert('Empty Post', 'Please write a message or select a photo/video to share.', 'warning');
       return;
     }
 

@@ -1,6 +1,6 @@
 import {
   appNotificationItemSchema,
-  appNotificationListSchema,
+  appNotificationPageSchema,
   deviceTokenResultSchema,
   markAllReadResultSchema,
   notificationPreferenceSchema,
@@ -19,10 +19,10 @@ function auth(session: SessionAuth): SessionAuth {
 }
 
 export const notificationApi = {
-  async list(session: SessionAuth, limit: number, offset: number): Promise<AppNotificationItem[]> {
-    const params = new URLSearchParams({ limit: String(limit), offset: String(offset) });
+  async list(session: SessionAuth, page: number, limit: number): Promise<AppNotificationItem[]> {
+    const params = new URLSearchParams({ page: String(page), limit: String(limit) });
     const data = await apiRequest<unknown>(`/notifications?${params.toString()}`, auth(session));
-    return appNotificationListSchema.parse(data ?? []);
+    return appNotificationPageSchema.parse(data).data;
   },
 
   async unreadCount(session: SessionAuth): Promise<number> {

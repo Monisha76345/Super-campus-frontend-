@@ -1,59 +1,23 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
-import React, { useEffect, useMemo, useState } from 'react';
+import { useMemo } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
-import { ColorTokens } from '@/constants/colors';
+import type { ColorTokens } from '@/constants/colors';
 import { Typography } from '@/constants/fonts';
-import { useAuthSession } from '@/features/auth';
-import { fetchFoodBusinessesApi, fetchFoodStatusApi, FoodBusiness } from '@/features/food';
+import { type FoodBusiness, useFoodCatalog } from '@/features/food';
 import { useAppTheme } from '@/theme/app-theme';
+
+const MAX_FEATURED_STORES = 6;
 
 export function FoodDiningSection() {
   const { colors: Colors, scheme } = useAppTheme();
   const isDark = scheme === 'dark';
   const styles = useMemo(() => createStyles(Colors, isDark), [Colors, isDark]);
   const router = useRouter();
-  const { user } = useAuthSession();
-  const [stores, setStores] = useState<FoodBusiness[]>([]);
-  const [ready, setReady] = useState(false);
-
-  useEffect(() => {
-    let cancelled = false;
-    const load = async () => {
-      if (!user?.token) {
-        if (!cancelled) {
-          setStores([]);
-          setReady(false);
-        }
-        return;
-      }
-      try {
-        const status = await fetchFoodStatusApi(user.token, user.tenantId || 'nmit');
-        if (!status.enabled) {
-          if (!cancelled) {
-            setStores([]);
-            setReady(false);
-          }
-          return;
-        }
-        const list = await fetchFoodBusinessesApi(user.token, user.tenantId || 'nmit');
-        if (!cancelled) {
-          setStores(list.slice(0, 6));
-          setReady(true);
-        }
-      } catch {
-        if (!cancelled) {
-          setStores([]);
-          setReady(false);
-        }
-      }
-    };
-    void load();
-    return () => {
-      cancelled = true;
-    };
-  }, [user?.token, user?.tenantId]);
+  const { data: catalog } = useFoodCatalog();
+  const stores = catalog?.stores.slice(0, MAX_FEATURED_STORES) ?? [];
+  const ready = Boolean(catalog?.enabled);
 
   const cards =
     ready && stores.length > 0

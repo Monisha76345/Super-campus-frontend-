@@ -1,0 +1,19 @@
+---
+description: Design system tokens — colors, type, radius, spacing, do/don't for the mobile app
+globs: "**/*.tsx"
+alwaysApply: false
+---
+
+# Design system
+
+Tokens: `src/constants/colors.ts` (light + dark `ColorTokens`), `src/constants/fonts.ts` (`Typography`), `src/constants/theme.ts` (`Spacing`, `Fonts`, insets).
+
+## Non-negotiables
+
+- Colors come from the theme: `useColors()` or `useThemedStyles((colors) => StyleSheet...)` from `@/theme/app-theme`. **Never raw hex** in components or feature styles.
+- Both light and dark palettes must work; never assume dark only.
+- Single brand accent (`primary.main`) for interactive signals; `status.error` only for errors.
+- Spacing from `Spacing`; type from `Typography` / `Fonts`. No magic numbers for padding, margin, font size, or radius.
+- Styles via `StyleSheet.create` (through `useThemedStyles`) — no large inline style objects.
+- Press feedback: `Pressable` with `style={({ pressed }) => [...]}` or `TouchableOpacity` `activeOpacity={0.8}`.
+- Safe areas on every screen (`ScreenContainer` / `useSafeAreaInsets`), `<StatusBar>` matching the theme, bottom padding for the Android gesture bar.

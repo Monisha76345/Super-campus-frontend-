@@ -17,12 +17,12 @@ import { ColorTokens } from '@/constants/colors';
 import { useAppTheme } from '@/theme/app-theme';
 import { CommunityPost, PostComment } from '@/features/community/types/community.types';
 
-interface CommentsModalProps {
+type CommentsModalProps = {
   visible: boolean;
   post: CommunityPost | null;
   onClose: () => void;
   onAddComment: (postId: string, content: string) => Promise<boolean>;
-}
+};
 
 export function CommentsModal({
   visible,

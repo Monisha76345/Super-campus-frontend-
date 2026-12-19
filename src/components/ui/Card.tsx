@@ -4,10 +4,10 @@ import { Platform, StyleProp, StyleSheet, View, ViewStyle } from 'react-native';
 import { ColorTokens } from '@/constants/colors';
 import { useColors } from '@/theme/app-theme';
 
-interface CardProps {
+type CardProps = {
   children: ReactNode;
   style?: StyleProp<ViewStyle>;
-}
+};
 
 export function Card({ children, style }: CardProps) {
   const Colors = useColors();

@@ -1,16 +1,13 @@
 import { Ionicons } from '@expo/vector-icons';
+import { Image } from 'expo-image';
 import { useRouter } from 'expo-router';
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import {
   ActivityIndicator,
-  Alert,
   FlatList,
-  Image,
-  Linking,
   Modal,
   Pressable,
   RefreshControl,
-  ScrollView,
   StyleSheet,
   Text,
   TextInput,
@@ -18,43 +15,44 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { ColorTokens } from '@/constants/colors';
+import { useAppAlert } from '@/components/ui';
+import type { ColorTokens } from '@/constants/colors';
 import { Typography } from '@/constants/fonts';
-import { mediaPreviewUrl } from '@/lib/api/media-upload';
-import { useAppTheme } from '@/theme/app-theme';
-import { useAuthSession } from '@/features/auth';
-import { startDirectChatApi } from '@/features/chat';
+import { hasAnyRole, useAuthSession } from '@/features/auth';
+import { useChatActions } from '@/features/chat';
+import { ClubProfileModal } from '@/features/connect/components/club-profile-modal';
+import { EventDetailModal } from '@/features/connect/components/event-detail-modal';
 import {
+  CAREER_CELL_USER_ID,
+  CLUB_CREATOR_ROLES,
+  JOB_POSTER_ROLES,
+} from '@/features/connect/constants/connect.constants';
+import { useCampusClubs, useCampusEvents, useOpportunities } from '@/features/connect/hooks/use-connect-feed';
+import type {
   CampusClub,
   CampusEvent,
   CampusOpportunity,
   ConnectTab,
+  OpportunityType,
 } from '@/features/connect/types/connect.types';
-import {
-  fetchClubsApi,
-  fetchEventsApi,
-  fetchOpportunitiesApi,
-} from '@/features/connect/api/connect-api';
-import { ClubProfileModal } from '@/features/connect/components/club-profile-modal';
-import { EventDetailModal } from '@/features/connect/components/event-detail-modal';
+import { withEventBannerUrl } from '@/features/connect/utils/connect-media';
+import { useAppTheme } from '@/theme/app-theme';
 
-function eventBannerUri(event: CampusEvent): string | null {
-  if (event.bannerUrl) return event.bannerUrl;
-  if (!event.bannerKey) return null;
-  if (/^https?:\/\//i.test(event.bannerKey)) return event.bannerKey;
-  return mediaPreviewUrl(event.bannerKey);
-}
+const eventBannerUri = (event: CampusEvent) => withEventBannerUrl(event).bannerUrl ?? null;
 
-interface ConnectFeedScreenProps {
+type FeedItem =
+  | { kind: 'event'; item: CampusEvent }
+  | { kind: 'club'; item: CampusClub }
+  | { kind: 'opportunity'; item: CampusOpportunity };
+
+type ConnectFeedScreenProps = {
   campusName: string;
   initialTab?: ConnectTab;
-  token: string;
-  tenantId: string;
   onBack: () => void;
   onOpenCreateEvent: () => void;
   onOpenCreateClub: () => void;
-  onOpenCreateOpportunity: (type: 'INTERNSHIP' | 'JOB') => void;
-}
+  onOpenCreateOpportunity: (type: OpportunityType) => void;
+};
 
 const TABS: { key: ConnectTab; label: string }[] = [
   { key: 'events', label: 'Events' },
@@ -66,8 +64,6 @@ const TABS: { key: ConnectTab; label: string }[] = [
 export function ConnectFeedScreen({
   campusName,
   initialTab = 'events',
-  token,
-  tenantId,
   onBack,
   onOpenCreateEvent,
   onOpenCreateClub,
@@ -79,34 +75,32 @@ export function ConnectFeedScreen({
   const insets = useSafeAreaInsets();
   const { user } = useAuthSession();
 
-  const roleNorm = (user?.role || '').toLowerCase().replace(/[-_]/g, '');
-  const canPostJob =
-    roleNorm === 'alumni' ||
-    roleNorm === 'faculty' ||
-    roleNorm === 'admin' ||
-    roleNorm === 'superadmin' ||
-    roleNorm === 'campusadmin';
-
-  const canCreateClub =
-    roleNorm === 'admin' ||
-    roleNorm === 'superadmin' ||
-    roleNorm === 'campusadmin' ||
-    roleNorm === 'faculty';
+  const canPostJob = hasAnyRole(user?.role, JOB_POSTER_ROLES);
+  const canCreateClub = hasAnyRole(user?.role, CLUB_CREATOR_ROLES);
+  const { showAlert } = useAppAlert();
+  const { startDirect } = useChatActions();
 
   const [activeTab, setActiveTab] = useState<ConnectTab>(initialTab);
-  const [events, setEvents] = useState<CampusEvent[]>([]);
-  const [clubs, setClubs] = useState<CampusClub[]>([]);
-  const [opportunities, setOpportunities] = useState<CampusOpportunity[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [refreshing, setRefreshing] = useState(false);
+  const opportunityType: OpportunityType = activeTab === 'jobs' ? 'JOB' : 'INTERNSHIP';
+  const eventsResource = useCampusEvents(activeTab === 'events');
+  const clubsResource = useCampusClubs(activeTab === 'clubs');
+  const opportunitiesResource = useOpportunities(
+    opportunityType,
+    activeTab === 'internships' || activeTab === 'jobs',
+  );
+  const activeResource =
+    activeTab === 'events' ? eventsResource : activeTab === 'clubs' ? clubsResource : opportunitiesResource;
+  const loading = activeResource.isLoading;
+  const refreshing = activeResource.isRefreshing;
 
   // Modal states
-  const [selectedClub, setSelectedClub] = useState<CampusClub | null>(null);
+  const [selectedClubId, setSelectedClubId] = useState<string | null>(null);
+  const selectedClub = clubsResource.data?.find((club) => club.id === selectedClubId) ?? null;
   const [selectedEvent, setSelectedEvent] = useState<CampusEvent | null>(null);
   const [applyingOpportunity, setApplyingOpportunity] = useState<CampusOpportunity | null>(null);
   const [applicantUsn, setApplicantUsn] = useState('');
   const [applicantNote, setApplicantNote] = useState('');
-  const [isSubmittingApp, setIsSubmittingApp] = useState(false);
+  const isSubmittingApp = false;
   const [messagingOpportunityId, setMessagingOpportunityId] = useState<string | null>(null);
   const router = useRouter();
 
@@ -119,9 +113,10 @@ export function ConnectFeedScreen({
 
   const handleMessagePoster = async (item: CampusOpportunity) => {
     if (user?.id && item.createdBy && user.id === item.createdBy) {
-      Alert.alert(
+      showAlert(
         'Your Internship Posting',
         'You are the creator of this internship posting. Student inquiries and applications will appear in your Inbox.',
+        'info',
         [
           { text: 'Close', style: 'cancel' },
           { text: 'Open Inbox', onPress: () => router.push('/inbox') },
@@ -130,30 +125,26 @@ export function ConnectFeedScreen({
       return;
     }
 
-    const fallbackAdminId = '22222222-2222-4222-8222-222222222224';
-    const recipientId =
-      item.createdBy && item.createdBy !== 'system' ? item.createdBy : fallbackAdminId;
+    const recipientId = item.createdBy && item.createdBy !== 'system' ? item.createdBy : CAREER_CELL_USER_ID;
     const recipientName =
       item.creatorName || (item.company ? `${item.company} Recruiter` : 'Placement & Career Cell');
 
     setMessagingOpportunityId(item.id);
     try {
-      if (token && tenantId) {
-        const thread = await startDirectChatApi(token, tenantId, recipientId);
-        router.push({
-          pathname: '/inbox',
-          params: {
-            threadId: thread.id,
-            recipientId,
-            recipientName,
-            opportunityTitle: item.title,
-            opportunityCompany: item.company,
-          },
-        });
-        return;
-      }
-    } catch (err: any) {
-      console.warn('Direct chat start notice:', err);
+      const thread = await startDirect.mutate(recipientId);
+      router.push({
+        pathname: '/inbox',
+        params: {
+          threadId: thread.id,
+          recipientId,
+          recipientName,
+          opportunityTitle: item.title,
+          opportunityCompany: item.company,
+        },
+      });
+      return;
+    } catch {
+      // Fall through to the inbox with the recipient pre-filled.
     } finally {
       setMessagingOpportunityId(null);
     }
@@ -170,62 +161,28 @@ export function ConnectFeedScreen({
     });
   };
 
-  const loadData = useCallback(async () => {
-    setLoading(true);
-    try {
-      if (activeTab === 'events') {
-        const data = await fetchEventsApi(token, tenantId);
-        setEvents(data);
-      } else if (activeTab === 'clubs') {
-        const data = await fetchClubsApi(token, tenantId);
-        setClubs(data);
-      } else if (activeTab === 'internships') {
-        const data = await fetchOpportunitiesApi(token, tenantId, 'INTERNSHIP');
-        setOpportunities(data);
-      } else if (activeTab === 'jobs') {
-        const data = await fetchOpportunitiesApi(token, tenantId, 'JOB');
-        setOpportunities(data);
-      }
-    } catch (err) {
-      console.warn('Failed to load feed data:', err);
-    } finally {
-      setLoading(false);
-      setRefreshing(false);
-    }
-  }, [activeTab, token, tenantId]);
-
-  useEffect(() => {
-    loadData();
-  }, [loadData]);
-
   const handleManualRefresh = () => {
-    setRefreshing(true);
-    loadData();
+    void activeResource.refetch();
   };
 
-  const handleClubUpdated = (updated: CampusClub) => {
-    setClubs((prev) =>
-      prev.map((c) => (c.id === updated.id ? { ...c, ...updated } : c)),
+  const handleClubUpdated = (updated: CampusClub) =>
+    clubsResource.setData(
+      (current) => current?.map((club) => (club.id === updated.id ? { ...club, ...updated } : club)) ?? current,
     );
-    setSelectedClub((current) => (current?.id === updated.id ? { ...current, ...updated } : current));
-  };
 
   const handleSubmitApplication = () => {
     if (!applicantUsn.trim()) {
-      Alert.alert('Required Field', 'Please enter your USN or Roll Number.');
+      showAlert('Required Field', 'Please enter your USN or Roll Number.', 'warning');
       return;
     }
-    setIsSubmittingApp(true);
-    setTimeout(() => {
-      setIsSubmittingApp(false);
-      const title = applyingOpportunity?.title || 'Position';
-      setApplyingOpportunity(null);
-      setApplicantNote('');
-      Alert.alert(
-        'Application Sent! 🎉',
-        `Your application for "${title}" has been successfully submitted to the recruiter.`,
-      );
-    }, 600);
+    const title = applyingOpportunity?.title || 'Position';
+    setApplyingOpportunity(null);
+    setApplicantNote('');
+    showAlert(
+      'Application Sent! 🎉',
+      `Your application for "${title}" has been successfully submitted to the recruiter.`,
+      'success',
+    );
   };
 
   const renderEventItem = ({ item }: { item: CampusEvent }) => (
@@ -276,7 +233,7 @@ export function ConnectFeedScreen({
       accessibilityRole="button"
       accessibilityLabel={`View ${item.name} channel`}
       style={({ pressed }) => [styles.card, styles.clubCard, pressed && styles.cardPressed]}
-      onPress={() => setSelectedClub(item)}>
+      onPress={() => setSelectedClubId(item.id)}>
       <View style={styles.cardHeaderRow}>
         <View style={styles.eventBadge}>
           <Text style={styles.eventBadgeText}>{item.category}</Text>
@@ -344,9 +301,10 @@ export function ConnectFeedScreen({
       {item.documentName ? (
         <Pressable
           onPress={() => {
-            Alert.alert(
+            showAlert(
               'Attached JD / Criteria 📄',
               `File: ${item.documentName}\n\nDocument is attached and ready for viewing.`,
+              'info',
             );
           }}
           style={styles.attachedDocPill}>
@@ -399,11 +357,12 @@ export function ConnectFeedScreen({
     </View>
   );
 
-  const currentList = useMemo(() => {
-    if (activeTab === 'events') return events;
-    if (activeTab === 'clubs') return clubs;
-    return opportunities;
-  }, [activeTab, events, clubs, opportunities]);
+  const currentList: FeedItem[] =
+    activeTab === 'events'
+      ? (eventsResource.data ?? []).map((item) => ({ kind: 'event' as const, item }))
+      : activeTab === 'clubs'
+        ? (clubsResource.data ?? []).map((item) => ({ kind: 'club' as const, item }))
+        : (opportunitiesResource.data ?? []).map((item) => ({ kind: 'opportunity' as const, item }));
 
   // Determine if post button should show
   const showPostButton = useMemo(() => {
@@ -499,12 +458,12 @@ export function ConnectFeedScreen({
         </View>
       ) : (
         <FlatList
-          data={currentList as any[]}
-          keyExtractor={(item) => item.id}
-          renderItem={({ item }) => {
-            if (activeTab === 'events') return renderEventItem({ item: item as CampusEvent });
-            if (activeTab === 'clubs') return renderClubItem({ item: item as CampusClub });
-            return renderOpportunityItem({ item: item as CampusOpportunity });
+          data={currentList}
+          keyExtractor={(entry) => `${entry.kind}-${entry.item.id}`}
+          renderItem={({ item: entry }) => {
+            if (entry.kind === 'event') return renderEventItem({ item: entry.item });
+            if (entry.kind === 'club') return renderClubItem({ item: entry.item });
+            return renderOpportunityItem({ item: entry.item });
           }}
           contentContainerStyle={styles.listContent}
           showsVerticalScrollIndicator={false}
@@ -519,29 +478,29 @@ export function ConnectFeedScreen({
           ListEmptyComponent={
             <View style={styles.emptyContainer}>
               <Text style={styles.emptyText}>
-                No {activeTab} yet. Published campus listings will appear here.
+                {activeResource.error ?? `No ${activeTab} yet. Published campus listings will appear here.`}
               </Text>
+              {activeResource.error ? (
+                <Pressable accessibilityRole="button" onPress={handleManualRefresh} style={styles.refreshBtn}>
+                  <Text style={styles.refreshText}>Try again</Text>
+                </Pressable>
+              ) : null}
             </View>
           }
         />
       )}
 
       {/* 6. Club Channel Modal */}
-      <ClubProfileModal
-        visible={Boolean(selectedClub)}
-        club={selectedClub}
-        token={token}
-        tenantId={tenantId}
-        onClose={() => setSelectedClub(null)}
-        onClubUpdated={handleClubUpdated}
-      />
+      {selectedClub && (
+        <ClubProfileModal
+          club={selectedClub}
+          onClose={() => setSelectedClubId(null)}
+          onClubUpdated={handleClubUpdated}
+        />
+      )}
 
       {/* 7. Comprehensive Event Details Modal */}
-      <EventDetailModal
-        visible={Boolean(selectedEvent)}
-        event={selectedEvent}
-        onClose={() => setSelectedEvent(null)}
-      />
+      {selectedEvent && <EventDetailModal event={selectedEvent} onClose={() => setSelectedEvent(null)} />}
 
       {/* 8. Opportunity Application Modal */}
       <Modal

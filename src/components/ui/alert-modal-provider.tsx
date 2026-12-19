@@ -8,7 +8,7 @@ import {
   unregisterGlobalImageCropper,
 } from '@/components/ui/global-image-cropper-modal';
 
-interface AlertState {
+type AlertState = {
   visible: boolean;
   type: AppMessageType;
   title: string;
@@ -17,9 +17,9 @@ interface AlertState {
   onPrimaryPress?: () => void;
   secondaryButtonText?: string;
   onSecondaryPress?: () => void;
-}
+};
 
-interface AlertContextType {
+type AlertContextType = {
   showAlert: (
     title: string,
     message?: string,
@@ -27,7 +27,7 @@ interface AlertContextType {
     buttons?: AlertButton[],
   ) => void;
   hideAlert: () => void;
-}
+};
 
 const AlertContext = createContext<AlertContextType>({
   showAlert: () => {},
@@ -43,8 +43,6 @@ let globalShowAlert:
   | ((title: string, message?: string, type?: AppMessageType, buttons?: AlertButton[]) => void)
   | null = null;
 
-let globalHideAlert: (() => void) | null = null;
-
 export function showGlobalAlert(
   title: string,
   message?: string,
@@ -54,6 +52,7 @@ export function showGlobalAlert(
   if (globalShowAlert) {
     globalShowAlert(title, message, type, buttons);
   } else {
+    // eslint-disable-next-line no-restricted-syntax -- native fallback before AlertModalProvider mounts
     Alert.alert(title, message, buttons);
   }
 }
@@ -187,7 +186,6 @@ export function AlertModalProvider({ children }: { children: React.ReactNode }) 
 
   useEffect(() => {
     globalShowAlert = triggerAlert;
-    globalHideAlert = hideAlert;
 
     // Intercept React Native's static Alert.alert
     const originalAlert = Alert.alert;
@@ -202,10 +200,9 @@ export function AlertModalProvider({ children }: { children: React.ReactNode }) 
 
     return () => {
       globalShowAlert = null;
-      globalHideAlert = null;
       Alert.alert = originalAlert;
     };
-  }, [triggerAlert, hideAlert]);
+  }, [triggerAlert]);
 
   return (
     <AlertContext.Provider value={{ showAlert: triggerAlert, hideAlert }}>

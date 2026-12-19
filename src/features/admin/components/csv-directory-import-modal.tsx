@@ -1,54 +1,49 @@
 import { Ionicons } from '@expo/vector-icons';
 import * as DocumentPicker from 'expo-document-picker';
-import { useState } from 'react';
-import {
-    Modal,
-    Pressable,
-    ScrollView,
-    StyleSheet,
-    Text,
-    View,
-} from 'react-native';
+import { useMemo, useState } from 'react';
+import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
-import { AppMessageModal, AppMessageType, LogoLoader } from '@/components/ui';
+import { AppMessageModal, type AppMessageType, LogoLoader } from '@/components/ui';
+import type { ColorTokens } from '@/constants/colors';
 import { Typography } from '@/constants/fonts';
-import { useAuthSession } from '@/features/auth';
+import { errorMessage } from '@/lib/api/error-message';
 import { useColors } from '@/theme/app-theme';
-
 import {
-    DIRECTORY_TEMPLATE_HEADERS,
-    downloadDirectoryCsvTemplateApi,
-    ImportBatchResult,
-    uploadDirectoryCsvApi,
-} from '@/features/admin/api/user-import-api';
+  DIRECTORY_IMPORT_PICKER_TYPES,
+  DIRECTORY_TEMPLATE_HEADERS,
+} from '@/features/admin/constants/admin.constants';
+import { useDirectoryImport } from '@/features/admin/hooks/use-directory-import';
+import type { DirectoryImportFile, ImportBatchResult } from '@/features/admin/types/admin.types';
+import { formatFileSize, isSpreadsheetFile } from '@/features/admin/utils/xlsx-file';
 
-interface CsvDirectoryImportModalProps {
+type CsvDirectoryImportModalProps = {
   visible: boolean;
   onClose: () => void;
-}
+};
+
+type MessageModalState = {
+  visible: boolean;
+  type: AppMessageType;
+  title: string;
+  message: string;
+};
 
 export function CsvDirectoryImportModal({ visible, onClose }: CsvDirectoryImportModalProps) {
   const Colors = useColors();
-  const styles = createStyles(Colors);
-  const { user } = useAuthSession();
+  const styles = useMemo(() => createStyles(Colors), [Colors]);
+  const directoryImport = useDirectoryImport();
 
-  const [selectedFile, setSelectedFile] = useState<{
-    name: string;
-    size?: number;
-    uri: string;
-    mimeType?: string;
-  } | null>(null);
-
-  const [busy, setBusy] = useState<'download' | 'upload' | null>(null);
+  const [selectedFile, setSelectedFile] = useState<DirectoryImportFile | null>(null);
+  const busy = directoryImport.downloadTemplate.isPending
+    ? 'download'
+    : directoryImport.upload.isPending
+      ? 'upload'
+      : null;
   const [batchResult, setBatchResult] = useState<ImportBatchResult | null>(null);
   const [showTemplateView, setShowTemplateView] = useState(false);
 
-  const [modalConfig, setModalConfig] = useState<{
-    visible: boolean;
-    type: AppMessageType;
-    title: string;
-    message: string;
-  }>({
+  // Shown above this pageSheet modal, where the global alert host cannot render.
+  const [modalConfig, setModalConfig] = useState<MessageModalState>({
     visible: false,
     type: 'info',
     title: '',
@@ -62,17 +57,14 @@ export function CsvDirectoryImportModal({ visible, onClose }: CsvDirectoryImport
   const handleDownloadTemplate = async () => {
     if (busy) return;
     try {
-      setBusy('download');
-      await downloadDirectoryCsvTemplateApi(user?.token, user?.tenantId);
+      await directoryImport.downloadTemplate.mutate();
       showAppModal(
         'Template ready',
         'Save the .xlsx (Drive / Files), open it in Excel or Sheets, fill rows under the yellow headers, then upload that file here.',
         'success',
       );
-    } catch (err: any) {
-      showAppModal('Template', err?.message || 'Could not download the template.', 'error');
-    } finally {
-      setBusy(null);
+    } catch (err) {
+      showAppModal('Template', errorMessage(err, 'Could not download the template.'), 'error');
     }
   };
 
@@ -80,48 +72,25 @@ export function CsvDirectoryImportModal({ visible, onClose }: CsvDirectoryImport
     if (busy) return;
     try {
       const result = await DocumentPicker.getDocumentAsync({
-        type: [
-          'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-          'application/vnd.ms-excel',
-          'text/csv',
-          'text/comma-separated-values',
-          'text/plain',
-          '*/*',
-        ],
+        type: [...DIRECTORY_IMPORT_PICKER_TYPES],
         copyToCacheDirectory: true,
       });
 
-      if (!result.canceled && result.assets && result.assets.length > 0) {
-        const asset = result.assets[0];
-        const lower = asset.name.toLowerCase();
-        const isOk =
-          lower.endsWith('.xlsx') ||
-          lower.endsWith('.xls') ||
-          lower.endsWith('.csv') ||
-          lower.endsWith('.txt') ||
-          asset.mimeType?.toLowerCase().includes('sheet') ||
-          asset.mimeType?.toLowerCase().includes('excel') ||
-          asset.mimeType?.toLowerCase().includes('csv');
-
-        if (!isOk) {
-          showAppModal(
-            'Invalid Format',
-            'Please select the Excel template (.xlsx) or a CSV with the same headers.',
-            'warning',
-          );
-          return;
-        }
-
-        setSelectedFile({
-          name: asset.name,
-          size: asset.size,
-          uri: asset.uri,
-          mimeType: asset.mimeType,
-        });
-        setBatchResult(null);
+      const asset = result.canceled ? undefined : result.assets[0];
+      if (!asset) return;
+      if (!isSpreadsheetFile(asset.name, asset.mimeType)) {
+        showAppModal(
+          'Invalid Format',
+          'Please select the Excel template (.xlsx) or a CSV with the same headers.',
+          'warning',
+        );
+        return;
       }
-    } catch (err: any) {
-      showAppModal('Error', err?.message || 'Could not select directory file', 'error');
+
+      setSelectedFile({ name: asset.name, size: asset.size, uri: asset.uri, mimeType: asset.mimeType });
+      setBatchResult(null);
+    } catch (err) {
+      showAppModal('Error', errorMessage(err, 'Could not select directory file'), 'error');
     }
   };
 
@@ -133,26 +102,16 @@ export function CsvDirectoryImportModal({ visible, onClose }: CsvDirectoryImport
     if (busy) return;
 
     try {
-      setBusy('upload');
-      const res = await uploadDirectoryCsvApi(user?.token, user?.tenantId, selectedFile);
+      const res = await directoryImport.upload.mutate(selectedFile);
       setBatchResult(res);
       showAppModal(
         'Import Succeeded',
         `Processed ${res.totalRows} directory records: ${res.createdCount} created, ${res.updatedCount} updated.`,
         'success',
       );
-    } catch (err: any) {
-      showAppModal('Import Failed', err?.message || 'Could not import the directory file', 'error');
-    } finally {
-      setBusy(null);
+    } catch (err) {
+      showAppModal('Import Failed', errorMessage(err, 'Could not import the directory file'), 'error');
     }
-  };
-
-  const formatFileSize = (bytes?: number) => {
-    if (!bytes) return '';
-    if (bytes < 1024) return `${bytes} B`;
-    if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
-    return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
   };
 
   return (
@@ -395,7 +354,7 @@ export function CsvDirectoryImportModal({ visible, onClose }: CsvDirectoryImport
   );
 }
 
-function createStyles(Colors: any) {
+function createStyles(Colors: ColorTokens) {
   return StyleSheet.create({
     container: {
       flex: 1,

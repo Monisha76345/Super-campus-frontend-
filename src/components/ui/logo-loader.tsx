@@ -1,4 +1,4 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   Animated,
   Easing,
@@ -15,10 +15,10 @@ import { Typography } from '@/constants/fonts';
 
 const LOGO_SOURCE = require('@/assets/images/nmit-logo-transparent.png');
 
-export interface AppLogoProps {
+export type AppLogoProps = {
   size?: number;
   style?: StyleProp<ViewStyle>;
-}
+};
 
 export function AppLogo({ size = 36, style }: AppLogoProps) {
   const width = size;
@@ -35,12 +35,12 @@ export function AppLogo({ size = 36, style }: AppLogoProps) {
   );
 }
 
-export interface LogoLoaderProps {
+export type LogoLoaderProps = {
   size?: number;
   text?: string;
   overlay?: boolean;
   style?: StyleProp<ViewStyle>;
-}
+};
 
 export function LogoLoader({
   size = 44,
@@ -48,8 +48,8 @@ export function LogoLoader({
   overlay = false,
   style,
 }: LogoLoaderProps) {
-  const scaleAnim = useRef(new Animated.Value(0.92)).current;
-  const opacityAnim = useRef(new Animated.Value(0.75)).current;
+  const scaleAnim = useState(() => new Animated.Value(0.92))[0];
+  const opacityAnim = useState(() => new Animated.Value(0.75))[0];
 
   useEffect(() => {
     const pulseAnimation = Animated.loop(

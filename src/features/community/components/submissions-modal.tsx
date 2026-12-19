@@ -13,11 +13,11 @@ import { ColorTokens } from '@/constants/colors';
 import { useAppTheme } from '@/theme/app-theme';
 import { CommunityPost, MySubmissionsData, PostStatus } from '@/features/community/types/community.types';
 
-interface SubmissionsModalProps {
+type SubmissionsModalProps = {
   visible: boolean;
   data: MySubmissionsData | null;
   onClose: () => void;
-}
+};
 
 export function SubmissionsModal({
   visible,

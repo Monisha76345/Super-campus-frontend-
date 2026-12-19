@@ -1,65 +1,29 @@
-export type MarketplaceCategory =
-  | 'All'
-  | 'Uncategorized'
-  | 'Bags & Luggage'
-  | 'Bicycles'
-  | 'Books & Study Material'
-  | 'Clothing & Accessories'
-  | 'Electronics'
-  | 'Furniture'
-  | 'Instruments & Equipment'
-  | 'Other'
-  | 'Sports & Fitness'
-  | 'Stationery';
+import type { z } from 'zod';
 
-export type MarketplaceCondition = 'new' | 'like new' | 'good' | 'fair' | 'poor';
+import type {
+  createListingFormSchema,
+  marketplaceCategorySchema,
+  marketplaceConditionSchema,
+  marketplaceItemSchema,
+  marketplaceLikeResultSchema,
+  marketplaceListingTypeSchema,
+  marketplaceStatusSchema,
+} from '@/features/marketplace/schemas/marketplace.schema';
 
-export type MarketplaceStatus = 'PENDING_APPROVAL' | 'APPROVED' | 'REJECTED' | 'SOLD';
+export type MarketplaceCategory = z.infer<typeof marketplaceCategorySchema>;
+export type MarketplaceCondition = z.infer<typeof marketplaceConditionSchema>;
+export type MarketplaceStatus = z.infer<typeof marketplaceStatusSchema>;
+export type MarketplaceListingType = z.infer<typeof marketplaceListingTypeSchema>;
+export type MarketplaceItem = z.infer<typeof marketplaceItemSchema>;
+export type MarketplaceLikeResult = z.infer<typeof marketplaceLikeResultSchema>;
+export type CreateListingFormInput = z.input<typeof createListingFormSchema>;
+export type CreateMarketplaceItemPayload = z.output<typeof createListingFormSchema>;
 
-export type MarketplaceListingType = 'CAMPUS_STORE' | 'BUY_SELL';
-
-export interface MarketplaceItem {
-  id: string;
-  campusId: string;
-  title: string;
-  description: string;
-  price: number;
-  condition: MarketplaceCondition;
-  category: MarketplaceCategory;
-  images: string[];
-  sellerId: string;
-  sellerName: string;
-  sellerRole: string;
-  listingType?: MarketplaceListingType | string;
-  contactPhone?: string | null;
-  contactEmail?: string | null;
-  status: MarketplaceStatus;
-  rejectionReason?: string | null;
-  approvedBy?: string | null;
-  approvedAt?: string | null;
-  likeCount: number;
-  isLiked: boolean;
-  createdAt: string;
-  updatedAt: string;
-}
-
-export interface CreateMarketplaceItemPayload {
-  title: string;
-  description: string;
-  price: number;
-  condition: MarketplaceCondition;
-  category: MarketplaceCategory;
-  listingType?: MarketplaceListingType | string;
-  images?: string[];
-  contactPhone?: string;
-  contactEmail?: string;
-}
-
-export interface MarketplaceFilterParams {
-  category?: string;
+export type MarketplaceFilterParams = {
+  category?: MarketplaceCategory;
   condition?: MarketplaceCondition;
   search?: string;
   status?: MarketplaceStatus;
   sellerRole?: string;
-  listingType?: MarketplaceListingType | string;
-}
+  listingType?: MarketplaceListingType;
+};

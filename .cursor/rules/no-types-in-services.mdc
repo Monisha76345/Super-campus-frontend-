@@ -1,0 +1,39 @@
+---
+description: STRICT — never declare types, constants, or enums inside API / service modules
+globs: "**/api/**/*.ts,**/services/**/*.ts,**/*-api.ts,**/*Api.ts,**/*service*.ts"
+alwaysApply: false
+---
+
+# No types / constants / enums in API or service modules
+
+Files that call APIs or orchestrate domain logic (`*-api.ts`, `**/api/**`, `**/services/**`) hold **functions only**.
+
+## Put declarations elsewhere
+
+| Kind | Location |
+|---|---|
+| `type` / `interface` | feature `types/` or Zod `schemas/` (`z.infer`) |
+| Constants | feature `constants/` |
+| Enums / const maps | `constants/` or `schemas/` (`as const`) |
+
+## Wrong
+
+```ts
+// ❌ outpass-api.ts
+type OutpassStatus = 'PENDING' | 'APPROVED';
+const PAGE_SIZE = 20;
+export async function fetchOutpasses() { /* ... */ }
+```
+
+## Right
+
+```ts
+// schemas/outpass.schema.ts — Zod + z.infer
+// constants/outpass.constants.ts — PAGE_SIZE
+// api/outpass-api.ts — imports types/constants, exports functions only
+```
+
+## Exceptions
+
+- React component `*Props` types may stay colocated with the component file.
+- Hook-local ephemeral types used once in the same hook file are discouraged; prefer `types/` when shared or non-trivial.

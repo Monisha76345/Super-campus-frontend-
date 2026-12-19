@@ -1,7 +1,8 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import {
+    ActivityIndicator,
     Pressable,
     RefreshControl,
     ScrollView,
@@ -11,27 +12,22 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { ColorTokens } from '@/constants/colors';
+import type { ColorTokens } from '@/constants/colors';
 import { useAuthSession } from '@/features/auth';
 import { AppBottomTabs } from '@/layouts';
 import { useAppTheme } from '@/theme/app-theme';
 
 import { AdminSportsControlsModal } from '@/features/sports/components/admin-sports-controls-modal';
 import { BookingSuccessAnimationModal } from '@/features/sports/components/booking-success-animation-modal';
-import {
-    CAMPUS_SPORTS_LIST,
-    ChooseSportModal,
-} from '@/features/sports/components/choose-sport-modal';
+import { ChooseSportModal } from '@/features/sports/components/choose-sport-modal';
+import { CAMPUS_SPORTS_LIST } from '@/features/sports/constants/campus-sports.constants';
 import { CourtPassModal } from '@/features/sports/components/court-pass-modal';
 import { FindPlayersModal } from '@/features/sports/components/find-players-modal';
 import { MyBookingsModal } from '@/features/sports/components/my-bookings-modal';
 import { openTab } from '@/lib/navigation/app-navigation';
-import {
-    cancelSportsBookingApi,
-    fetchMySportsBookingsApi,
-    fetchSportsFacilitiesApi,
-} from '@/features/sports/api/sports-api';
-import { SportsBooking, SportsFacility, SportType } from '@/features/sports/types/sports.types';
+import { useCancelSportsBooking } from '@/features/sports/hooks/use-sports-booking-actions';
+import { useMySportsBookings } from '@/features/sports/hooks/use-sports-bookings';
+import type { SportsBooking, SportType } from '@/features/sports/types/sports.types';
 
 const CAMPUS_VENUES = [
   {
@@ -62,14 +58,10 @@ export function SportsScreen() {
   const isDark = scheme === 'dark';
   const styles = useMemo(() => createStyles(Colors, isDark), [Colors, isDark]);
 
-  const token = user?.token;
-  const tenantId = user?.tenantId || 'nmit';
-
-  // State
-  const [facilities, setFacilities] = useState<SportsFacility[]>([]);
-  const [myBookings, setMyBookings] = useState<SportsBooking[]>([]);
-  const [loading, setLoading] = useState(false);
-  const [refreshing, setRefreshing] = useState(false);
+  const bookingsResource = useMySportsBookings();
+  const cancelBooking = useCancelSportsBooking();
+  const myBookings = bookingsResource.data ?? [];
+  const reloadBookings = bookingsResource.refetch;
 
   const roleNorm = (user?.role || '').toLowerCase();
   const isAdmin =
@@ -96,36 +88,9 @@ export function SportsScreen() {
     setChooseSportVisible(true);
   };
 
-  const loadData = useCallback(async () => {
-    try {
-      setLoading(true);
-      const [facList, bkList] = await Promise.all([
-        fetchSportsFacilitiesApi(token, tenantId),
-        fetchMySportsBookingsApi(token, tenantId),
-      ]);
-      setFacilities(facList);
-      setMyBookings(bkList);
-    } catch (err) {
-      console.warn('SportsScreen load error:', err);
-    } finally {
-      setLoading(false);
-      setRefreshing(false);
-    }
-  }, [token, tenantId]);
-
-  useEffect(() => {
-    loadData();
-  }, [loadData]);
-
-  const handleRefresh = () => {
-    setRefreshing(true);
-    loadData();
-  };
-
   const handleCancelBooking = async (bookingId: string) => {
-    if (!token) return;
-    await cancelSportsBookingApi(token, tenantId, bookingId);
-    await loadData();
+    await cancelBooking.mutate(bookingId);
+    await reloadBookings();
   };
 
   // Find latest active booking if any
@@ -156,8 +121,8 @@ export function SportsScreen() {
         contentContainerStyle={styles.scrollBody}
         refreshControl={
           <RefreshControl
-            refreshing={refreshing}
-            onRefresh={handleRefresh}
+            refreshing={bookingsResource.isRefreshing}
+            onRefresh={reloadBookings}
             tintColor={isDark ? '#38BDF8' : Colors.primary.main}
           />
         }
@@ -219,7 +184,16 @@ export function SportsScreen() {
         </View>
 
         {/* Card 1: Active Booking OR "Your next game starts here" */}
-        {latestBooking ? (
+        {bookingsResource.isLoading ? (
+          <View style={styles.infoCard}>
+            <ActivityIndicator color={Colors.primary.main} />
+          </View>
+        ) : bookingsResource.error && myBookings.length === 0 ? (
+          <Pressable onPress={reloadBookings} style={styles.infoCard} accessibilityRole="button">
+            <Text style={styles.infoCardTitle}>{bookingsResource.error}</Text>
+            <Text style={styles.infoCardSubtitle}>Tap to try again.</Text>
+          </Pressable>
+        ) : latestBooking ? (
           <Pressable
             onPress={() => setActivePassBooking(latestBooking)}
             style={styles.activeBookingCard}
@@ -315,7 +289,7 @@ export function SportsScreen() {
         </View>
 
         {/* Bottom Refresh Button */}
-        <Pressable onPress={handleRefresh} style={styles.refreshSportsBtn}>
+        <Pressable onPress={reloadBookings} style={styles.refreshSportsBtn}>
           <Ionicons name="refresh" size={16} color={isDark ? '#A78BFA' : Colors.primary.main} />
           <Text style={styles.refreshSportsText}>Refresh Sports</Text>
         </Pressable>
@@ -329,24 +303,20 @@ export function SportsScreen() {
           setSelectedSportForBooking(null);
         }}
         initialSport={selectedSportForBooking}
-        token={token}
-        tenantId={tenantId}
         onBookingSuccess={(newBooking) => {
           setChooseSportVisible(false);
           setCelebrationBooking(newBooking);
-          loadData();
+          void reloadBookings();
         }}
       />
 
       <FindPlayersModal
         visible={findPlayersVisible}
         onClose={() => setFindPlayersVisible(false)}
-        token={token}
-        tenantId={tenantId}
         onJoinSuccess={(joined) => {
           setFindPlayersVisible(false);
           setCelebrationBooking(joined);
-          loadData();
+          void reloadBookings();
         }}
       />
 
@@ -380,9 +350,7 @@ export function SportsScreen() {
       <AdminSportsControlsModal
         visible={adminControlsVisible}
         onClose={() => setAdminControlsVisible(false)}
-        token={token}
-        tenantId={tenantId}
-        onUpdated={loadData}
+        onUpdated={reloadBookings}
       />
 
       {/* Frosted Bottom Navigation Bar */}

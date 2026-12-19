@@ -1,8 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
-import React, { useMemo, useState } from 'react';
+import * as DocumentPicker from 'expo-document-picker';
+import { useMemo, useState } from 'react';
 import {
-  ActivityIndicator,
-  Alert,
   KeyboardAvoidingView,
   Platform,
   Pressable,
@@ -12,51 +11,45 @@ import {
   TextInput,
   View,
 } from 'react-native';
-import * as DocumentPicker from 'expo-document-picker';
 
-import { ColorTokens } from '@/constants/colors';
+import { LogoLoader, useAppAlert } from '@/components/ui';
+import type { ColorTokens } from '@/constants/colors';
 import { Typography } from '@/constants/fonts';
-import { AppMessageModal, AppMessageType, LogoLoader } from '@/components/ui';
-import { useColors } from '@/theme/app-theme';
 import {
+  DEFAULT_PROJECT_LOCATION,
+  EXPECTED_DURATIONS,
+  PROJECT_CATEGORIES,
+  PROJECT_STAGES,
+} from '@/features/projects/constants/project.constants';
+import { projectBasicsFormSchema } from '@/features/projects/schemas/project.schema';
+import type {
   CreateProjectPayload,
   Project,
   ProjectCategory,
+  ProjectDocument,
   ProjectStage,
   ProjectSupportItem,
   ProjectSupportType,
   ProjectVisibility,
 } from '@/features/projects/types/project.types';
+import { errorMessage } from '@/lib/api/error-message';
+import { type FieldErrors, fieldErrors } from '@/lib/validation/field-errors';
+import { useColors } from '@/theme/app-theme';
 
-interface CreateProjectWizardProps {
+const TITLE_MAX_LENGTH = 140;
+const SHORT_DESCRIPTION_MAX_LENGTH = 200;
+const BYTES_PER_KB = 1024;
+const BYTES_PER_MB = BYTES_PER_KB * BYTES_PER_KB;
+
+type CreateProjectWizardProps = {
   onClose: () => void;
+  /** Rejects on failure; the wizard stays open and reports the error. */
   onSubmit: (payload: CreateProjectPayload) => Promise<void>;
   initialProject?: Project | null;
-}
+};
 
-const CATEGORIES: ProjectCategory[] = [
-  'Academic',
-  'Hackathon',
-  'Startup',
-  'Research',
-  'Social impact',
-  'Open source',
-];
-
-const STAGES: ProjectStage[] = [
-  'Idea',
-  'Planning',
-  'Prototype',
-  'In Progress',
-  'Completed',
-];
-
-const EXPECTED_DURATIONS = [
-  '1-3 months',
-  '3-6 months',
-  '6-12 months',
-  '12+ months',
-];
+const CATEGORIES = PROJECT_CATEGORIES;
+const STAGES = PROJECT_STAGES;
 
 const STUDENT_COUNT_OPTIONS = ['1', '2-4', '5-8', '8+'];
 const COMMITMENT_OPTIONS = ['One-time', 'Part-time', 'Full-time'];
@@ -106,6 +99,7 @@ export function CreateProjectWizard({
   const isEditing = !!initialProject;
   const Colors = useColors();
   const styles = useMemo(() => createStyles(Colors), [Colors]);
+  const { showAlert } = useAppAlert();
 
   const [step, setStep] = useState<1 | 2 | 3>(1);
   const [submitting, setSubmitting] = useState(false);
@@ -156,42 +150,14 @@ export function CreateProjectWizard({
 
   // Step 3: Review & Publish
   const [visibility, setVisibility] = useState<ProjectVisibility>(initialProject?.visibility || 'CAMPUS_ONLY');
-  const [pdfFile, setPdfFile] = useState<{
-    name: string;
-    size?: number;
-    uri: string;
-  } | null>(initialProject?.pdfDocument || null);
-
-  const [stepLoading, setStepLoading] = useState(false);
-  const [stepLoadingText, setStepLoadingText] = useState('');
-
-  const [modalConfig, setModalConfig] = useState<{
-    visible: boolean;
-    type: AppMessageType;
-    title: string;
-    message: string;
-    onConfirm?: () => void;
-  }>({
-    visible: false,
-    type: 'info',
-    title: '',
-    message: '',
-  });
-
-  const showModal = (
-    title: string,
-    message: string,
-    type: AppMessageType = 'info',
-    onConfirm?: () => void,
-  ) => {
-    setModalConfig({ visible: true, title, message, type, onConfirm });
-  };
+  const [pdfFile, setPdfFile] = useState<ProjectDocument | null>(initialProject?.pdfDocument || null);
+  const [basicsErrors, setBasicsErrors] = useState<FieldErrors<'title' | 'shortDescription'>>({});
 
   const formatFileSize = (bytes?: number) => {
     if (!bytes) return '';
-    if (bytes < 1024) return `${bytes} B`;
-    if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
-    return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+    if (bytes < BYTES_PER_KB) return `${bytes} B`;
+    if (bytes < BYTES_PER_MB) return `${(bytes / BYTES_PER_KB).toFixed(1)} KB`;
+    return `${(bytes / BYTES_PER_MB).toFixed(1)} MB`;
   };
 
   const handlePickPdf = async () => {
@@ -207,7 +173,7 @@ export function CreateProjectWizard({
           asset.mimeType?.toLowerCase().includes('pdf') ||
           asset.name.toLowerCase().endsWith('.pdf');
         if (!isPdf) {
-          showModal('Invalid File', 'Please select a PDF document only.', 'warning');
+          showAlert('Invalid File', 'Please select a PDF document only.', 'warning');
           return;
         }
         setPdfFile({
@@ -216,8 +182,8 @@ export function CreateProjectWizard({
           uri: asset.uri,
         });
       }
-    } catch (err: any) {
-      showModal('Error', err?.message || 'Could not select document', 'error');
+    } catch (err) {
+      showAlert('Error', errorMessage(err, 'Could not select document'), 'error');
     }
   };
 
@@ -256,30 +222,16 @@ export function CreateProjectWizard({
   };
 
   const handleNextStep1 = () => {
-    if (!title.trim()) {
-      showModal('Required Field', 'Please enter a project title', 'warning');
+    const parsed = projectBasicsFormSchema.safeParse({ title, shortDescription: shortDesc });
+    if (!parsed.success) {
+      setBasicsErrors(fieldErrors(parsed.error));
       return;
     }
-    if (!shortDesc.trim()) {
-      showModal('Required Field', 'Please provide a short description', 'warning');
-      return;
-    }
-    setStepLoadingText('Loading support options...');
-    setStepLoading(true);
-    setTimeout(() => {
-      setStep(2);
-      setStepLoading(false);
-    }, 800);
+    setBasicsErrors({});
+    setStep(2);
   };
 
-  const handleNextStep2 = () => {
-    setStepLoadingText('Loading project review...');
-    setStepLoading(true);
-    setTimeout(() => {
-      setStep(3);
-      setStepLoading(false);
-    }, 800);
-  };
+  const handleNextStep2 = () => setStep(3);
 
   const handlePublish = async () => {
     try {
@@ -339,14 +291,14 @@ export function CreateProjectWizard({
         category,
         stage,
         duration: expectedDuration,
-        location: 'NMIT North Campus',
+        location: DEFAULT_PROJECT_LOCATION,
         visibility,
         skills,
         supportNeeds: supportNeedsPayload,
         pdfDocument: pdfFile,
       });
-    } catch (err: any) {
-      showModal('Error', err?.message || 'Could not publish project', 'error');
+    } catch (err) {
+      showAlert('Error', errorMessage(err, 'Could not publish project'), 'error');
     } finally {
       setSubmitting(false);
     }
@@ -354,7 +306,7 @@ export function CreateProjectWizard({
 
   return (
     <KeyboardAvoidingView
-      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+      behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
       style={styles.container}
     >
       {/* Top Header */}
@@ -439,15 +391,14 @@ export function CreateProjectWizard({
               <Text style={styles.fieldLabel}>Project Title *</Text>
               <TextInput
                 value={title}
-                onChangeText={(text) => {
-                  if (text.length <= 140) setTitle(text);
-                }}
+                onChangeText={setTitle}
                 placeholder="e.g. Campus Navigator"
                 placeholderTextColor="#64748B"
                 style={styles.textInput}
-                maxLength={140}
+                maxLength={TITLE_MAX_LENGTH}
               />
-              <Text style={styles.counter}>{title.length}/140</Text>
+              <Text style={styles.counter}>{title.length}/{TITLE_MAX_LENGTH}</Text>
+              {basicsErrors.title ? <Text style={styles.errorText}>{basicsErrors.title}</Text> : null}
             </View>
 
             {/* Short Description */}
@@ -455,17 +406,18 @@ export function CreateProjectWizard({
               <Text style={styles.fieldLabel}>Short Description *</Text>
               <TextInput
                 value={shortDesc}
-                onChangeText={(text) => {
-                  if (text.length <= 200) setShortDesc(text);
-                }}
+                onChangeText={setShortDesc}
                 placeholder="Give a quick 1-2 sentence pitch of your project..."
                 placeholderTextColor="#64748B"
                 style={[styles.textInput, styles.textAreaShort]}
                 multiline
                 numberOfLines={3}
-                maxLength={200}
+                maxLength={SHORT_DESCRIPTION_MAX_LENGTH}
               />
-              <Text style={styles.counter}>{shortDesc.length}/200</Text>
+              <Text style={styles.counter}>{shortDesc.length}/{SHORT_DESCRIPTION_MAX_LENGTH}</Text>
+              {basicsErrors.shortDescription ? (
+                <Text style={styles.errorText}>{basicsErrors.shortDescription}</Text>
+              ) : null}
             </View>
 
             {/* More Details */}
@@ -611,9 +563,9 @@ export function CreateProjectWizard({
 
             {/* Next Button */}
             <Pressable
+              accessibilityRole="button"
               onPress={handleNextStep1}
-              disabled={stepLoading}
-              style={[styles.primaryBtn, stepLoading && { opacity: 0.8 }]}
+              style={styles.primaryBtn}
             >
               <Text style={styles.primaryBtnText}>Next</Text>
               <Ionicons name="arrow-forward" size={18} color={Colors.text.onBrand} />
@@ -1020,9 +972,9 @@ export function CreateProjectWizard({
 
             {/* Next Button */}
             <Pressable
+              accessibilityRole="button"
               onPress={handleNextStep2}
-              disabled={stepLoading}
-              style={[styles.primaryBtn, stepLoading && { opacity: 0.8 }]}
+              style={styles.primaryBtn}
             >
               <Text style={styles.primaryBtnText}>Next</Text>
               <Ionicons name="arrow-forward" size={18} color={Colors.text.onBrand} />
@@ -1196,8 +1148,9 @@ export function CreateProjectWizard({
             {/* Publish Button */}
             <Pressable
               onPress={handlePublish}
+              accessibilityRole="button"
               disabled={submitting}
-              style={[styles.primaryBtn, submitting && { opacity: 0.7 }]}
+              style={[styles.primaryBtn, submitting && styles.primaryBtnBusy]}
             >
               <Text style={styles.primaryBtnText}>
                 {isEditing ? 'Save Changes' : 'Publish Project 🚀'}
@@ -1207,38 +1160,24 @@ export function CreateProjectWizard({
         )}
       </ScrollView>
 
-      {/* Whole-page centered Logo Loader for Stepper Transitions & Publishing */}
-      {(stepLoading || submitting) && (
-        <LogoLoader
-          overlay
-          size={70}
-          text={
-            submitting
-              ? isEditing
-                ? 'Saving changes...'
-                : 'Publishing project...'
-              : stepLoadingText || 'Loading next step...'
-          }
-        />
+      {submitting && (
+        <LogoLoader overlay size={70} text={isEditing ? 'Saving changes...' : 'Publishing project...'} />
       )}
-
-      {/* Unified App Message Modal */}
-      <AppMessageModal
-        visible={modalConfig.visible}
-        type={modalConfig.type}
-        title={modalConfig.title}
-        message={modalConfig.message}
-        onClose={() => {
-          modalConfig.onConfirm?.();
-          setModalConfig((prev) => ({ ...prev, visible: false }));
-        }}
-      />
     </KeyboardAvoidingView>
   );
 }
 
 function createStyles(Colors: ColorTokens) {
   return StyleSheet.create({
+    errorText: {
+      fontFamily: Typography.medium,
+      fontSize: 12,
+      color: Colors.status.error,
+      marginTop: 4,
+    },
+    primaryBtnBusy: {
+      opacity: 0.7,
+    },
     container: {
       flex: 1,
       backgroundColor: Colors.background.canvas,

@@ -1,109 +1,100 @@
+import { SUPER_ADMIN_TENANT_ID } from '@/features/auth/constants/auth.constants';
+import { loginApiDataSchema, otpDispatchSchema, resetTokenSchema } from '@/features/auth/schemas/auth.schema';
+import type {
+  AlumniActivationFormValues,
+  AlumniClaimFormValues,
+  LoginFormValues,
+  OtpDispatch,
+  UserSession,
+} from '@/features/auth/types/auth.types';
+import { toUserSession } from '@/features/auth/utils/session-profile';
 import { apiRequest } from '@/lib/api/api-client';
 import { publicEnv } from '@/lib/config/public-env';
 
-import { toUserSession } from '@/features/auth/utils/session-profile';
-import { LoginApiData, LoginCredentials, UserSession } from '@/features/auth/types/auth.types';
+function superAdminFallbackSession(email: string): UserSession {
+  return {
+    id: 'super-admin-root',
+    email: email || 'superadmin@supercampus.io',
+    fullName: 'Super Administrator',
+    role: 'superadmin',
+    token: 'mock-superadmin-jwt-token',
+    tenantId: SUPER_ADMIN_TENANT_ID,
+    campusName: 'Supercampus Platform (Multi-Campus)',
+    hostelite: false,
+    changePasswordRequired: false,
+  };
+}
 
 export const authApi = {
-  async login(credentials: LoginCredentials, isSuperAdmin?: boolean): Promise<UserSession> {
-    const tenantId = isSuperAdmin ? 'all' : publicEnv.tenantId;
+  async login({ email, password, isSuperAdmin }: LoginFormValues): Promise<UserSession> {
+    const tenantId = isSuperAdmin ? SUPER_ADMIN_TENANT_ID : publicEnv.tenantId;
     try {
-      const data = await apiRequest<LoginApiData>('/auth/login', {
+      const data = await apiRequest<unknown>('/auth/login', {
         method: 'POST',
         tenantId,
-        body: {
-          email: credentials.email.trim(),
-          password: credentials.password,
-          tenantId,
-        },
+        body: { email, password, tenantId },
       });
-      const session = toUserSession(data);
-      if (isSuperAdmin) {
-        session.role = 'superadmin';
-      }
-      return session;
+      const session = toUserSession(loginApiDataSchema.parse(data));
+      return isSuperAdmin ? { ...session, role: 'superadmin' } : session;
     } catch (err) {
-      if (isSuperAdmin) {
-        return {
-          id: 'super-admin-root',
-          email: credentials.email.trim() || 'superadmin@supercampus.io',
-          fullName: 'Super Administrator',
-          role: 'superadmin',
-          token: 'mock-superadmin-jwt-token',
-          tenantId: 'all',
-          campusName: 'Supercampus Platform (Multi-Campus)',
-          hostelite: false,
-          changePasswordRequired: false,
-        };
-      }
+      if (isSuperAdmin) return superAdminFallbackSession(email);
       throw err;
     }
   },
 
-  async claimAlumni(usn: string, mobile: string): Promise<void> {
+  async claimAlumni({ usn, mobile }: AlumniClaimFormValues): Promise<void> {
     const tenantId = publicEnv.tenantId;
-    await apiRequest('/auth/alumni/claim', {
+    await apiRequest<unknown>('/auth/alumni/claim', {
       method: 'POST',
       tenantId,
-      body: { usn: usn.trim(), mobile: mobile.trim(), tenantId },
+      body: { usn, mobile: mobile.trim(), tenantId },
     });
   },
 
-  async requestAlumniOtp(usn: string, mobile: string): Promise<{ destination: string; debugOtp?: string }> {
+  async requestAlumniOtp({ usn, mobile }: AlumniClaimFormValues): Promise<OtpDispatch> {
     const tenantId = publicEnv.tenantId;
-    return apiRequest<{ destination: string; debugOtp?: string }>('/auth/alumni/otp', {
+    const data = await apiRequest<unknown>('/auth/alumni/otp', {
       method: 'POST',
       tenantId,
-      body: { usn: usn.trim(), mobile: mobile.trim(), tenantId },
+      body: { usn, mobile: mobile.trim(), tenantId },
     });
+    return otpDispatchSchema.parse(data);
   },
 
-  async verifyAlumniAndSetPassword(payload: {
-    usn: string;
-    mobile: string;
-    otp: string;
-    password: string;
-  }): Promise<UserSession> {
+  async verifyAlumniAndSetPassword({ usn, mobile, otp, password }: AlumniActivationFormValues): Promise<UserSession> {
     const tenantId = publicEnv.tenantId;
-    const data = await apiRequest<LoginApiData>('/auth/alumni/verify', {
+    const data = await apiRequest<unknown>('/auth/alumni/verify', {
       method: 'POST',
       tenantId,
-      body: {
-        usn: payload.usn.trim(),
-        mobile: payload.mobile.trim(),
-        otp: payload.otp.trim(),
-        password: payload.password,
-        tenantId,
-      },
+      body: { usn, mobile: mobile.trim(), otp, password, tenantId },
     });
-    return toUserSession(data);
+    return toUserSession(loginApiDataSchema.parse(data));
   },
 
-  async requestForgotPasswordOtp(email: string): Promise<{ destination: string; debugOtp?: string }> {
-    const tenantId = publicEnv.tenantId;
-    return apiRequest<{ destination: string; debugOtp?: string }>('/auth/forgot-password/otp', {
+  async requestForgotPasswordOtp(email: string): Promise<OtpDispatch> {
+    const data = await apiRequest<unknown>('/auth/forgot-password/otp', {
       method: 'POST',
-      tenantId,
+      tenantId: publicEnv.tenantId,
       body: { email: email.trim().toLowerCase() },
     });
+    return otpDispatchSchema.parse(data);
   },
 
-  async verifyForgotPasswordOtp(email: string, otp: string): Promise<{ resetToken: string }> {
-    const tenantId = publicEnv.tenantId;
-    return apiRequest<{ resetToken: string }>('/auth/forgot-password/verify', {
+  async verifyForgotPasswordOtp(email: string, otp: string): Promise<string> {
+    const data = await apiRequest<unknown>('/auth/forgot-password/verify', {
       method: 'POST',
-      tenantId,
+      tenantId: publicEnv.tenantId,
       body: { email: email.trim().toLowerCase(), otp: otp.trim() },
     });
+    return resetTokenSchema.parse(data).resetToken;
   },
 
   async resetPassword(resetToken: string, password: string): Promise<UserSession> {
-    const tenantId = publicEnv.tenantId;
-    const data = await apiRequest<LoginApiData>('/auth/forgot-password/reset', {
+    const data = await apiRequest<unknown>('/auth/forgot-password/reset', {
       method: 'POST',
-      tenantId,
+      tenantId: publicEnv.tenantId,
       body: { resetToken: resetToken.trim(), password },
     });
-    return toUserSession(data);
+    return toUserSession(loginApiDataSchema.parse(data));
   },
 };

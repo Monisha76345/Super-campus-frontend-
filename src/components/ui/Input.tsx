@@ -17,7 +17,7 @@ import { ColorTokens } from '@/constants/colors';
 import { useColors } from '@/theme/app-theme';
 import { Typography } from '@/constants/fonts';
 
-export interface InputProps extends Omit<TextInputProps, 'style'> {
+export type InputProps = Omit<TextInputProps, 'style'> & {
   label?: string;
   error?: string;
   leftIcon?: keyof typeof Ionicons.glyphMap;
@@ -26,7 +26,7 @@ export interface InputProps extends Omit<TextInputProps, 'style'> {
   isPassword?: boolean;
   containerStyle?: StyleProp<ViewStyle>;
   inputStyle?: StyleProp<TextStyle>;
-}
+};
 
 export function Input({
   label,

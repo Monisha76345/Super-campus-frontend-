@@ -4,10 +4,10 @@ import { Typography } from '@/constants/fonts';
 import { ColorTokens } from '@/constants/colors';
 import { useAppTheme } from '@/theme/app-theme';
 
-interface SubmissionsBannerProps {
+type SubmissionsBannerProps = {
   count?: number;
   onPressView: () => void;
-}
+};
 
 export function SubmissionsBanner({
   count = 0,

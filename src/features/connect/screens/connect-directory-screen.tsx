@@ -1,10 +1,10 @@
 import { Ionicons } from '@expo/vector-icons';
-import { Image } from 'expo-image';
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import {
   ActivityIndicator,
   FlatList,
   Pressable,
+  RefreshControl,
   ScrollView,
   StyleSheet,
   Text,
@@ -13,128 +13,43 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { ColorTokens } from '@/constants/colors';
+import type { ColorTokens } from '@/constants/colors';
 import { Typography } from '@/constants/fonts';
+import { MemberCard } from '@/features/connect/components/member-card';
+import { ALL_BATCHES, DIRECTORY_BATCHES, DIRECTORY_ROLES } from '@/features/connect/constants/connect.constants';
+import { useConnectDirectory } from '@/features/connect/hooks/use-connect-directory';
+import type { ConnectMember, DirectoryRole } from '@/features/connect/types/connect.types';
 import { useAppTheme } from '@/theme/app-theme';
-import { profilePhotoUri } from '@/lib/api/media-upload';
-import { useAuthSession } from '@/features/auth';
-import { ConnectMember, DirectoryRole } from '@/features/connect/types/connect.types';
-import { fetchMembersApi, fetchMyConnectionsApi } from '@/features/connect/api/connect-api';
 
-interface ConnectDirectoryScreenProps {
-  token: string;
-  tenantId: string;
+type ConnectDirectoryScreenProps = {
   onBack: () => void;
   onViewMemberProfile: (member: ConnectMember) => void;
-}
+};
 
-const ROLES: DirectoryRole[] = ['Alumni', 'Students', 'Faculty', 'Connections'];
-const BATCHES = ['All batches', '2024', '2023', '2022', '2021', '2020', '2019', '2018', '1996'];
+const ROLES = DIRECTORY_ROLES;
+const BATCHES = DIRECTORY_BATCHES;
+const HEADER_SPACER_WIDTH = 32;
 
-export function ConnectDirectoryScreen({
-  token,
-  tenantId,
-  onBack,
-  onViewMemberProfile,
-}: ConnectDirectoryScreenProps) {
+const SEARCH_PLACEHOLDERS: Record<DirectoryRole, string> = {
+  Alumni: 'Search alumni by name',
+  Faculty: 'Search faculty by name',
+  Connections: 'Search connections',
+  Students: 'Search students by name',
+};
+
+export function ConnectDirectoryScreen({ onBack, onViewMemberProfile }: ConnectDirectoryScreenProps) {
   const { scheme, colors: Colors } = useAppTheme();
   const isDark = scheme === 'dark';
   const styles = useMemo(() => createStyles(Colors, isDark), [Colors, isDark]);
   const insets = useSafeAreaInsets();
 
   const [selectedRole, setSelectedRole] = useState<DirectoryRole>('Alumni');
-  const [selectedBatch, setSelectedBatch] = useState('All batches');
+  const [selectedBatch, setSelectedBatch] = useState<string>(ALL_BATCHES);
   const [searchQuery, setSearchQuery] = useState('');
-  const [members, setMembers] = useState<ConnectMember[]>([]);
-  const [loading, setLoading] = useState(true);
-
-  const { user } = useAuthSession();
-  const currentUserId = user?.id || '';
-
-  const loadMembers = useCallback(async () => {
-    if (!token) return;
-    setLoading(true);
-    try {
-      if (selectedRole === 'Connections') {
-        const conns = await fetchMyConnectionsApi(token, tenantId);
-        const nonSelfConns = currentUserId
-          ? conns.filter((m) => m.userId !== currentUserId)
-          : conns;
-        const filtered = searchQuery.trim()
-          ? nonSelfConns.filter(
-              (m) =>
-                m.fullName.toLowerCase().includes(searchQuery.toLowerCase()) ||
-                (m.department && m.department.toLowerCase().includes(searchQuery.toLowerCase())),
-            )
-          : nonSelfConns;
-        setMembers(filtered);
-      } else {
-        const data = await fetchMembersApi(token, tenantId, {
-          role: selectedRole,
-          batch: selectedBatch === 'All batches' ? undefined : selectedBatch,
-          query: searchQuery.trim() || undefined,
-        });
-        const filtered = currentUserId
-          ? data.filter((m) => m.userId !== currentUserId)
-          : data;
-        setMembers(filtered);
-      }
-    } catch (err) {
-      console.warn('Failed to fetch members:', err);
-    } finally {
-      setLoading(false);
-    }
-  }, [token, tenantId, selectedRole, selectedBatch, searchQuery, currentUserId]);
-
-  useEffect(() => {
-    loadMembers();
-  }, [loadMembers]);
-
-  const searchPlaceholder = useMemo(() => {
-    if (selectedRole === 'Alumni') return 'Search alumni by name';
-    if (selectedRole === 'Faculty') return 'Search faculty by name';
-    if (selectedRole === 'Connections') return 'Search connections';
-    return 'Search students by name';
-  }, [selectedRole]);
-
-  const renderMemberCard = ({ item }: { item: ConnectMember }) => {
-    const photoUri = profilePhotoUri(item.photoKey ?? null);
-    return (
-      <View style={styles.memberCard}>
-        <View style={styles.avatarWrap}>
-          {photoUri ? (
-            <Image
-              source={{
-                uri: photoUri,
-                headers: {
-                  Authorization: `Bearer ${token}`,
-                  'X-Tenant-Id': tenantId,
-                },
-              }}
-              style={styles.avatarImage}
-              contentFit="cover"
-              transition={150}
-            />
-          ) : (
-            <Text style={styles.avatarInitial}>{item.initials}</Text>
-          )}
-        </View>
-
-        <Text style={styles.memberName} numberOfLines={1}>
-          {item.fullName}
-        </Text>
-        <Text style={styles.memberRole}>{item.role}</Text>
-        {item.batch ? <Text style={styles.memberBatch}>{item.batch}</Text> : null}
-
-        <Pressable
-          accessibilityRole="button"
-          onPress={() => onViewMemberProfile(item)}
-          style={({ pressed }) => [styles.viewProfileBtn, pressed && styles.btnPressed]}>
-          <Text style={styles.viewProfileText}>View profile</Text>
-        </Pressable>
-      </View>
-    );
-  };
+  const directory = useConnectDirectory({ role: selectedRole, batch: selectedBatch, query: searchQuery });
+  const members = directory.people;
+  const loading = directory.isLoading;
+  const searchPlaceholder = SEARCH_PLACEHOLDERS[selectedRole];
 
   return (
     <View style={[styles.container, { paddingTop: insets.top }]}>
@@ -146,16 +61,26 @@ export function ConnectDirectoryScreen({
           onPress={onBack}
           hitSlop={10}
           style={styles.backBtn}>
-          <Ionicons name="arrow-back" size={24} color={isDark ? '#F8FAFC' : Colors.text.primary} />
+          <Ionicons name="arrow-back" size={24} color={Colors.text.primary} />
         </Pressable>
         <Text style={styles.headerTitle}>Discover Campus</Text>
-        <View style={{ width: 32 }} />
+        <View style={{ width: HEADER_SPACER_WIDTH }} />
       </View>
 
       <FlatList
         data={members}
         keyExtractor={(item) => item.userId}
-        renderItem={renderMemberCard}
+        renderItem={({ item }) => (
+          <MemberCard member={item} onViewProfile={onViewMemberProfile} style={styles.memberCard} />
+        )}
+        keyboardShouldPersistTaps="handled"
+        refreshControl={
+          <RefreshControl
+            refreshing={directory.isRefreshing}
+            onRefresh={directory.refetch}
+            tintColor={Colors.primary.main}
+          />
+        }
         contentContainerStyle={styles.listContent}
         showsVerticalScrollIndicator={false}
         ListHeaderComponent={
@@ -163,7 +88,7 @@ export function ConnectDirectoryScreen({
             {/* 1. Community Banner Card matching Image 2 */}
             <View style={styles.bannerCard}>
               <View style={styles.bannerIconWrap}>
-                <Ionicons name="people" size={22} color="#E9D5FF" />
+                <Ionicons name="people" size={22} color={Colors.primary.lavender} />
               </View>
               <Text style={styles.bannerTitle}>Find your community</Text>
               <Text style={styles.bannerSub}>Explore and join campus clubs.</Text>
@@ -171,18 +96,18 @@ export function ConnectDirectoryScreen({
 
             {/* 2. Search Input matching Image 2 & 3 */}
             <View style={styles.searchBar}>
-              <Ionicons name="search" size={20} color={isDark ? '#94A3B8' : Colors.text.secondary} style={{ marginRight: 10 }} />
+              <Ionicons name="search" size={20} color={Colors.text.secondary} style={{ marginRight: 10 }} />
               <TextInput
                 value={searchQuery}
                 onChangeText={setSearchQuery}
                 placeholder={searchPlaceholder}
-                placeholderTextColor={isDark ? '#64748B' : Colors.text.secondary}
+                placeholderTextColor={Colors.text.secondary}
                 autoCorrect={false}
                 style={styles.searchInput}
               />
               {searchQuery ? (
                 <Pressable onPress={() => setSearchQuery('')} hitSlop={8}>
-                  <Ionicons name="close-circle" size={18} color={isDark ? '#94A3B8' : Colors.text.secondary} />
+                  <Ionicons name="close-circle" size={18} color={Colors.text.secondary} />
                 </Pressable>
               ) : null}
             </View>
@@ -213,7 +138,7 @@ export function ConnectDirectoryScreen({
                               : 'person-add'
                       }
                       size={16}
-                      color={isActive ? '#FFFFFF' : isDark ? '#94A3B8' : Colors.text.secondary}
+                      color={isActive ? Colors.text.onBrand : Colors.text.secondary}
                       style={{ marginRight: 6 }}
                     />
                     <Text
@@ -272,13 +197,21 @@ export function ConnectDirectoryScreen({
           </>
         }
         ListEmptyComponent={
-          !loading ? (
+          loading ? undefined : directory.error ? (
+            <View style={styles.emptyBox}>
+              <Text style={styles.emptyTitle}>Could not load people</Text>
+              <Text style={styles.emptySub}>{directory.error}</Text>
+              <Pressable accessibilityRole="button" onPress={directory.refetch} hitSlop={8}>
+                <Text style={styles.resultsTitle}>Try again</Text>
+              </Pressable>
+            </View>
+          ) : (
             <View style={styles.emptyBox}>
               <Ionicons name="people-outline" size={44} color={Colors.text.tertiary} style={{ marginBottom: 10 }} />
               <Text style={styles.emptyTitle}>No {selectedRole.toLowerCase()} found</Text>
               <Text style={styles.emptySub}>Try adjusting your search query or batch filter.</Text>
             </View>
-          ) : undefined
+          )
         }
       />
     </View>
@@ -460,69 +393,6 @@ function createStyles(Colors: ColorTokens, isDark: boolean) {
       shadowOpacity: isDark ? 0 : 0.06,
       shadowRadius: 8,
       elevation: isDark ? 0 : 2,
-    },
-    avatarWrap: {
-      width: 64,
-      height: 64,
-      borderRadius: 32,
-      backgroundColor: isDark ? 'rgba(99, 102, 241, 0.22)' : Colors.primary.main,
-      alignItems: 'center',
-      justifyContent: 'center',
-      marginBottom: 12,
-      overflow: 'hidden',
-    },
-    avatarImage: {
-      width: '100%',
-      height: '100%',
-      borderRadius: 32,
-    },
-    avatarInitial: {
-      fontFamily: Typography.bold,
-      fontSize: 24,
-      color: Colors.text.onBrand,
-    },
-    memberName: {
-      fontFamily: Typography.bold,
-      fontSize: 17,
-      color: Colors.text.primary,
-      marginBottom: 3,
-      textAlign: 'center',
-    },
-    memberRole: {
-      fontFamily: Typography.regular,
-      fontSize: 13,
-      color: Colors.text.secondary,
-      marginBottom: 2,
-    },
-    memberBatch: {
-      fontFamily: Typography.semiBold,
-      fontSize: 13,
-      color: Colors.text.primary,
-      marginBottom: 14,
-    },
-    viewProfileBtn: {
-      backgroundColor: Colors.primary.main,
-      borderRadius: 20,
-      paddingHorizontal: 22,
-      paddingVertical: 10,
-      width: '100%',
-      alignItems: 'center',
-      borderWidth: 1.2,
-      borderColor: isDark ? 'rgba(129, 140, 248, 0.35)' : 'rgba(49, 52, 145, 0.2)',
-      shadowColor: Colors.primary.main,
-      shadowOffset: { width: 0, height: 2 },
-      shadowOpacity: isDark ? 0.35 : 0.16,
-      shadowRadius: 6,
-      elevation: 3,
-    },
-    viewProfileText: {
-      fontFamily: Typography.bold,
-      fontSize: 14,
-      color: Colors.text.onBrand,
-    },
-    btnPressed: {
-      opacity: 0.85,
-      transform: [{ scale: 0.97 }],
     },
 
     centerBox: {

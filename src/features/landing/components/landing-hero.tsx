@@ -21,10 +21,10 @@ import { Typography } from '@/constants/fonts';
 
 const TARGET_LINE_WIDTH = 230;
 
-interface LandingHeroProps {
+type LandingHeroProps = {
   exiting?: boolean;
   onTransitionComplete?: () => void;
-}
+};
 
 export function LandingHero({ exiting = false, onTransitionComplete }: LandingHeroProps) {
   const Colors = useColors();

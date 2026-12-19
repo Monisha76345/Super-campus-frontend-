@@ -26,6 +26,15 @@ export const appNotificationItemSchema = z.object({
 
 export const appNotificationListSchema = z.array(appNotificationItemSchema);
 
+export const appNotificationPageSchema = z.object({
+  data: appNotificationListSchema,
+  meta: z.object({
+    totalItems: z.number(),
+    currentPage: z.number(),
+    itemsPerPage: z.number(),
+  }).passthrough(),
+});
+
 export const unreadCountSchema = z.object({ count: z.number() });
 
 export const markAllReadResultSchema = z.object({ updated: z.number() });

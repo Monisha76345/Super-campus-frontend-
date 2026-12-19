@@ -1,9 +1,8 @@
-import { Ionicons } from '@expo/vector-icons';
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { Ionicons } from "@expo/vector-icons";
+import { useRouter } from "expo-router";
+import { useEffect, useEffectEvent, useMemo, useState } from "react";
 import {
   ActivityIndicator,
-  Alert,
-  Image,
   Modal,
   Platform,
   Pressable,
@@ -13,306 +12,251 @@ import {
   Text,
   TextInput,
   View,
-} from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { useRouter } from 'expo-router';
+} from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import { ColorTokens } from '@/constants/colors';
-import { Typography } from '@/constants/fonts';
-import { useAppTheme } from '@/theme/app-theme';
-import { CampusClub, ClubAchievement, ClubMember, ClubPost } from '@/features/connect/types/connect.types';
-import { fetchClubDetailsApi, toggleJoinClubApi } from '@/features/connect/api/connect-api';
-import { startDirectChatApi } from '@/features/chat';
+import { useAppAlert } from "@/components/ui";
+import { type ColorTokens, withAlpha } from "@/constants/colors";
+import { Typography } from "@/constants/fonts";
+import { useChatActions } from "@/features/chat";
+import { useConnectActions } from "@/features/connect/hooks/use-connect-actions";
+import { useClubDetails } from "@/features/connect/hooks/use-connect-feed";
+import {
+  clubAchievementFormSchema,
+  clubPostFormSchema,
+} from "@/features/connect/schemas/connect.schema";
+import type {
+  CampusClub,
+  ClubAchievement,
+  ClubMember,
+  ClubPost,
+} from "@/features/connect/types/connect.types";
+import {
+  sampleClubAchievements,
+  sampleClubPosts,
+} from "@/features/connect/utils/club-showcase";
+import { errorMessage } from "@/lib/api/error-message";
+import { firstIssueMessage } from "@/lib/validation/field-errors";
+import { useAppTheme } from "@/theme/app-theme";
 
-interface ClubProfileModalProps {
-  visible: boolean;
+type ClubProfileModalProps = {
   onClose: () => void;
-  club: CampusClub | null;
-  token?: string;
-  tenantId?: string;
+  club: CampusClub;
   onClubUpdated?: (updatedClub: CampusClub) => void;
-}
+};
 
-type ChannelTab = 'OVERVIEW' | 'FEED' | 'ACHIEVEMENTS' | 'ROSTER';
+type ChannelTab = "OVERVIEW" | "FEED" | "ACHIEVEMENTS" | "ROSTER";
+type RosterFilter = "ALL" | "LEADS" | "MEMBERS";
+
+const DEFAULT_ACHIEVEMENT_BADGE = "1st Place 🏆";
+const FALLBACK_ACHIEVEMENT_BADGE = "Winner 🏆";
+const FALLBACK_ACHIEVEMENT_DESCRIPTION =
+  "Collegiate honor awarded to club members for outstanding performance.";
+const DEFAULT_VENUE = "Campus Activity Hub";
+const POST_INPUT_HEIGHT = 90;
+const ACHIEVEMENT_INPUT_HEIGHT = 80;
+const SCROLL_BOTTOM_PADDING = 80;
 
 export function ClubProfileModal({
-  visible,
   onClose,
   club: initialClub,
-  token = '',
-  tenantId = '',
   onClubUpdated,
 }: ClubProfileModalProps) {
   const { scheme, colors: Colors } = useAppTheme();
-  const isDark = scheme === 'dark';
+  const isDark = scheme === "dark";
   const insets = useSafeAreaInsets();
   const router = useRouter();
+  const { showAlert } = useAppAlert();
+  const { startDirect } = useChatActions();
+  const { toggleJoinClub } = useConnectActions();
 
-  const [club, setClub] = useState<CampusClub | null>(initialClub);
-  const [activeTab, setActiveTab] = useState<ChannelTab>('OVERVIEW');
-  const [loading, setLoading] = useState(false);
-  const [joining, setJoining] = useState(false);
-  const [searchMemberQuery, setSearchMemberQuery] = useState('');
-  const [filterRole, setFilterRole] = useState<'ALL' | 'LEADS' | 'MEMBERS'>('ALL');
+  const details = useClubDetails(initialClub.id);
+  const club = details.data ?? initialClub;
+  const joining = toggleJoinClub.isPending;
+
+  const [activeTab, setActiveTab] = useState<ChannelTab>("OVERVIEW");
+  const [searchMemberQuery, setSearchMemberQuery] = useState("");
+  const [filterRole, setFilterRole] = useState<RosterFilter>("ALL");
   const [messagingUserId, setMessagingUserId] = useState<string | null>(null);
 
-  // New post / achievement modal states
   const [showCreatePostModal, setShowCreatePostModal] = useState(false);
-  const [newPostContent, setNewPostContent] = useState('');
-  const [newPostTitle, setNewPostTitle] = useState('');
+  const [newPostContent, setNewPostContent] = useState("");
+  const [newPostTitle, setNewPostTitle] = useState("");
+  const [postError, setPostError] = useState<string | null>(null);
   const [customPosts, setCustomPosts] = useState<ClubPost[]>([]);
 
   const [showAddAchievementModal, setShowAddAchievementModal] = useState(false);
-  const [achieveTitle, setAchieveTitle] = useState('');
-  const [achieveDesc, setAchieveDesc] = useState('');
-  const [achieveBadge, setAchieveBadge] = useState('1st Place 🏆');
-  const [customAchievements, setCustomAchievements] = useState<ClubAchievement[]>([]);
+  const [achieveTitle, setAchieveTitle] = useState("");
+  const [achieveDesc, setAchieveDesc] = useState("");
+  const [achieveBadge, setAchieveBadge] = useState(DEFAULT_ACHIEVEMENT_BADGE);
+  const [achievementError, setAchievementError] = useState<string | null>(null);
+  const [customAchievements, setCustomAchievements] = useState<
+    ClubAchievement[]
+  >([]);
 
-  // Sync initial club when prop changes or modal opens
+  const notifyClubUpdated = useEffectEvent((updated: CampusClub) =>
+    onClubUpdated?.(updated),
+  );
   useEffect(() => {
-    if (initialClub) {
-      setClub(initialClub);
-    }
-  }, [initialClub]);
+    if (details.data) notifyClubUpdated(details.data);
+  }, [details.data]);
 
-  // Load detailed profile and roster whenever modal opens
-  const loadFullProfile = useCallback(async () => {
-    if (!visible || !initialClub?.id || !token || !tenantId) return;
-    setLoading(true);
-    try {
-      const detailed = await fetchClubDetailsApi(token, tenantId, initialClub.id);
-      setClub(detailed);
-      onClubUpdated?.(detailed);
-    } catch (err) {
-      console.warn('Failed to load full club details:', err);
-    } finally {
-      setLoading(false);
-    }
-  }, [visible, initialClub?.id, token, tenantId, onClubUpdated]);
+  const allPosts = [...customPosts, ...sampleClubPosts(club)];
+  const recordedAchievements = club.achievements ?? [];
+  const allAchievements = [
+    ...customAchievements,
+    ...(recordedAchievements.length > 0
+      ? recordedAchievements
+      : sampleClubAchievements(club)),
+  ];
 
-  useEffect(() => {
-    if (visible && initialClub?.id) {
-      loadFullProfile();
-      setSearchMemberQuery('');
-      setFilterRole('ALL');
-      setActiveTab('OVERVIEW');
-    }
-  }, [visible, initialClub?.id, loadFullProfile]);
-
-  // Default rich channel feed posts
-  const defaultClubPosts: ClubPost[] = useMemo(() => {
-    if (!club) return [];
-    return [
-      {
-        id: `post-1-${club.id}`,
-        clubId: club.id,
-        clubName: club.name,
-        title: `${club.name} Fall Hackathon & Workshop 2026 Recap 🚀`,
-        content: `Excited to announce that over 180+ students participated in our flagship technical workshop this past weekend! Special shoutout to our mentor leads and collegiate team who guided 30+ innovative project prototypes. More workshops coming next month!`,
-        likes: 42,
-        isLiked: false,
-        commentsCount: 8,
-        createdAt: '2 days ago',
-      },
-      {
-        id: `post-2-${club.id}`,
-        clubId: club.id,
-        clubName: club.name,
-        title: `Welcoming our 2026 Core Executive Committee 🌟`,
-        content: `Congratulations to all student leads selected for this academic year! Together we will lead collegiate symposiums, organize inter-college competitions, and drive hands-on skill sprints. Connect with us in the roster tab to collaborate!`,
-        likes: 67,
-        isLiked: true,
-        commentsCount: 14,
-        createdAt: '1 week ago',
-      },
-    ];
-  }, [club]);
-
-  // Default achievements
-  const defaultClubAchievements: ClubAchievement[] = useMemo(() => {
-    if (!club) return [];
-    return [
-      {
-        id: `ach-1-${club.id}`,
-        clubId: club.id,
-        title: 'National Collegiate Innovation Champion',
-        description: 'Awarded 1st place among 120+ collegiate teams for autonomous design and campus sustainability solutions.',
-        badgeText: 'National 1st Prize 🏆',
-        date: 'October 2026',
-      },
-      {
-        id: `ach-2-${club.id}`,
-        clubId: club.id,
-        title: 'Best Student Chapter Excellence Award',
-        description: 'Recognized by college administration for holding 12+ technical workshops, peer mentorship circles, and community demos.',
-        badgeText: 'Gold Chapter Rating ⭐',
-        date: 'August 2026',
-      },
-      {
-        id: `ach-3-${club.id}`,
-        clubId: club.id,
-        title: 'Inter-College Hackathon 2026 Winners',
-        description: 'Team clinched runner-up position in smart campus automation category with open-source project submission.',
-        badgeText: 'Runner-Up Award 🥈',
-        date: 'June 2026',
-      },
-    ];
-  }, [club]);
-
-  const allPosts = useMemo(() => {
-    return [...customPosts, ...defaultClubPosts];
-  }, [customPosts, defaultClubPosts]);
-
-  const allAchievements = useMemo(() => {
-    const fromClub = club?.achievements || [];
-    if (fromClub.length > 0) {
-      return [...customAchievements, ...fromClub];
-    }
-    return [...customAchievements, ...defaultClubAchievements];
-  }, [customAchievements, defaultClubAchievements, club?.achievements]);
-
-  // Handle Join / Leave club
   const handleToggleJoin = async () => {
-    if (!club || !token || !tenantId || joining) return;
-    setJoining(true);
+    if (joining) return;
     try {
-      const updated = await toggleJoinClubApi(token, tenantId, club.id);
-      setClub(updated);
+      const updated = await toggleJoinClub.mutate(club.id);
+      details.setData(updated);
       onClubUpdated?.(updated);
-    } catch (err: any) {
-      Alert.alert(
-        'Club Membership',
-        err?.message || 'Could not update club membership. Please try again.',
+    } catch (err) {
+      showAlert(
+        "Club Membership",
+        errorMessage(
+          err,
+          "Could not update club membership. Please try again.",
+        ),
+        "error",
       );
-    } finally {
-      setJoining(false);
     }
   };
 
-  // Handle Share club
   const handleShareClub = async () => {
-    if (!club) return;
     try {
       await Share.share({
         title: club.name,
-        message: `Check out ${club.name} (${club.category}) on Supercampus!\n\n${club.description}\n\nMembers: ${club.memberCount} | Venue: ${club.roomOrVenue || 'Campus Activity Hub'}\n\nExplore achievements and announcements on Supercampus!`,
+        message: `Check out ${club.name} (${club.category}) on Supercampus!\n\n${club.description}\n\nMembers: ${club.memberCount} | Venue: ${club.roomOrVenue || DEFAULT_VENUE}\n\nExplore achievements and announcements on Supercampus!`,
       });
     } catch {
-      // dismissed
+      // The share sheet rejects when dismissed; nothing to report.
     }
   };
 
-  // Direct Message action for members
+  const openMessages = () => {
+    onClose();
+    router.push("/messages");
+  };
+
   const handleMessageMember = async (member: ClubMember) => {
-    if (!token || !tenantId) {
-      router.push('/messages');
-      onClose();
-      return;
-    }
     setMessagingUserId(member.userId);
     try {
-      const thread = await startDirectChatApi(token, tenantId, member.userId);
+      const thread = await startDirect.mutate(member.userId);
       onClose();
-      if (thread?.id) {
-        router.push({
-          pathname: '/messages',
-          params: { threadId: thread.id, title: member.fullName },
-        } as any);
-      } else {
-        router.push('/messages');
-      }
+      router.push({
+        pathname: "/messages",
+        params: { threadId: thread.id, recipientName: member.fullName },
+      });
     } catch {
-      onClose();
-      router.push('/messages');
+      openMessages();
     } finally {
       setMessagingUserId(null);
     }
   };
 
   const handleCreatePost = () => {
-    if (!newPostContent.trim()) {
-      Alert.alert('Empty Post', 'Please write something to share on the club channel.');
+    const parsed = clubPostFormSchema.safeParse({ content: newPostContent });
+    if (!parsed.success) {
+      setPostError(firstIssueMessage(parsed.error));
       return;
     }
-    const newPost: ClubPost = {
-      id: `post-cust-${Date.now()}`,
-      clubId: club?.id || '',
-      clubName: club?.name || 'Club',
-      title: newPostTitle.trim() || undefined,
-      content: newPostContent.trim(),
-      likes: 1,
-      isLiked: true,
-      commentsCount: 0,
-      createdAt: 'Just now',
-    };
-    setCustomPosts((prev) => [newPost, ...prev]);
-    setNewPostContent('');
-    setNewPostTitle('');
+    setPostError(null);
+    setCustomPosts((prev) => [
+      {
+        id: `post-cust-${Date.now()}`,
+        clubId: club.id,
+        clubName: club.name,
+        title: newPostTitle.trim() || undefined,
+        content: parsed.data.content,
+        likes: 1,
+        isLiked: true,
+        commentsCount: 0,
+        createdAt: "Just now",
+      },
+      ...prev,
+    ]);
+    setNewPostContent("");
+    setNewPostTitle("");
     setShowCreatePostModal(false);
-    Alert.alert('Published 🎉', 'Update published to your club channel feed.');
+    showAlert(
+      "Published 🎉",
+      "Update published to your club channel feed.",
+      "success",
+    );
   };
 
   const handleAddAchievement = () => {
-    if (!achieveTitle.trim()) {
-      Alert.alert('Required Field', 'Please enter achievement title.');
+    const parsed = clubAchievementFormSchema.safeParse({ title: achieveTitle });
+    if (!parsed.success) {
+      setAchievementError(firstIssueMessage(parsed.error));
       return;
     }
-    const newAch: ClubAchievement = {
-      id: `ach-cust-${Date.now()}`,
-      clubId: club?.id || '',
-      title: achieveTitle.trim(),
-      description: achieveDesc.trim() || 'Collegiate honor awarded to club members for outstanding performance.',
-      badgeText: achieveBadge.trim() || 'Winner 🏆',
-      date: 'Recent',
-    };
-    setCustomAchievements((prev) => [newAch, ...prev]);
-    setAchieveTitle('');
-    setAchieveDesc('');
+    setAchievementError(null);
+    setCustomAchievements((prev) => [
+      {
+        id: `ach-cust-${Date.now()}`,
+        clubId: club.id,
+        title: parsed.data.title,
+        description: achieveDesc.trim() || FALLBACK_ACHIEVEMENT_DESCRIPTION,
+        badgeText: achieveBadge.trim() || FALLBACK_ACHIEVEMENT_BADGE,
+        date: "Recent",
+      },
+      ...prev,
+    ]);
+    setAchieveTitle("");
+    setAchieveDesc("");
     setShowAddAchievementModal(false);
-    Alert.alert('Achievement Added 🏆', 'Milestone showcase is now live on the club channel.');
+    showAlert(
+      "Achievement Added 🏆",
+      "Milestone showcase is now live on the club channel.",
+      "success",
+    );
   };
 
-  // Member filter and search
-  const filteredMembers = useMemo(() => {
-    const list = club?.members || [];
-    return list.filter((m) => {
-      const query = searchMemberQuery.toLowerCase().trim();
-      const matchesQuery =
-        !query ||
-        m.fullName.toLowerCase().includes(query) ||
-        m.clubRole.toLowerCase().includes(query) ||
-        (m.department && m.department.toLowerCase().includes(query)) ||
-        (m.usn && m.usn.toLowerCase().includes(query));
-
-      if (!matchesQuery) return false;
-
-      if (filterRole === 'LEADS') {
-        return m.isLead;
-      }
-      if (filterRole === 'MEMBERS') {
-        return !m.isLead;
-      }
-      return true;
-    });
-  }, [club?.members, searchMemberQuery, filterRole]);
+  const memberQuery = searchMemberQuery.toLowerCase().trim();
+  const filteredMembers = (club.members ?? []).filter((member) => {
+    const matchesQuery =
+      !memberQuery ||
+      [member.fullName, member.clubRole, member.department, member.usn].some(
+        (field) => field?.toLowerCase().includes(memberQuery),
+      );
+    if (!matchesQuery) return false;
+    if (filterRole === "LEADS") return member.isLead;
+    if (filterRole === "MEMBERS") return !member.isLead;
+    return true;
+  });
 
   const styles = useMemo(() => createStyles(Colors, isDark), [Colors, isDark]);
 
-  if (!club) return null;
-
   return (
     <Modal
-      visible={visible}
+      visible
       animationType="slide"
       presentationStyle="pageSheet"
-      onRequestClose={onClose}>
-      <View style={[styles.modalRoot, { paddingTop: Platform.OS === 'android' ? insets.top : 0 }]}>
+      onRequestClose={onClose}
+    >
+      <View
+        style={[
+          styles.modalRoot,
+          { paddingTop: Platform.OS === "android" ? insets.top : 0 },
+        ]}
+      >
         {/* Top Header Bar */}
         <View style={styles.headerBar}>
           <Pressable
             accessibilityRole="button"
-            style={({ pressed }) => [styles.iconButton, pressed && styles.iconButtonPressed]}
-            onPress={onClose}>
+            style={({ pressed }) => [
+              styles.iconButton,
+              pressed && styles.iconButtonPressed,
+            ]}
+            onPress={onClose}
+          >
             <Ionicons name="close" size={24} color={Colors.text.primary} />
           </Pressable>
           <Text style={styles.headerTitle} numberOfLines={1}>
@@ -320,17 +264,29 @@ export function ClubProfileModal({
           </Text>
           <Pressable
             accessibilityRole="button"
-            style={({ pressed }) => [styles.iconButton, pressed && styles.iconButtonPressed]}
-            onPress={handleShareClub}>
-            <Ionicons name="share-social-outline" size={22} color={Colors.primary.main} />
+            style={({ pressed }) => [
+              styles.iconButton,
+              pressed && styles.iconButtonPressed,
+            ]}
+            onPress={handleShareClub}
+          >
+            <Ionicons
+              name="share-social-outline"
+              size={22}
+              color={Colors.primary.main}
+            />
           </Pressable>
         </View>
 
         <ScrollView
           style={styles.scrollArea}
-          contentContainerStyle={[styles.scrollContent, { paddingBottom: insets.bottom + 80 }]}
+          contentContainerStyle={[
+            styles.scrollContent,
+            { paddingBottom: insets.bottom + SCROLL_BOTTOM_PADDING },
+          ]}
           showsVerticalScrollIndicator={false}
-          keyboardShouldPersistTaps="handled">
+          keyboardShouldPersistTaps="handled"
+        >
           {/* Hero Banner Card */}
           <View style={styles.heroCard}>
             <View style={styles.heroHeaderRow}>
@@ -343,7 +299,9 @@ export function ClubProfileModal({
                 </View>
                 <View style={styles.activePill}>
                   <View style={styles.activeDot} />
-                  <Text style={styles.activePillText}>{club.status || 'Verified Club'}</Text>
+                  <Text style={styles.activePillText}>
+                    {club.status || "Verified Club"}
+                  </Text>
                 </View>
               </View>
             </View>
@@ -360,7 +318,9 @@ export function ClubProfileModal({
               </View>
               <View style={styles.statItem}>
                 <Ionicons name="trophy-outline" size={15} color="#FBBF24" />
-                <Text style={styles.statText}>{allAchievements.length} Achievements</Text>
+                <Text style={styles.statText}>
+                  {allAchievements.length} Achievements
+                </Text>
               </View>
               <View style={styles.statItem}>
                 <Ionicons name="newspaper-outline" size={15} color="#A78BFA" />
@@ -372,19 +332,25 @@ export function ClubProfileModal({
             <Pressable
               onPress={handleToggleJoin}
               disabled={joining}
-              style={[styles.joinBtn, club.isJoined ? styles.joinedBtn : styles.unjoinedBtn]}>
+              style={[
+                styles.joinBtn,
+                club.isJoined ? styles.joinedBtn : styles.unjoinedBtn,
+              ]}
+            >
               {joining ? (
                 <ActivityIndicator size="small" color="#FFFFFF" />
               ) : (
                 <>
                   <Ionicons
-                    name={club.isJoined ? 'checkmark-circle' : 'person-add-outline'}
+                    name={
+                      club.isJoined ? "checkmark-circle" : "person-add-outline"
+                    }
                     size={16}
                     color="#FFFFFF"
                     style={{ marginRight: 6 }}
                   />
                   <Text style={styles.joinBtnText}>
-                    {club.isJoined ? 'Joined Member' : 'Join Club Channel'}
+                    {club.isJoined ? "Joined Member" : "Join Club Channel"}
                   </Text>
                 </>
               )}
@@ -394,40 +360,76 @@ export function ClubProfileModal({
           {/* 4-Tab Channel Segment Navigation */}
           <View style={styles.channelTabsRow}>
             <Pressable
-              onPress={() => setActiveTab('OVERVIEW')}
-              style={[styles.channelTabPill, activeTab === 'OVERVIEW' && styles.channelTabPillActive]}>
-              <Text style={[styles.channelTabText, activeTab === 'OVERVIEW' && styles.channelTabTextActive]}>
+              onPress={() => setActiveTab("OVERVIEW")}
+              style={[
+                styles.channelTabPill,
+                activeTab === "OVERVIEW" && styles.channelTabPillActive,
+              ]}
+            >
+              <Text
+                style={[
+                  styles.channelTabText,
+                  activeTab === "OVERVIEW" && styles.channelTabTextActive,
+                ]}
+              >
                 Overview
               </Text>
             </Pressable>
 
             <Pressable
-              onPress={() => setActiveTab('FEED')}
-              style={[styles.channelTabPill, activeTab === 'FEED' && styles.channelTabPillActive]}>
-              <Text style={[styles.channelTabText, activeTab === 'FEED' && styles.channelTabTextActive]}>
+              onPress={() => setActiveTab("FEED")}
+              style={[
+                styles.channelTabPill,
+                activeTab === "FEED" && styles.channelTabPillActive,
+              ]}
+            >
+              <Text
+                style={[
+                  styles.channelTabText,
+                  activeTab === "FEED" && styles.channelTabTextActive,
+                ]}
+              >
                 Feed ({allPosts.length})
               </Text>
             </Pressable>
 
             <Pressable
-              onPress={() => setActiveTab('ACHIEVEMENTS')}
-              style={[styles.channelTabPill, activeTab === 'ACHIEVEMENTS' && styles.channelTabPillActive]}>
-              <Text style={[styles.channelTabText, activeTab === 'ACHIEVEMENTS' && styles.channelTabTextActive]}>
+              onPress={() => setActiveTab("ACHIEVEMENTS")}
+              style={[
+                styles.channelTabPill,
+                activeTab === "ACHIEVEMENTS" && styles.channelTabPillActive,
+              ]}
+            >
+              <Text
+                style={[
+                  styles.channelTabText,
+                  activeTab === "ACHIEVEMENTS" && styles.channelTabTextActive,
+                ]}
+              >
                 Achievements ({allAchievements.length})
               </Text>
             </Pressable>
 
             <Pressable
-              onPress={() => setActiveTab('ROSTER')}
-              style={[styles.channelTabPill, activeTab === 'ROSTER' && styles.channelTabPillActive]}>
-              <Text style={[styles.channelTabText, activeTab === 'ROSTER' && styles.channelTabTextActive]}>
+              onPress={() => setActiveTab("ROSTER")}
+              style={[
+                styles.channelTabPill,
+                activeTab === "ROSTER" && styles.channelTabPillActive,
+              ]}
+            >
+              <Text
+                style={[
+                  styles.channelTabText,
+                  activeTab === "ROSTER" && styles.channelTabTextActive,
+                ]}
+              >
                 Members ({club.members?.length || club.memberCount})
               </Text>
             </Pressable>
           </View>
 
           {/* TAB 1: OVERVIEW */}
-          {activeTab === 'OVERVIEW' && (
+          {activeTab === "OVERVIEW" && (
             <View>
               {/* Quick Info Grid */}
               <View style={styles.infoGrid}>
@@ -437,16 +439,27 @@ export function ClubProfileModal({
                   </View>
                   <Text style={styles.infoLabel}>Meeting Schedule</Text>
                   <Text style={styles.infoValue}>
-                    {club.meetingSchedule || 'Weekly sessions in activity hall'}
+                    {club.meetingSchedule || "Weekly sessions in activity hall"}
                   </Text>
                 </View>
 
                 <View style={styles.infoGridCard}>
-                  <View style={[styles.infoIconWrap, { backgroundColor: 'rgba(56, 189, 248, 0.15)' }]}>
-                    <Ionicons name="business-outline" size={18} color="#38BDF8" />
+                  <View
+                    style={[
+                      styles.infoIconWrap,
+                      { backgroundColor: withAlpha(Colors.accent.sky, 0.15) },
+                    ]}
+                  >
+                    <Ionicons
+                      name="business-outline"
+                      size={18}
+                      color="#38BDF8"
+                    />
                   </View>
                   <Text style={styles.infoLabel}>Room / Venue</Text>
-                  <Text style={styles.infoValue}>{club.roomOrVenue || 'Campus Activity Hub'}</Text>
+                  <Text style={styles.infoValue}>
+                    {club.roomOrVenue || DEFAULT_VENUE}
+                  </Text>
                 </View>
               </View>
 
@@ -459,7 +472,9 @@ export function ClubProfileModal({
               {/* Detailed Overview Section */}
               {club.overview ? (
                 <View style={styles.sectionContainer}>
-                  <Text style={styles.sectionTitle}>Detailed Overview & Mission</Text>
+                  <Text style={styles.sectionTitle}>
+                    Detailed Overview & Mission
+                  </Text>
                   <Text style={styles.descriptionText}>{club.overview}</Text>
                 </View>
               ) : null}
@@ -468,13 +483,17 @@ export function ClubProfileModal({
               {club.leadName ? (
                 <View style={styles.leadCard}>
                   <View style={styles.leadAvatar}>
-                    <Text style={styles.leadAvatarText}>{club.leadName.charAt(0).toUpperCase()}</Text>
+                    <Text style={styles.leadAvatarText}>
+                      {club.leadName.charAt(0).toUpperCase()}
+                    </Text>
                   </View>
                   <View style={styles.leadInfo}>
                     <Text style={styles.leadRoleBadge}>Lead Coordinator</Text>
                     <Text style={styles.leadNameText}>{club.leadName}</Text>
                     {club.contactEmail ? (
-                      <Text style={styles.leadContactText}>{club.contactEmail}</Text>
+                      <Text style={styles.leadContactText}>
+                        {club.contactEmail}
+                      </Text>
                     ) : null}
                   </View>
                   <Pressable
@@ -483,18 +502,22 @@ export function ClubProfileModal({
                       if (club.leadUserId) {
                         handleMessageMember({
                           userId: club.leadUserId,
-                          fullName: club.leadName || 'Lead',
-                          clubRole: 'Lead Coordinator',
-                          department: 'Leadership',
-                          initials: club.leadName?.charAt(0) || 'L',
+                          fullName: club.leadName || "Lead",
+                          clubRole: "Lead Coordinator",
+                          department: "Leadership",
+                          initials: club.leadName?.charAt(0) || "L",
                           isLead: true,
                         });
                       } else {
-                        router.push('/messages');
-                        onClose();
+                        openMessages();
                       }
-                    }}>
-                    <Ionicons name="chatbubble-ellipses-outline" size={16} color="#FFFFFF" />
+                    }}
+                  >
+                    <Ionicons
+                      name="chatbubble-ellipses-outline"
+                      size={16}
+                      color="#FFFFFF"
+                    />
                     <Text style={styles.leadMessageBtnText}>Chat</Text>
                   </Pressable>
                 </View>
@@ -503,39 +526,56 @@ export function ClubProfileModal({
           )}
 
           {/* TAB 2: CHANNEL POSTS FEED */}
-          {activeTab === 'FEED' && (
+          {activeTab === "FEED" && (
             <View style={styles.feedTabContainer}>
               <Pressable
                 onPress={() => setShowCreatePostModal(true)}
-                style={styles.createPostActionBtn}>
+                style={styles.createPostActionBtn}
+              >
                 <Ionicons name="add-circle" size={18} color="#38BDF8" />
-                <Text style={styles.createPostActionText}>Post an Update to Club Channel</Text>
+                <Text style={styles.createPostActionText}>
+                  Post an Update to Club Channel
+                </Text>
               </Pressable>
 
               {allPosts.map((post) => (
                 <View key={post.id} style={styles.channelPostCard}>
                   <View style={styles.postHeaderRow}>
                     <View style={styles.postAvatarCircle}>
-                      <Text style={styles.postAvatarText}>{club.name.charAt(0)}</Text>
+                      <Text style={styles.postAvatarText}>
+                        {club.name.charAt(0)}
+                      </Text>
                     </View>
                     <View style={styles.postHeaderInfo}>
                       <Text style={styles.postClubName}>{club.name}</Text>
-                      <Text style={styles.postDateText}>{post.createdAt} · Official Post</Text>
+                      <Text style={styles.postDateText}>
+                        {post.createdAt} · Official Post
+                      </Text>
                     </View>
                   </View>
 
-                  {post.title ? <Text style={styles.postTitleText}>{post.title}</Text> : null}
+                  {post.title ? (
+                    <Text style={styles.postTitleText}>{post.title}</Text>
+                  ) : null}
                   <Text style={styles.postContentText}>{post.content}</Text>
 
                   {/* Likes and interaction footer */}
                   <View style={styles.postFooterRow}>
                     <View style={styles.postFooterLeft}>
                       <Ionicons name="heart" size={16} color="#EC4899" />
-                      <Text style={styles.postLikesText}>{post.likes} likes</Text>
+                      <Text style={styles.postLikesText}>
+                        {post.likes} likes
+                      </Text>
                     </View>
                     <View style={styles.postFooterRight}>
-                      <Ionicons name="chatbubble-outline" size={15} color="#94A3B8" />
-                      <Text style={styles.postCommentsText}>{post.commentsCount} comments</Text>
+                      <Ionicons
+                        name="chatbubble-outline"
+                        size={15}
+                        color="#94A3B8"
+                      />
+                      <Text style={styles.postCommentsText}>
+                        {post.commentsCount} comments
+                      </Text>
                     </View>
                   </View>
                 </View>
@@ -544,13 +584,16 @@ export function ClubProfileModal({
           )}
 
           {/* TAB 3: ACHIEVEMENTS & TROPHIES */}
-          {activeTab === 'ACHIEVEMENTS' && (
+          {activeTab === "ACHIEVEMENTS" && (
             <View style={styles.achievementsTabContainer}>
               <Pressable
                 onPress={() => setShowAddAchievementModal(true)}
-                style={styles.createPostActionBtn}>
+                style={styles.createPostActionBtn}
+              >
                 <Ionicons name="trophy" size={17} color="#FBBF24" />
-                <Text style={[styles.createPostActionText, { color: '#FBBF24' }]}>
+                <Text
+                  style={[styles.createPostActionText, { color: "#FBBF24" }]}
+                >
                   Add Milestone / Award
                 </Text>
               </Pressable>
@@ -559,27 +602,37 @@ export function ClubProfileModal({
                 <View key={ach.id} style={styles.achievementCard}>
                   <View style={styles.achievementBadgePill}>
                     <Ionicons name="ribbon" size={15} color="#F59E0B" />
-                    <Text style={styles.achievementBadgeText}>{ach.badgeText}</Text>
+                    <Text style={styles.achievementBadgeText}>
+                      {ach.badgeText}
+                    </Text>
                   </View>
                   <Text style={styles.achievementTitle}>{ach.title}</Text>
                   <Text style={styles.achievementDesc}>{ach.description}</Text>
-                  <Text style={styles.achievementDate}>Achieved: {ach.date}</Text>
+                  <Text style={styles.achievementDate}>
+                    Achieved: {ach.date}
+                  </Text>
                 </View>
               ))}
             </View>
           )}
 
           {/* TAB 4: MEMBERS & LEADS ROSTER */}
-          {activeTab === 'ROSTER' && (
+          {activeTab === "ROSTER" && (
             <View style={styles.rosterTabContainer}>
               {/* Member Search Bar */}
               <View style={styles.searchBarWrap}>
-                <Ionicons name="search" size={16} color={Colors.text.secondary} />
+                <Ionicons
+                  name="search"
+                  size={16}
+                  color={Colors.text.secondary}
+                />
                 <TextInput
                   value={searchMemberQuery}
                   onChangeText={setSearchMemberQuery}
                   placeholder="Search members by name, USN, or role..."
-                  placeholderTextColor={isDark ? '#64748B' : Colors.text.secondary}
+                  placeholderTextColor={
+                    isDark ? "#64748B" : Colors.text.secondary
+                  }
                   style={styles.searchBarInput}
                   autoCorrect={false}
                 />
@@ -588,23 +641,50 @@ export function ClubProfileModal({
               {/* Filter Pills */}
               <View style={styles.filterRow}>
                 <Pressable
-                  onPress={() => setFilterRole('ALL')}
-                  style={[styles.filterPill, filterRole === 'ALL' && styles.filterPillActive]}>
-                  <Text style={[styles.filterPillText, filterRole === 'ALL' && styles.filterPillTextActive]}>
+                  onPress={() => setFilterRole("ALL")}
+                  style={[
+                    styles.filterPill,
+                    filterRole === "ALL" && styles.filterPillActive,
+                  ]}
+                >
+                  <Text
+                    style={[
+                      styles.filterPillText,
+                      filterRole === "ALL" && styles.filterPillTextActive,
+                    ]}
+                  >
                     All ({club.members?.length || 0})
                   </Text>
                 </Pressable>
                 <Pressable
-                  onPress={() => setFilterRole('LEADS')}
-                  style={[styles.filterPill, filterRole === 'LEADS' && styles.filterPillActive]}>
-                  <Text style={[styles.filterPillText, filterRole === 'LEADS' && styles.filterPillTextActive]}>
+                  onPress={() => setFilterRole("LEADS")}
+                  style={[
+                    styles.filterPill,
+                    filterRole === "LEADS" && styles.filterPillActive,
+                  ]}
+                >
+                  <Text
+                    style={[
+                      styles.filterPillText,
+                      filterRole === "LEADS" && styles.filterPillTextActive,
+                    ]}
+                  >
                     Leads
                   </Text>
                 </Pressable>
                 <Pressable
-                  onPress={() => setFilterRole('MEMBERS')}
-                  style={[styles.filterPill, filterRole === 'MEMBERS' && styles.filterPillActive]}>
-                  <Text style={[styles.filterPillText, filterRole === 'MEMBERS' && styles.filterPillTextActive]}>
+                  onPress={() => setFilterRole("MEMBERS")}
+                  style={[
+                    styles.filterPill,
+                    filterRole === "MEMBERS" && styles.filterPillActive,
+                  ]}
+                >
+                  <Text
+                    style={[
+                      styles.filterPillText,
+                      filterRole === "MEMBERS" && styles.filterPillTextActive,
+                    ]}
+                  >
                     Members
                   </Text>
                 </Pressable>
@@ -613,7 +693,9 @@ export function ClubProfileModal({
               {filteredMembers.map((m) => (
                 <View key={m.userId} style={styles.memberRowCard}>
                   <View style={styles.memberAvatarCircle}>
-                    <Text style={styles.memberAvatarInitial}>{m.initials || m.fullName.charAt(0)}</Text>
+                    <Text style={styles.memberAvatarInitial}>
+                      {m.initials || m.fullName.charAt(0)}
+                    </Text>
                   </View>
                   <View style={styles.memberInfoCol}>
                     <View style={styles.memberNameRow}>
@@ -625,17 +707,23 @@ export function ClubProfileModal({
                       )}
                     </View>
                     <Text style={styles.memberSubText}>
-                      {m.clubRole} · {m.department || 'NMIT'} {m.usn ? `(${m.usn})` : ''}
+                      {m.clubRole} · {m.department || "NMIT"}{" "}
+                      {m.usn ? `(${m.usn})` : ""}
                     </Text>
                   </View>
                   <Pressable
                     disabled={messagingUserId === m.userId}
                     onPress={() => handleMessageMember(m)}
-                    style={styles.memberChatBtn}>
+                    style={styles.memberChatBtn}
+                  >
                     {messagingUserId === m.userId ? (
                       <ActivityIndicator size="small" color="#38BDF8" />
                     ) : (
-                      <Ionicons name="chatbubble-outline" size={16} color="#38BDF8" />
+                      <Ionicons
+                        name="chatbubble-outline"
+                        size={16}
+                        color="#38BDF8"
+                      />
                     )}
                   </Pressable>
                 </View>
@@ -645,97 +733,127 @@ export function ClubProfileModal({
         </ScrollView>
 
         {/* Modal: Create Post to Club Channel */}
-        <Modal
-          visible={showCreatePostModal}
-          transparent={true}
-          animationType="fade"
-          onRequestClose={() => setShowCreatePostModal(false)}>
-          <Pressable
-            style={styles.creationModalBackdrop}
-            onPress={() => setShowCreatePostModal(false)}>
-            <View style={styles.creationCard}>
-              <Text style={styles.creationTitle}>Share to {club.name} Channel</Text>
-              <TextInput
-                value={newPostTitle}
-                onChangeText={setNewPostTitle}
-                placeholder="Announcement Title (optional)"
-                placeholderTextColor="#64748B"
-                style={styles.creationInput}
-              />
-              <TextInput
-                value={newPostContent}
-                onChangeText={setNewPostContent}
-                placeholder="What did your club accomplish or organize? Share with campus members..."
-                placeholderTextColor="#64748B"
-                multiline
-                numberOfLines={4}
-                style={[styles.creationInput, { height: 90, textAlignVertical: 'top' }]}
-              />
-              <View style={styles.creationActionsRow}>
-                <Pressable
-                  onPress={() => setShowCreatePostModal(false)}
-                  style={styles.creationCancelBtn}>
-                  <Text style={styles.creationCancelText}>Cancel</Text>
-                </Pressable>
-                <Pressable
-                  onPress={handleCreatePost}
-                  style={styles.creationSubmitBtn}>
-                  <Text style={styles.creationSubmitText}>Publish Post</Text>
-                </Pressable>
+        {showCreatePostModal && (
+          <Modal
+            visible
+            transparent
+            animationType="fade"
+            onRequestClose={() => setShowCreatePostModal(false)}
+          >
+            <Pressable
+              style={styles.creationModalBackdrop}
+              onPress={() => setShowCreatePostModal(false)}
+            >
+              <View style={styles.creationCard}>
+                <Text style={styles.creationTitle}>
+                  Share to {club.name} Channel
+                </Text>
+                <TextInput
+                  value={newPostTitle}
+                  onChangeText={setNewPostTitle}
+                  placeholder="Announcement Title (optional)"
+                  placeholderTextColor="#64748B"
+                  style={styles.creationInput}
+                />
+                <TextInput
+                  value={newPostContent}
+                  onChangeText={setNewPostContent}
+                  placeholder="What did your club accomplish or organize? Share with campus members..."
+                  placeholderTextColor="#64748B"
+                  multiline
+                  numberOfLines={4}
+                  style={[
+                    styles.creationInput,
+                    styles.multilineInput,
+                    { height: POST_INPUT_HEIGHT },
+                  ]}
+                />
+                {postError ? (
+                  <Text style={styles.inlineError}>{postError}</Text>
+                ) : null}
+                <View style={styles.creationActionsRow}>
+                  <Pressable
+                    onPress={() => setShowCreatePostModal(false)}
+                    style={styles.creationCancelBtn}
+                  >
+                    <Text style={styles.creationCancelText}>Cancel</Text>
+                  </Pressable>
+                  <Pressable
+                    onPress={handleCreatePost}
+                    style={styles.creationSubmitBtn}
+                  >
+                    <Text style={styles.creationSubmitText}>Publish Post</Text>
+                  </Pressable>
+                </View>
               </View>
-            </View>
-          </Pressable>
-        </Modal>
+            </Pressable>
+          </Modal>
+        )}
 
         {/* Modal: Add Milestone / Achievement */}
-        <Modal
-          visible={showAddAchievementModal}
-          transparent={true}
-          animationType="fade"
-          onRequestClose={() => setShowAddAchievementModal(false)}>
-          <Pressable
-            style={styles.creationModalBackdrop}
-            onPress={() => setShowAddAchievementModal(false)}>
-            <View style={styles.creationCard}>
-              <Text style={styles.creationTitle}>Add Club Milestone or Award 🏆</Text>
-              <TextInput
-                value={achieveTitle}
-                onChangeText={setAchieveTitle}
-                placeholder="e.g. 1st Place at National Smart India Hackathon"
-                placeholderTextColor="#64748B"
-                style={styles.creationInput}
-              />
-              <TextInput
-                value={achieveBadge}
-                onChangeText={setAchieveBadge}
-                placeholder="Badge text (e.g. Gold Trophy 🏆, Runner Up 🥈)"
-                placeholderTextColor="#64748B"
-                style={styles.creationInput}
-              />
-              <TextInput
-                value={achieveDesc}
-                onChangeText={setAchieveDesc}
-                placeholder="Brief description of the achievement and participants..."
-                placeholderTextColor="#64748B"
-                multiline
-                numberOfLines={3}
-                style={[styles.creationInput, { height: 80, textAlignVertical: 'top' }]}
-              />
-              <View style={styles.creationActionsRow}>
-                <Pressable
-                  onPress={() => setShowAddAchievementModal(false)}
-                  style={styles.creationCancelBtn}>
-                  <Text style={styles.creationCancelText}>Cancel</Text>
-                </Pressable>
-                <Pressable
-                  onPress={handleAddAchievement}
-                  style={styles.creationSubmitBtn}>
-                  <Text style={styles.creationSubmitText}>Add Milestone</Text>
-                </Pressable>
+        {showAddAchievementModal && (
+          <Modal
+            visible
+            transparent
+            animationType="fade"
+            onRequestClose={() => setShowAddAchievementModal(false)}
+          >
+            <Pressable
+              style={styles.creationModalBackdrop}
+              onPress={() => setShowAddAchievementModal(false)}
+            >
+              <View style={styles.creationCard}>
+                <Text style={styles.creationTitle}>
+                  Add Club Milestone or Award 🏆
+                </Text>
+                <TextInput
+                  value={achieveTitle}
+                  onChangeText={setAchieveTitle}
+                  placeholder="e.g. 1st Place at National Smart India Hackathon"
+                  placeholderTextColor="#64748B"
+                  style={styles.creationInput}
+                />
+                {achievementError ? (
+                  <Text style={styles.inlineError}>{achievementError}</Text>
+                ) : null}
+                <TextInput
+                  value={achieveBadge}
+                  onChangeText={setAchieveBadge}
+                  placeholder="Badge text (e.g. Gold Trophy 🏆, Runner Up 🥈)"
+                  placeholderTextColor="#64748B"
+                  style={styles.creationInput}
+                />
+                <TextInput
+                  value={achieveDesc}
+                  onChangeText={setAchieveDesc}
+                  placeholder="Brief description of the achievement and participants..."
+                  placeholderTextColor="#64748B"
+                  multiline
+                  numberOfLines={3}
+                  style={[
+                    styles.creationInput,
+                    styles.multilineInput,
+                    { height: ACHIEVEMENT_INPUT_HEIGHT },
+                  ]}
+                />
+                <View style={styles.creationActionsRow}>
+                  <Pressable
+                    onPress={() => setShowAddAchievementModal(false)}
+                    style={styles.creationCancelBtn}
+                  >
+                    <Text style={styles.creationCancelText}>Cancel</Text>
+                  </Pressable>
+                  <Pressable
+                    onPress={handleAddAchievement}
+                    style={styles.creationSubmitBtn}
+                  >
+                    <Text style={styles.creationSubmitText}>Add Milestone</Text>
+                  </Pressable>
+                </View>
               </View>
-            </View>
-          </Pressable>
-        </Modal>
+            </Pressable>
+          </Modal>
+        )}
       </View>
     </Modal>
   );
@@ -743,18 +861,28 @@ export function ClubProfileModal({
 
 function createStyles(Colors: ColorTokens, isDark: boolean) {
   return StyleSheet.create({
+    multilineInput: {
+      textAlignVertical: "top",
+    },
+    inlineError: {
+      fontFamily: Typography.medium,
+      fontSize: 12,
+      color: Colors.status.error,
+      marginTop: -4,
+      marginBottom: 8,
+    },
     modalRoot: {
       flex: 1,
       backgroundColor: Colors.background.canvas,
     },
     headerBar: {
       height: 54,
-      flexDirection: 'row',
-      alignItems: 'center',
-      justifyContent: 'space-between',
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "space-between",
       paddingHorizontal: 16,
       borderBottomWidth: 1,
-      borderBottomColor: isDark ? '#1E293B' : 'rgba(15, 23, 42, 0.08)',
+      borderBottomColor: isDark ? "#1E293B" : "rgba(15, 23, 42, 0.08)",
     },
     iconButton: {
       padding: 6,
@@ -765,7 +893,7 @@ function createStyles(Colors: ColorTokens, isDark: boolean) {
     headerTitle: {
       fontFamily: Typography.bold,
       fontSize: 16,
-      fontWeight: '700',
+      fontWeight: "700",
       color: Colors.text.primary,
     },
     scrollArea: {
@@ -775,33 +903,33 @@ function createStyles(Colors: ColorTokens, isDark: boolean) {
       padding: 16,
     },
     heroCard: {
-      backgroundColor: isDark ? '#0F172A' : '#FFFFFF',
+      backgroundColor: isDark ? "#0F172A" : "#FFFFFF",
       borderRadius: 20,
       padding: 18,
       borderWidth: 1.2,
-      borderColor: isDark ? '#1E293B' : 'rgba(15, 23, 42, 0.08)',
+      borderColor: isDark ? "#1E293B" : "rgba(15, 23, 42, 0.08)",
       marginBottom: 16,
     },
     heroHeaderRow: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      justifyContent: 'space-between',
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "space-between",
       marginBottom: 12,
     },
     clubIconContainer: {
       width: 48,
       height: 48,
       borderRadius: 14,
-      backgroundColor: isDark ? '#082F49' : '#E0F2FE',
-      alignItems: 'center',
-      justifyContent: 'center',
+      backgroundColor: isDark ? "#082F49" : "#E0F2FE",
+      alignItems: "center",
+      justifyContent: "center",
     },
     heroBadgesCol: {
-      alignItems: 'flex-end',
+      alignItems: "flex-end",
       gap: 4,
     },
     categoryBadge: {
-      backgroundColor: isDark ? '#1E293B' : '#F1F5F9',
+      backgroundColor: isDark ? "#1E293B" : "#F1F5F9",
       paddingHorizontal: 8,
       paddingVertical: 3,
       borderRadius: 8,
@@ -809,29 +937,29 @@ function createStyles(Colors: ColorTokens, isDark: boolean) {
     categoryBadgeText: {
       fontFamily: Typography.bold,
       fontSize: 11,
-      color: '#38BDF8',
-      fontWeight: '700',
+      color: "#38BDF8",
+      fontWeight: "700",
     },
     activePill: {
-      flexDirection: 'row',
-      alignItems: 'center',
+      flexDirection: "row",
+      alignItems: "center",
       gap: 5,
     },
     activeDot: {
       width: 6,
       height: 6,
       borderRadius: 3,
-      backgroundColor: '#10B981',
+      backgroundColor: "#10B981",
     },
     activePillText: {
       fontFamily: Typography.medium,
       fontSize: 11,
-      color: '#10B981',
+      color: "#10B981",
     },
     clubTitle: {
       fontFamily: Typography.bold,
       fontSize: 22,
-      fontWeight: '800',
+      fontWeight: "800",
       color: Colors.text.primary,
       marginBottom: 2,
     },
@@ -842,44 +970,44 @@ function createStyles(Colors: ColorTokens, isDark: boolean) {
       marginBottom: 14,
     },
     statsRow: {
-      flexDirection: 'row',
-      alignItems: 'center',
+      flexDirection: "row",
+      alignItems: "center",
       gap: 16,
       marginBottom: 14,
     },
     statItem: {
-      flexDirection: 'row',
-      alignItems: 'center',
+      flexDirection: "row",
+      alignItems: "center",
       gap: 5,
     },
     statText: {
       fontFamily: Typography.semiBold,
       fontSize: 12,
       color: Colors.text.primary,
-      fontWeight: '600',
+      fontWeight: "600",
     },
     joinBtn: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      justifyContent: 'center',
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "center",
       height: 44,
       borderRadius: 12,
       marginTop: 4,
     },
     unjoinedBtn: {
-      backgroundColor: '#2563EB',
+      backgroundColor: "#2563EB",
     },
     joinedBtn: {
-      backgroundColor: '#10B981',
+      backgroundColor: "#10B981",
     },
     joinBtnText: {
       fontFamily: Typography.bold,
       fontSize: 14,
-      color: '#FFFFFF',
-      fontWeight: '700',
+      color: "#FFFFFF",
+      fontWeight: "700",
     },
     channelTabsRow: {
-      flexDirection: 'row',
+      flexDirection: "row",
       gap: 8,
       marginBottom: 16,
     },
@@ -887,46 +1015,46 @@ function createStyles(Colors: ColorTokens, isDark: boolean) {
       flex: 1,
       paddingVertical: 9,
       borderRadius: 12,
-      backgroundColor: isDark ? '#0F172A' : '#F1F5F9',
+      backgroundColor: isDark ? "#0F172A" : "#F1F5F9",
       borderWidth: 1,
-      borderColor: isDark ? '#1E293B' : 'rgba(15, 23, 42, 0.08)',
-      alignItems: 'center',
-      justifyContent: 'center',
+      borderColor: isDark ? "#1E293B" : "rgba(15, 23, 42, 0.08)",
+      alignItems: "center",
+      justifyContent: "center",
     },
     channelTabPillActive: {
-      backgroundColor: '#2563EB',
-      borderColor: '#38BDF8',
+      backgroundColor: "#2563EB",
+      borderColor: "#38BDF8",
     },
     channelTabText: {
       fontFamily: Typography.semiBold,
       fontSize: 12,
-      color: isDark ? '#94A3B8' : '#64748B',
-      fontWeight: '600',
+      color: isDark ? "#94A3B8" : "#64748B",
+      fontWeight: "600",
     },
     channelTabTextActive: {
-      color: '#FFFFFF',
-      fontWeight: '700',
+      color: "#FFFFFF",
+      fontWeight: "700",
     },
     infoGrid: {
-      flexDirection: 'row',
+      flexDirection: "row",
       gap: 10,
       marginBottom: 16,
     },
     infoGridCard: {
       flex: 1,
-      backgroundColor: isDark ? '#0F172A' : '#FFFFFF',
+      backgroundColor: isDark ? "#0F172A" : "#FFFFFF",
       borderRadius: 14,
       padding: 12,
       borderWidth: 1,
-      borderColor: isDark ? '#1E293B' : 'rgba(15, 23, 42, 0.08)',
+      borderColor: isDark ? "#1E293B" : "rgba(15, 23, 42, 0.08)",
     },
     infoIconWrap: {
       width: 32,
       height: 32,
       borderRadius: 8,
-      backgroundColor: 'rgba(56, 189, 248, 0.15)',
-      alignItems: 'center',
-      justifyContent: 'center',
+      backgroundColor: withAlpha(Colors.accent.sky, 0.15),
+      alignItems: "center",
+      justifyContent: "center",
       marginBottom: 6,
     },
     infoLabel: {
@@ -938,21 +1066,21 @@ function createStyles(Colors: ColorTokens, isDark: boolean) {
       fontFamily: Typography.semiBold,
       fontSize: 12.5,
       color: Colors.text.primary,
-      fontWeight: '600',
+      fontWeight: "600",
       marginTop: 2,
     },
     sectionContainer: {
-      backgroundColor: isDark ? '#0F172A' : '#FFFFFF',
+      backgroundColor: isDark ? "#0F172A" : "#FFFFFF",
       borderRadius: 16,
       padding: 16,
       borderWidth: 1.2,
-      borderColor: isDark ? '#1E293B' : 'rgba(15, 23, 42, 0.08)',
+      borderColor: isDark ? "#1E293B" : "rgba(15, 23, 42, 0.08)",
       marginBottom: 16,
     },
     sectionTitle: {
       fontFamily: Typography.bold,
       fontSize: 15,
-      fontWeight: '700',
+      fontWeight: "700",
       color: Colors.text.primary,
       marginBottom: 8,
     },
@@ -960,31 +1088,31 @@ function createStyles(Colors: ColorTokens, isDark: boolean) {
       fontFamily: Typography.regular,
       fontSize: 13.5,
       lineHeight: 20,
-      color: isDark ? '#CBD5E1' : '#334155',
+      color: isDark ? "#CBD5E1" : "#334155",
     },
     leadCard: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      backgroundColor: isDark ? '#0F172A' : '#FFFFFF',
+      flexDirection: "row",
+      alignItems: "center",
+      backgroundColor: isDark ? "#0F172A" : "#FFFFFF",
       borderRadius: 14,
       padding: 14,
       borderWidth: 1.2,
-      borderColor: isDark ? '#1E293B' : 'rgba(15, 23, 42, 0.08)',
+      borderColor: isDark ? "#1E293B" : "rgba(15, 23, 42, 0.08)",
       gap: 12,
     },
     leadAvatar: {
       width: 40,
       height: 40,
       borderRadius: 20,
-      backgroundColor: '#2563EB',
-      alignItems: 'center',
-      justifyContent: 'center',
+      backgroundColor: "#2563EB",
+      alignItems: "center",
+      justifyContent: "center",
     },
     leadAvatarText: {
       fontFamily: Typography.bold,
       fontSize: 16,
-      color: '#FFFFFF',
-      fontWeight: '700',
+      color: "#FFFFFF",
+      fontWeight: "700",
     },
     leadInfo: {
       flex: 1,
@@ -992,13 +1120,13 @@ function createStyles(Colors: ColorTokens, isDark: boolean) {
     leadRoleBadge: {
       fontFamily: Typography.bold,
       fontSize: 10,
-      color: '#38BDF8',
-      fontWeight: '700',
+      color: "#38BDF8",
+      fontWeight: "700",
     },
     leadNameText: {
       fontFamily: Typography.bold,
       fontSize: 14,
-      fontWeight: '700',
+      fontWeight: "700",
       color: Colors.text.primary,
       marginTop: 2,
     },
@@ -1008,10 +1136,10 @@ function createStyles(Colors: ColorTokens, isDark: boolean) {
       color: Colors.text.secondary,
     },
     leadMessageBtn: {
-      flexDirection: 'row',
-      alignItems: 'center',
+      flexDirection: "row",
+      alignItems: "center",
       gap: 5,
-      backgroundColor: '#2563EB',
+      backgroundColor: "#2563EB",
       paddingHorizontal: 12,
       paddingVertical: 8,
       borderRadius: 10,
@@ -1019,20 +1147,20 @@ function createStyles(Colors: ColorTokens, isDark: boolean) {
     leadMessageBtnText: {
       fontFamily: Typography.semiBold,
       fontSize: 12,
-      color: '#FFFFFF',
-      fontWeight: '600',
+      color: "#FFFFFF",
+      fontWeight: "600",
     },
     feedTabContainer: {
       gap: 12,
     },
     createPostActionBtn: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      justifyContent: 'center',
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "center",
       gap: 8,
-      backgroundColor: isDark ? '#0F172A' : '#FFFFFF',
+      backgroundColor: isDark ? "#0F172A" : "#FFFFFF",
       borderWidth: 1.2,
-      borderColor: isDark ? '#1E293B' : 'rgba(15, 23, 42, 0.08)',
+      borderColor: isDark ? "#1E293B" : "rgba(15, 23, 42, 0.08)",
       paddingVertical: 12,
       borderRadius: 14,
       marginBottom: 6,
@@ -1040,19 +1168,19 @@ function createStyles(Colors: ColorTokens, isDark: boolean) {
     createPostActionText: {
       fontFamily: Typography.semiBold,
       fontSize: 13,
-      color: '#38BDF8',
-      fontWeight: '600',
+      color: "#38BDF8",
+      fontWeight: "600",
     },
     channelPostCard: {
-      backgroundColor: isDark ? '#0F172A' : '#FFFFFF',
+      backgroundColor: isDark ? "#0F172A" : "#FFFFFF",
       borderRadius: 16,
       borderWidth: 1.2,
-      borderColor: isDark ? '#1E293B' : 'rgba(15, 23, 42, 0.08)',
+      borderColor: isDark ? "#1E293B" : "rgba(15, 23, 42, 0.08)",
       padding: 16,
     },
     postHeaderRow: {
-      flexDirection: 'row',
-      alignItems: 'center',
+      flexDirection: "row",
+      alignItems: "center",
       gap: 10,
       marginBottom: 10,
     },
@@ -1060,15 +1188,15 @@ function createStyles(Colors: ColorTokens, isDark: boolean) {
       width: 34,
       height: 34,
       borderRadius: 17,
-      backgroundColor: '#2563EB',
-      alignItems: 'center',
-      justifyContent: 'center',
+      backgroundColor: "#2563EB",
+      alignItems: "center",
+      justifyContent: "center",
     },
     postAvatarText: {
       fontFamily: Typography.bold,
       fontSize: 14,
-      color: '#FFFFFF',
-      fontWeight: '700',
+      color: "#FFFFFF",
+      fontWeight: "700",
     },
     postHeaderInfo: {
       flex: 1,
@@ -1076,7 +1204,7 @@ function createStyles(Colors: ColorTokens, isDark: boolean) {
     postClubName: {
       fontFamily: Typography.bold,
       fontSize: 13.5,
-      fontWeight: '700',
+      fontWeight: "700",
       color: Colors.text.primary,
     },
     postDateText: {
@@ -1087,7 +1215,7 @@ function createStyles(Colors: ColorTokens, isDark: boolean) {
     postTitleText: {
       fontFamily: Typography.bold,
       fontSize: 14.5,
-      fontWeight: '700',
+      fontWeight: "700",
       color: Colors.text.primary,
       marginBottom: 6,
     },
@@ -1095,31 +1223,31 @@ function createStyles(Colors: ColorTokens, isDark: boolean) {
       fontFamily: Typography.regular,
       fontSize: 13,
       lineHeight: 19,
-      color: isDark ? '#CBD5E1' : '#334155',
+      color: isDark ? "#CBD5E1" : "#334155",
       marginBottom: 12,
     },
     postFooterRow: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      justifyContent: 'space-between',
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "space-between",
       paddingTop: 8,
       borderTopWidth: 1,
-      borderTopColor: isDark ? '#1E293B' : 'rgba(15, 23, 42, 0.05)',
+      borderTopColor: isDark ? "#1E293B" : "rgba(15, 23, 42, 0.05)",
     },
     postFooterLeft: {
-      flexDirection: 'row',
-      alignItems: 'center',
+      flexDirection: "row",
+      alignItems: "center",
       gap: 5,
     },
     postLikesText: {
       fontFamily: Typography.bold,
       fontSize: 12,
-      color: '#EC4899',
-      fontWeight: '700',
+      color: "#EC4899",
+      fontWeight: "700",
     },
     postFooterRight: {
-      flexDirection: 'row',
-      alignItems: 'center',
+      flexDirection: "row",
+      alignItems: "center",
       gap: 5,
     },
     postCommentsText: {
@@ -1131,18 +1259,18 @@ function createStyles(Colors: ColorTokens, isDark: boolean) {
       gap: 12,
     },
     achievementCard: {
-      backgroundColor: isDark ? '#0F172A' : '#FFFFFF',
+      backgroundColor: isDark ? "#0F172A" : "#FFFFFF",
       borderRadius: 16,
       borderWidth: 1.2,
-      borderColor: isDark ? '#1E293B' : 'rgba(15, 23, 42, 0.08)',
+      borderColor: isDark ? "#1E293B" : "rgba(15, 23, 42, 0.08)",
       padding: 16,
     },
     achievementBadgePill: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      alignSelf: 'flex-start',
+      flexDirection: "row",
+      alignItems: "center",
+      alignSelf: "flex-start",
       gap: 6,
-      backgroundColor: 'rgba(245, 158, 11, 0.15)',
+      backgroundColor: "rgba(245, 158, 11, 0.15)",
       paddingHorizontal: 8,
       paddingVertical: 4,
       borderRadius: 8,
@@ -1151,13 +1279,13 @@ function createStyles(Colors: ColorTokens, isDark: boolean) {
     achievementBadgeText: {
       fontFamily: Typography.bold,
       fontSize: 11,
-      color: '#F59E0B',
-      fontWeight: '700',
+      color: "#F59E0B",
+      fontWeight: "700",
     },
     achievementTitle: {
       fontFamily: Typography.bold,
       fontSize: 15,
-      fontWeight: '700',
+      fontWeight: "700",
       color: Colors.text.primary,
       marginBottom: 4,
     },
@@ -1165,7 +1293,7 @@ function createStyles(Colors: ColorTokens, isDark: boolean) {
       fontFamily: Typography.regular,
       fontSize: 13,
       lineHeight: 19,
-      color: isDark ? '#CBD5E1' : '#475569',
+      color: isDark ? "#CBD5E1" : "#475569",
       marginBottom: 8,
     },
     achievementDate: {
@@ -1177,12 +1305,12 @@ function createStyles(Colors: ColorTokens, isDark: boolean) {
       gap: 10,
     },
     searchBarWrap: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      backgroundColor: isDark ? '#0F172A' : '#FFFFFF',
+      flexDirection: "row",
+      alignItems: "center",
+      backgroundColor: isDark ? "#0F172A" : "#FFFFFF",
       borderRadius: 12,
       borderWidth: 1,
-      borderColor: isDark ? '#1E293B' : 'rgba(15, 23, 42, 0.08)',
+      borderColor: isDark ? "#1E293B" : "rgba(15, 23, 42, 0.08)",
       paddingHorizontal: 12,
       height: 42,
       gap: 8,
@@ -1195,7 +1323,7 @@ function createStyles(Colors: ColorTokens, isDark: boolean) {
       color: Colors.text.primary,
     },
     filterRow: {
-      flexDirection: 'row',
+      flexDirection: "row",
       gap: 8,
       marginBottom: 10,
     },
@@ -1203,10 +1331,10 @@ function createStyles(Colors: ColorTokens, isDark: boolean) {
       paddingHorizontal: 12,
       paddingVertical: 5,
       borderRadius: 14,
-      backgroundColor: isDark ? '#0F172A' : '#F1F5F9',
+      backgroundColor: isDark ? "#0F172A" : "#F1F5F9",
     },
     filterPillActive: {
-      backgroundColor: '#2563EB',
+      backgroundColor: "#2563EB",
     },
     filterPillText: {
       fontFamily: Typography.medium,
@@ -1214,48 +1342,48 @@ function createStyles(Colors: ColorTokens, isDark: boolean) {
       color: Colors.text.secondary,
     },
     filterPillTextActive: {
-      color: '#FFFFFF',
-      fontWeight: '700',
+      color: "#FFFFFF",
+      fontWeight: "700",
     },
     memberRowCard: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      backgroundColor: isDark ? '#0F172A' : '#FFFFFF',
+      flexDirection: "row",
+      alignItems: "center",
+      backgroundColor: isDark ? "#0F172A" : "#FFFFFF",
       borderRadius: 14,
       padding: 12,
       borderWidth: 1,
-      borderColor: isDark ? '#1E293B' : 'rgba(15, 23, 42, 0.08)',
+      borderColor: isDark ? "#1E293B" : "rgba(15, 23, 42, 0.08)",
       gap: 10,
     },
     memberAvatarCircle: {
       width: 36,
       height: 36,
       borderRadius: 18,
-      backgroundColor: '#2563EB',
-      alignItems: 'center',
-      justifyContent: 'center',
+      backgroundColor: "#2563EB",
+      alignItems: "center",
+      justifyContent: "center",
     },
     memberAvatarInitial: {
       fontFamily: Typography.bold,
       fontSize: 14,
-      color: '#FFFFFF',
+      color: "#FFFFFF",
     },
     memberInfoCol: {
       flex: 1,
     },
     memberNameRow: {
-      flexDirection: 'row',
-      alignItems: 'center',
+      flexDirection: "row",
+      alignItems: "center",
       gap: 6,
     },
     memberFullName: {
       fontFamily: Typography.bold,
       fontSize: 13.5,
-      fontWeight: '700',
+      fontWeight: "700",
       color: Colors.text.primary,
     },
     leadTag: {
-      backgroundColor: 'rgba(56, 189, 248, 0.2)',
+      backgroundColor: "rgba(56, 189, 248, 0.2)",
       paddingHorizontal: 6,
       paddingVertical: 2,
       borderRadius: 6,
@@ -1263,8 +1391,8 @@ function createStyles(Colors: ColorTokens, isDark: boolean) {
     leadTagText: {
       fontFamily: Typography.bold,
       fontSize: 9.5,
-      color: '#38BDF8',
-      fontWeight: '800',
+      color: "#38BDF8",
+      fontWeight: "800",
     },
     memberSubText: {
       fontFamily: Typography.regular,
@@ -1275,37 +1403,39 @@ function createStyles(Colors: ColorTokens, isDark: boolean) {
     memberChatBtn: {
       padding: 8,
       borderRadius: 8,
-      backgroundColor: isDark ? 'rgba(56, 189, 248, 0.12)' : 'rgba(37, 99, 235, 0.08)',
+      backgroundColor: isDark
+        ? "rgba(56, 189, 248, 0.12)"
+        : "rgba(37, 99, 235, 0.08)",
     },
     creationModalBackdrop: {
       flex: 1,
-      backgroundColor: 'rgba(0, 0, 0, 0.75)',
-      justifyContent: 'center',
-      alignItems: 'center',
+      backgroundColor: "rgba(0, 0, 0, 0.75)",
+      justifyContent: "center",
+      alignItems: "center",
       paddingHorizontal: 20,
     },
     creationCard: {
-      width: '100%',
+      width: "100%",
       maxWidth: 380,
-      backgroundColor: isDark ? '#0F172A' : '#FFFFFF',
+      backgroundColor: isDark ? "#0F172A" : "#FFFFFF",
       borderRadius: 20,
       padding: 20,
       borderWidth: 1.2,
-      borderColor: isDark ? '#1E293B' : 'rgba(15, 23, 42, 0.1)',
+      borderColor: isDark ? "#1E293B" : "rgba(15, 23, 42, 0.1)",
     },
     creationTitle: {
       fontFamily: Typography.bold,
       fontSize: 16,
-      fontWeight: '700',
+      fontWeight: "700",
       color: Colors.text.primary,
       marginBottom: 14,
-      textAlign: 'center',
+      textAlign: "center",
     },
     creationInput: {
-      backgroundColor: isDark ? '#1E293B' : '#F8FAFC',
+      backgroundColor: isDark ? "#1E293B" : "#F8FAFC",
       borderRadius: 12,
       borderWidth: 1,
-      borderColor: isDark ? '#334155' : 'rgba(15, 23, 42, 0.1)',
+      borderColor: isDark ? "#334155" : "rgba(15, 23, 42, 0.1)",
       paddingHorizontal: 12,
       height: 44,
       fontFamily: Typography.regular,
@@ -1314,8 +1444,8 @@ function createStyles(Colors: ColorTokens, isDark: boolean) {
       marginBottom: 12,
     },
     creationActionsRow: {
-      flexDirection: 'row',
-      justifyContent: 'flex-end',
+      flexDirection: "row",
+      justifyContent: "flex-end",
       gap: 12,
       marginTop: 6,
     },
@@ -1332,13 +1462,13 @@ function createStyles(Colors: ColorTokens, isDark: boolean) {
       paddingHorizontal: 18,
       paddingVertical: 10,
       borderRadius: 10,
-      backgroundColor: '#2563EB',
+      backgroundColor: "#2563EB",
     },
     creationSubmitText: {
       fontFamily: Typography.bold,
       fontSize: 13.5,
-      fontWeight: '700',
-      color: '#FFFFFF',
+      fontWeight: "700",
+      color: "#FFFFFF",
     },
   });
 }

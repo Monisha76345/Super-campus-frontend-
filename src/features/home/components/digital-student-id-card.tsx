@@ -1,12 +1,13 @@
 import { Ionicons } from '@expo/vector-icons';
-import React, { useMemo } from 'react';
-import { Alert, Pressable, StyleSheet, Text, View } from 'react-native';
+import { useMemo } from 'react';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 
-import { ColorTokens } from '@/constants/colors';
+import { useAppAlert } from '@/components/ui';
+import type { ColorTokens } from '@/constants/colors';
 import { useColors } from '@/theme/app-theme';
 import { Typography } from '@/constants/fonts';
 
-interface DigitalStudentIDCardProps {
+type DigitalStudentIDCardProps = {
   studentName: string;
   studentId: string;
   department: string;
@@ -23,10 +24,12 @@ export function DigitalStudentIDCard({
 }: DigitalStudentIDCardProps) {
   const Colors = useColors();
   const styles = useMemo(() => createStyles(Colors), [Colors]);
+  const { showAlert } = useAppAlert();
   const handleShowFullPass = () => {
-    Alert.alert(
+    showAlert(
       'Digital Campus Pass',
-      `Student: ${studentName}\nID: ${studentId}\nStatus: Active & Verified\nAuthorized for Turnstile Gates, Library, & Sports Complex.`
+      `Student: ${studentName}\nID: ${studentId}\nStatus: Active & Verified\nAuthorized for Turnstile Gates, Library, & Sports Complex.`,
+      'info',
     );
   };
 

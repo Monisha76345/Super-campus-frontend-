@@ -1,187 +1,82 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import {
-  ActivityIndicator,
-  Alert,
-  Modal,
-  Pressable,
-  RefreshControl,
-  ScrollView,
-  StyleSheet,
-  Text,
-  TextInput,
-  View,
-} from 'react-native';
+import { useMemo, useState } from 'react';
+import { FlatList, Modal, Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 
-import { ColorTokens } from '@/constants/colors';
+import { LogoLoader, useAppAlert } from '@/components/ui';
+import type { ColorTokens } from '@/constants/colors';
 import { Typography } from '@/constants/fonts';
-import { AppMessageModal, AppMessageType, LogoLoader } from '@/components/ui';
 import { useAuthSession } from '@/features/auth';
-import { useColors } from '@/theme/app-theme';
-import { uploadMediaToServer } from '@/lib/api/media-upload';
-
 import { CreateProjectWizard } from '@/features/projects/components/create-project-wizard';
 import { ProjectCard } from '@/features/projects/components/project-card';
 import { ProjectDetailModal } from '@/features/projects/components/project-detail-modal';
 import {
-  createProjectApi,
-  deleteProjectApi,
-  fetchProjectsApi,
-  updateProjectStatusApi,
-} from '@/features/projects/api/project-api';
+  type CategoryFilter,
+  ProjectFiltersSheet,
+  type SupportOfferedFilter,
+  type SupportRequiredFilter,
+} from '@/features/projects/components/project-filters-sheet';
 import {
-  CreateProjectPayload,
-  Project,
-  ProjectCategory,
-  ProjectStatus,
-} from '@/features/projects/types/project.types';
+  PROJECT_DOMAIN_OPTIONS,
+  PROJECT_FILTER_TABS,
+  SUPPORT_OFFERED_FILTERS,
+  SUPPORT_REQUIRED_FILTERS,
+} from '@/features/projects/constants/project.constants';
+import { useProjectActions } from '@/features/projects/hooks/use-project-actions';
+import { useProjects } from '@/features/projects/hooks/use-projects';
+import { projectStatusSchema } from '@/features/projects/schemas/project.schema';
+import type { CreateProjectPayload, Project, ProjectStatus } from '@/features/projects/types/project.types';
+import { useColors } from '@/theme/app-theme';
 
-type FilterTab = 'All' | 'Open' | 'Active' | 'Completed';
+type FilterTab = (typeof PROJECT_FILTER_TABS)[number];
+type DomainFilter = (typeof PROJECT_DOMAIN_OPTIONS)[number];
 
-const DOMAIN_OPTIONS = [
-  'All',
-  'AI/ML',
-  'Web Dev',
-  'Mobile Apps',
-  'Cloud & DevOps',
-  'IoT & Embedded',
-  'Cybersecurity',
-  'Robotics',
-  'Blockchain',
-  'Data Science',
-];
-
-const CATEGORY_OPTIONS: (ProjectCategory | 'All')[] = [
-  'All',
-  'Academic',
-  'Hackathon',
-  'Startup',
-  'Research',
-  'Social impact',
-  'Open source',
-];
-
-const SUPPORT_OFFERED_OPTIONS = ['All', 'Hire Students', 'Hire Mentor'];
-const SUPPORT_REQUIRED_OPTIONS = ['All', 'College Funding', 'Crowdfunding'];
+const ADMIN_ROLE = 'admin';
 
 export function ProjectsScreen() {
   const router = useRouter();
   const Colors = useColors();
   const styles = useMemo(() => createStyles(Colors), [Colors]);
-
+  const { showAlert } = useAppAlert();
   const { user } = useAuthSession();
-  const token = user?.token;
-  const tenantId = user?.tenantId || 'nmit';
 
   const [activeTab, setActiveTab] = useState<FilterTab>('All');
   const [myProjectsOnly, setMyProjectsOnly] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
-  const [selectedDomain, setSelectedDomain] = useState('All');
-  const [selectedCategory, setSelectedCategory] = useState<ProjectCategory | 'All'>('All');
-  const [selectedSupportOffered, setSelectedSupportOffered] = useState('All');
-  const [selectedSupportRequired, setSelectedSupportRequired] = useState('All');
+  const [selectedDomain, setSelectedDomain] = useState<DomainFilter>('All');
+  const [selectedCategory, setSelectedCategory] = useState<CategoryFilter>('All');
+  const [selectedSupportOffered, setSelectedSupportOffered] = useState<SupportOfferedFilter>('All');
+  const [selectedSupportRequired, setSelectedSupportRequired] = useState<SupportRequiredFilter>('All');
   const [showFiltersModal, setShowFiltersModal] = useState(false);
 
-  const [projects, setProjects] = useState<Project[]>([]);
-  const [loading, setLoading] = useState(false);
-  const [refreshing, setRefreshing] = useState(false);
-
-  // Modals
   const [showWizard, setShowWizard] = useState(false);
   const [editingProject, setEditingProject] = useState<Project | null>(null);
-  const [selectedProject, setSelectedProject] = useState<Project | null>(null);
+  const [selectedProjectId, setSelectedProjectId] = useState<string | null>(null);
 
-  const [modalConfig, setModalConfig] = useState<{
-    visible: boolean;
-    type: AppMessageType;
-    title: string;
-    message: string;
-    onConfirm?: () => void;
-  }>({
-    visible: false,
-    type: 'info',
-    title: '',
-    message: '',
+  const status = projectStatusSchema.safeParse(activeTab.toUpperCase());
+  const projectsResource = useProjects({
+    status: status.success ? status.data : undefined,
+    mine: myProjectsOnly,
+    search: searchQuery.trim() || undefined,
+    domain: selectedDomain === 'All' ? undefined : selectedDomain,
+    category: selectedCategory === 'All' ? undefined : selectedCategory,
+    supportOffered: SUPPORT_OFFERED_FILTERS[selectedSupportOffered],
+    supportRequired: SUPPORT_REQUIRED_FILTERS[selectedSupportRequired],
   });
+  const projects = projectsResource.data ?? [];
+  const { setData: setProjects } = projectsResource;
+  const selectedProject = projects.find((project) => project.id === selectedProjectId) ?? null;
+  const actions = useProjectActions();
 
-  const showModal = (
-    title: string,
-    message: string,
-    type: AppMessageType = 'info',
-    onConfirm?: () => void,
-  ) => {
-    setModalConfig({ visible: true, title, message, type, onConfirm });
-  };
+  const activeFiltersCount = [
+    selectedDomain !== 'All',
+    selectedCategory !== 'All',
+    selectedSupportOffered !== 'All',
+    selectedSupportRequired !== 'All',
+  ].filter(Boolean).length;
 
-  const loadProjects = useCallback(async () => {
-    try {
-      setLoading(true);
-
-      const supportOfferedParam =
-        selectedSupportOffered === 'Hire Students'
-          ? 'HIRE_STUDENTS'
-          : selectedSupportOffered === 'Hire Mentor'
-            ? 'HIRE_MENTOR'
-            : selectedSupportOffered === 'All'
-              ? undefined
-              : selectedSupportOffered;
-
-      const supportRequiredParam =
-        selectedSupportRequired === 'College Funding'
-          ? 'COLLEGE_FUNDING'
-          : selectedSupportRequired === 'Crowdfunding'
-            ? 'CROWDFUNDING'
-            : selectedSupportRequired === 'All'
-              ? undefined
-              : selectedSupportRequired;
-
-      const fetched = await fetchProjectsApi(token, tenantId, {
-        status: activeTab === 'All' ? undefined : (activeTab.toUpperCase() as ProjectStatus),
-        mine: myProjectsOnly,
-        search: searchQuery.trim() || undefined,
-        domain: selectedDomain === 'All' ? undefined : selectedDomain,
-        category: selectedCategory === 'All' ? undefined : selectedCategory,
-        supportOffered: supportOfferedParam,
-        supportRequired: supportRequiredParam,
-      });
-
-      setProjects(fetched || []);
-    } catch {
-      // Keep existing list on transient network error
-    } finally {
-      setLoading(false);
-      setRefreshing(false);
-    }
-  }, [
-    token,
-    tenantId,
-    activeTab,
-    myProjectsOnly,
-    searchQuery,
-    selectedDomain,
-    selectedCategory,
-    selectedSupportOffered,
-    selectedSupportRequired,
-  ]);
-
-  useEffect(() => {
-    loadProjects();
-  }, [loadProjects]);
-
-  const onRefresh = () => {
-    setRefreshing(true);
-    loadProjects();
-  };
-
-  const activeFiltersCount = useMemo(() => {
-    let count = 0;
-    if (selectedDomain !== 'All') count++;
-    if (selectedCategory !== 'All') count++;
-    if (selectedSupportOffered !== 'All') count++;
-    if (selectedSupportRequired !== 'All') count++;
-    return count;
-  }, [selectedDomain, selectedCategory, selectedSupportOffered, selectedSupportRequired]);
+  const replaceProject = (updated: Project) =>
+    setProjects((current) => current?.map((project) => (project.id === updated.id ? updated : project)) ?? current);
 
   const clearAllFilters = () => {
     setSelectedDomain('All');
@@ -191,126 +86,210 @@ export function ProjectsScreen() {
     setSearchQuery('');
   };
 
-  const handleCreateProject = async (payload: CreateProjectPayload) => {
-    try {
-      let finalPayload: CreateProjectPayload = { ...payload };
-
-      // Upload PDF to document-uploader if selected locally
-      if (
-        payload.pdfDocument?.uri &&
-        payload.pdfDocument.uri.startsWith('file://') &&
-        token &&
-        tenantId
-      ) {
-        try {
-          const remoteUrl = await uploadMediaToServer(
-            payload.pdfDocument.uri,
-            token,
-            tenantId,
-            'application/pdf',
-            'project',
-            'doc',
-          );
-          finalPayload.pdfDocument = {
-            ...payload.pdfDocument,
-            uri: remoteUrl,
-          };
-        } catch (uploadErr) {
-          console.warn('[PDF Upload] Upload fallback:', uploadErr);
-        }
-      }
-
-      let created: Project;
-      if (token && tenantId) {
-        created = await createProjectApi(token, tenantId, finalPayload);
-      } else {
-        throw new Error('Please sign in to publish a campus project.');
-      }
-
-      setProjects((current) => [created, ...current]);
-      setShowWizard(false);
-      setSelectedProject(created);
-      showModal('Success', 'Your project has been published to campus!', 'success');
-    } catch (err: any) {
-      showModal('Error', err?.message || 'Could not create project', 'error');
-    }
-  };
-
-  const handleEditProject = (project: Project) => {
+  const openWizard = (project: Project | null) => {
     setEditingProject(project);
     setShowWizard(true);
   };
 
+  const closeWizard = () => {
+    setShowWizard(false);
+    setEditingProject(null);
+  };
+
+  const handleCreateProject = async (payload: CreateProjectPayload) => {
+    const created = await actions.create.mutate(payload);
+    setProjects((current) => [created, ...(current ?? [])]);
+    closeWizard();
+    setSelectedProjectId(created.id);
+    showAlert('Success', 'Your project has been published to campus!', 'success');
+  };
+
   const handleUpdateProject = async (payload: CreateProjectPayload) => {
-    try {
-      if (!editingProject) return;
-
-      const updatedProject: Project = {
-        ...editingProject,
-        title: payload.title,
-        shortDescription: payload.shortDescription,
-        moreDetails: payload.moreDetails,
-        category: payload.category,
-        stage: payload.stage,
-        duration: payload.duration || editingProject.duration,
-        visibility: payload.visibility || editingProject.visibility,
-        skills: payload.skills || editingProject.skills,
-        supportNeeds: payload.supportNeeds || editingProject.supportNeeds,
-        pdfDocument: payload.pdfDocument !== undefined ? payload.pdfDocument : editingProject.pdfDocument,
-        updatedAt: new Date().toISOString(),
-      };
-
-      setProjects((current) =>
-        current.map((p) => (p.id === editingProject.id ? updatedProject : p)),
-      );
-      if (selectedProject?.id === editingProject.id) {
-        setSelectedProject(updatedProject);
-      }
-      setShowWizard(false);
-      setEditingProject(null);
-      showModal('Success', 'Project updated successfully!', 'success');
-    } catch (err: any) {
-      showModal('Error', err?.message || 'Could not update project', 'error');
-    }
+    if (!editingProject) return;
+    replaceProject({
+      ...editingProject,
+      title: payload.title,
+      shortDescription: payload.shortDescription,
+      moreDetails: payload.moreDetails,
+      category: payload.category,
+      stage: payload.stage,
+      duration: payload.duration || editingProject.duration,
+      visibility: payload.visibility || editingProject.visibility,
+      skills: payload.skills || editingProject.skills,
+      supportNeeds: payload.supportNeeds || editingProject.supportNeeds,
+      pdfDocument: payload.pdfDocument !== undefined ? payload.pdfDocument : editingProject.pdfDocument,
+      updatedAt: new Date().toISOString(),
+    });
+    closeWizard();
+    showAlert('Success', 'Project updated successfully!', 'success');
   };
 
   const handleStatusChange = async (projectId: string, newStatus: ProjectStatus) => {
-    try {
-      if (token && tenantId) {
-        await updateProjectStatusApi(token, tenantId, projectId, newStatus);
-      }
-      setProjects((prev) =>
-        prev.map((p) => (p.id === projectId ? { ...p, status: newStatus } : p)),
-      );
-      if (selectedProject && selectedProject.id === projectId) {
-        setSelectedProject({ ...selectedProject, status: newStatus });
-      }
-      showModal('Status Updated', `Project moved to ${newStatus}`, 'success');
-    } catch (err: any) {
-      showModal('Error', err?.message || 'Could not update status', 'error');
-    }
+    const updated = await actions.updateStatus.mutate(projectId, newStatus);
+    replaceProject(updated);
+    showAlert('Status Updated', `Project moved to ${newStatus}`, 'success');
   };
 
   const handleDeleteProject = async (projectId: string) => {
-    try {
-      if (token && tenantId) {
-        await deleteProjectApi(token, tenantId, projectId);
-      }
-      setProjects((prev) => prev.filter((p) => p.id !== projectId));
-      setSelectedProject(null);
-      showModal('Deleted', 'Project removed successfully', 'info');
-    } catch (err: any) {
-      showModal('Error', err?.message || 'Could not delete project', 'error');
-    }
+    await actions.remove.mutate(projectId);
+    setProjects((current) => current?.filter((project) => project.id !== projectId) ?? current);
+    setSelectedProjectId(null);
+    showAlert('Deleted', 'Project removed successfully', 'info');
   };
+
+  const listHeader = (
+    <>
+      <View style={styles.heroCard}>
+        <View style={styles.heroContent}>
+          <Text style={styles.heroTitle}>Ideas become impact here</Text>
+          <Text style={styles.heroSubtitle}>Build a team, find a mentor, and get campus funding & grants.</Text>
+
+          <Pressable accessibilityRole="button" onPress={() => openWizard(null)} style={styles.createProjectBtn}>
+            <Ionicons name="add" size={20} color={Colors.text.onBrand} />
+            <Text style={styles.createProjectBtnText}>Create Project</Text>
+          </Pressable>
+        </View>
+
+        <View style={styles.rocketIconWatermark}>
+          <Ionicons name="rocket" size={90} color={Colors.border.subtle} />
+        </View>
+      </View>
+
+      <View style={styles.searchRow}>
+        <View style={styles.searchInputWrapper}>
+          <Ionicons name="search" size={18} color={Colors.text.tertiary} style={styles.searchIcon} />
+          <TextInput
+            style={styles.searchInput}
+            placeholder="Search projects by domain, title, tech stack..."
+            placeholderTextColor={Colors.text.tertiary}
+            value={searchQuery}
+            onChangeText={setSearchQuery}
+            returnKeyType="search"
+          />
+          {searchQuery.length > 0 && (
+            <Pressable accessibilityRole="button" accessibilityLabel="Clear search" onPress={() => setSearchQuery('')} hitSlop={8}>
+              <Ionicons name="close-circle" size={18} color={Colors.text.tertiary} />
+            </Pressable>
+          )}
+        </View>
+
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Open filters"
+          style={[styles.filterTriggerBtn, activeFiltersCount > 0 && styles.filterTriggerBtnActive]}
+          onPress={() => setShowFiltersModal(true)}
+        >
+          <Ionicons
+            name="options-outline"
+            size={18}
+            color={activeFiltersCount > 0 ? Colors.text.onBrand : Colors.text.primary}
+          />
+          {activeFiltersCount > 0 && (
+            <View style={styles.filterBadge}>
+              <Text style={styles.filterBadgeText}>{activeFiltersCount}</Text>
+            </View>
+          )}
+        </Pressable>
+      </View>
+
+      <View style={styles.filterTabsRow}>
+        {PROJECT_FILTER_TABS.map((tab) => {
+          const active = activeTab === tab;
+          return (
+            <Pressable
+              key={tab}
+              accessibilityRole="button"
+              accessibilityState={{ selected: active }}
+              onPress={() => setActiveTab(tab)}
+              style={[styles.tabPill, active && styles.tabPillActive]}
+            >
+              <Text style={[styles.tabText, active && styles.tabTextActive]}>{tab}</Text>
+            </Pressable>
+          );
+        })}
+      </View>
+
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.domainChipsContainer}>
+        {PROJECT_DOMAIN_OPTIONS.map((domain) => {
+          const active = selectedDomain === domain;
+          return (
+            <Pressable
+              key={domain}
+              accessibilityRole="button"
+              accessibilityState={{ selected: active }}
+              style={[styles.domainChip, active && styles.domainChipActive]}
+              onPress={() => setSelectedDomain(domain)}
+            >
+              <Text style={[styles.domainChipText, active && styles.domainChipTextActive]}>{domain}</Text>
+            </Pressable>
+          );
+        })}
+      </ScrollView>
+
+      {activeFiltersCount > 0 && (
+        <View style={styles.activeFiltersPillRow}>
+          <Text style={styles.activeFiltersPillText}>
+            Filters: {selectedCategory !== 'All' ? `${selectedCategory} • ` : ''}
+            {selectedSupportOffered !== 'All' ? `${selectedSupportOffered} • ` : ''}
+            {selectedSupportRequired !== 'All' ? `${selectedSupportRequired}` : ''}
+          </Text>
+          <Pressable accessibilityRole="button" onPress={clearAllFilters} hitSlop={6}>
+            <Text style={styles.clearFiltersText}>Reset</Text>
+          </Pressable>
+        </View>
+      )}
+    </>
+  );
+
+  const listEmpty = projectsResource.isLoading ? (
+    <LogoLoader size={48} text="Loading campus projects..." style={styles.loader} />
+  ) : projectsResource.error ? (
+    <View style={styles.emptyState}>
+      <Ionicons name="cloud-offline-outline" size={48} color={Colors.text.tertiary} />
+      <Text style={styles.emptyTitle}>Could not load projects</Text>
+      <Text style={styles.emptySubtitle}>{projectsResource.error}</Text>
+      <Pressable accessibilityRole="button" onPress={projectsResource.refetch} style={styles.resetFiltersBtn}>
+        <Text style={styles.resetFiltersBtnText}>Try again</Text>
+      </Pressable>
+    </View>
+  ) : (
+    <View style={styles.emptyState}>
+      <Ionicons name="folder-open-outline" size={48} color={Colors.text.tertiary} />
+      <Text style={styles.emptyTitle}>No projects found</Text>
+      <Text style={styles.emptySubtitle}>
+        {myProjectsOnly
+          ? "You haven't created any projects yet."
+          : 'No projects match your active search and filter criteria.'}
+      </Text>
+      {activeFiltersCount > 0 ? (
+        <Pressable accessibilityRole="button" onPress={clearAllFilters} style={styles.resetFiltersBtn}>
+          <Text style={styles.resetFiltersBtnText}>Clear All Filters</Text>
+        </Pressable>
+      ) : (
+        <Pressable
+          accessibilityRole="button"
+          onPress={() => openWizard(null)}
+          style={[styles.createProjectBtn, styles.emptyCreateBtn]}
+        >
+          <Ionicons name="add" size={18} color={Colors.text.onBrand} />
+          <Text style={styles.createProjectBtnText}>Create first project</Text>
+        </Pressable>
+      )}
+    </View>
+  );
 
   return (
     <View style={styles.container}>
-      {/* Top Header Bar */}
       <View style={styles.topBar}>
         <View style={styles.topBarLeft}>
-          <Pressable onPress={() => router.back()} style={styles.backBtn} hitSlop={10}>
-            <Ionicons name="arrow-back" size={22} color="#F8FAFC" />
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Go back"
+            onPress={() => router.back()}
+            style={styles.backBtn}
+            hitSlop={10}
+          >
+            <Ionicons name="arrow-back" size={22} color={Colors.text.primary} />
           </Pressable>
           <Text style={styles.topBarTitle}>Campus Projects</Text>
         </View>
@@ -318,19 +297,17 @@ export function ProjectsScreen() {
         <View style={styles.topBarRight}>
           <Pressable
             accessibilityRole="button"
+            accessibilityState={{ selected: myProjectsOnly }}
             onPress={() => setMyProjectsOnly((prev) => !prev)}
             style={[styles.myProjectsBtn, myProjectsOnly && styles.myProjectsBtnActive]}
           >
-            <Text
-              style={[styles.myProjectsText, myProjectsOnly && styles.myProjectsTextActive]}
-            >
-              My Projects
-            </Text>
+            <Text style={[styles.myProjectsText, myProjectsOnly && styles.myProjectsTextActive]}>My Projects</Text>
           </Pressable>
 
           <Pressable
             accessibilityRole="button"
-            onPress={onRefresh}
+            accessibilityLabel="Refresh projects"
+            onPress={projectsResource.refetch}
             style={styles.refreshBtn}
             hitSlop={8}
           >
@@ -339,292 +316,77 @@ export function ProjectsScreen() {
         </View>
       </View>
 
-      <ScrollView
+      <FlatList
+        data={projects}
+        keyExtractor={(project) => project.id}
+        renderItem={({ item }) => (
+          <ProjectCard project={item} onPress={() => setSelectedProjectId(item.id)} onEdit={() => openWizard(item)} />
+        )}
+        ListHeaderComponent={listHeader}
+        ListEmptyComponent={listEmpty}
         contentContainerStyle={styles.scrollContent}
         showsVerticalScrollIndicator={false}
+        keyboardShouldPersistTaps="handled"
         refreshControl={
           <RefreshControl
-            refreshing={refreshing}
-            onRefresh={onRefresh}
+            refreshing={projectsResource.isRefreshing}
+            onRefresh={projectsResource.refetch}
             tintColor={Colors.primary.accent}
           />
         }
-      >
-        {/* Hero Card Banner */}
-        <View style={styles.heroCard}>
-          <View style={styles.heroContent}>
-            <Text style={styles.heroTitle}>Ideas become impact here</Text>
-            <Text style={styles.heroSubtitle}>
-              Build a team, find a mentor, and get campus funding & grants.
-            </Text>
+      />
 
-            <Pressable
-              accessibilityRole="button"
-              onPress={() => {
-                setEditingProject(null);
-                setShowWizard(true);
-              }}
-              style={styles.createProjectBtn}
-            >
-              <Ionicons name="add" size={20} color={Colors.text.onBrand} />
-              <Text style={styles.createProjectBtnText}>Create Project</Text>
-            </Pressable>
-          </View>
-
-          {/* Decorative Rocket Icon */}
-          <View style={styles.rocketIconWatermark}>
-            <Ionicons name="rocket" size={90} color={Colors.border.subtle} />
-          </View>
-        </View>
-
-        {/* Search Input with Filter Button */}
-        <View style={styles.searchRow}>
-          <View style={styles.searchInputWrapper}>
-            <Ionicons name="search" size={18} color={Colors.text.tertiary} style={{ marginRight: 8 }} />
-            <TextInput
-              style={styles.searchInput}
-              placeholder="Search projects by domain, title, tech stack..."
-              placeholderTextColor={Colors.text.tertiary}
-              value={searchQuery}
-              onChangeText={setSearchQuery}
-              returnKeyType="search"
-            />
-            {searchQuery.length > 0 && (
-              <Pressable onPress={() => setSearchQuery('')} hitSlop={8}>
-                <Ionicons name="close-circle" size={18} color={Colors.text.tertiary} />
-              </Pressable>
-            )}
-          </View>
-
-          <Pressable
-            style={[styles.filterTriggerBtn, activeFiltersCount > 0 && styles.filterTriggerBtnActive]}
-            onPress={() => setShowFiltersModal(true)}
-          >
-            <Ionicons
-              name="options-outline"
-              size={18}
-              color={activeFiltersCount > 0 ? '#FFFFFF' : Colors.text.primary}
-            />
-            {activeFiltersCount > 0 && (
-              <View style={styles.filterBadge}>
-                <Text style={styles.filterBadgeText}>{activeFiltersCount}</Text>
-              </View>
-            )}
-          </Pressable>
-        </View>
-
-        {/* Status Filter Tabs */}
-        <View style={styles.filterTabsRow}>
-          {(['All', 'Open', 'Active', 'Completed'] as FilterTab[]).map((tab) => {
-            const active = activeTab === tab;
-            return (
-              <Pressable
-                key={tab}
-                accessibilityRole="button"
-                onPress={() => setActiveTab(tab)}
-                style={[styles.tabPill, active && styles.tabPillActive]}
-              >
-                <Text style={[styles.tabText, active && styles.tabTextActive]}>{tab}</Text>
-              </Pressable>
-            );
-          })}
-        </View>
-
-        {/* Quick Domain Filter Chips */}
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          contentContainerStyle={styles.domainChipsContainer}
-        >
-          {DOMAIN_OPTIONS.map((dom) => {
-            const isSel = selectedDomain === dom;
-            return (
-              <Pressable
-                key={dom}
-                style={[styles.domainChip, isSel && styles.domainChipActive]}
-                onPress={() => setSelectedDomain(dom)}
-              >
-                <Text style={[styles.domainChipText, isSel && styles.domainChipTextActive]}>
-                  {dom}
-                </Text>
-              </Pressable>
-            );
-          })}
-        </ScrollView>
-
-        {/* Active Filters Summary Pill */}
-        {activeFiltersCount > 0 && (
-          <View style={styles.activeFiltersPillRow}>
-            <Text style={styles.activeFiltersPillText}>
-              Filters: {selectedCategory !== 'All' ? `${selectedCategory} • ` : ''}
-              {selectedSupportOffered !== 'All' ? `${selectedSupportOffered} • ` : ''}
-              {selectedSupportRequired !== 'All' ? `${selectedSupportRequired}` : ''}
-            </Text>
-            <Pressable onPress={clearAllFilters} hitSlop={6}>
-              <Text style={styles.clearFiltersText}>Reset</Text>
-            </Pressable>
-          </View>
-        )}
-
-        {/* Projects List */}
-        {loading && !refreshing ? (
-          <LogoLoader size={48} text="Loading campus projects..." style={{ marginTop: 40 }} />
-        ) : projects.length === 0 ? (
-          <View style={styles.emptyState}>
-            <Ionicons name="folder-open-outline" size={48} color={Colors.text.tertiary} />
-            <Text style={styles.emptyTitle}>No projects found</Text>
-            <Text style={styles.emptySubtitle}>
-              {myProjectsOnly
-                ? "You haven't created any projects yet."
-                : 'No projects match your active search and filter criteria.'}
-            </Text>
-            {activeFiltersCount > 0 ? (
-              <Pressable onPress={clearAllFilters} style={styles.resetFiltersBtn}>
-                <Text style={styles.resetFiltersBtnText}>Clear All Filters</Text>
-              </Pressable>
-            ) : (
-              <Pressable
-                onPress={() => setShowWizard(true)}
-                style={[styles.createProjectBtn, { marginTop: 14 }]}
-              >
-                <Ionicons name="add" size={18} color={Colors.text.onBrand} />
-                <Text style={styles.createProjectBtnText}>Create first project</Text>
-              </Pressable>
-            )}
-          </View>
-        ) : (
-          projects.map((project) => (
-            <ProjectCard
-              key={project.id}
-              project={project}
-              onPress={() => setSelectedProject(project)}
-              onEdit={() => handleEditProject(project)}
-            />
-          ))
-        )}
-      </ScrollView>
-
-      {/* FILTER DRAWER / MODAL */}
-      <Modal visible={showFiltersModal} animationType="slide" transparent>
-        <View style={styles.modalOverlay}>
-          <View style={styles.modalSheet}>
-            <View style={styles.modalHeader}>
-              <Text style={styles.modalTitle}>Search & Filter Projects</Text>
-              <Pressable onPress={() => setShowFiltersModal(false)}>
-                <Ionicons name="close" size={22} color={Colors.text.primary} />
-              </Pressable>
-            </View>
-
-            <ScrollView showsVerticalScrollIndicator={false} style={{ maxHeight: 420 }}>
-              {/* Category */}
-              <Text style={styles.filterSectionTitle}>Category</Text>
-              <View style={styles.filterOptionsGrid}>
-                {CATEGORY_OPTIONS.map((cat) => (
-                  <Pressable
-                    key={cat}
-                    style={[styles.filterOptionChip, selectedCategory === cat && styles.filterOptionChipActive]}
-                    onPress={() => setSelectedCategory(cat)}
-                  >
-                    <Text style={[styles.filterOptionText, selectedCategory === cat && styles.filterOptionTextActive]}>
-                      {cat}
-                    </Text>
-                  </Pressable>
-                ))}
-              </View>
-
-              {/* Support Offered */}
-              <Text style={styles.filterSectionTitle}>Support Offered</Text>
-              <View style={styles.filterOptionsGrid}>
-                {SUPPORT_OFFERED_OPTIONS.map((supp) => (
-                  <Pressable
-                    key={supp}
-                    style={[styles.filterOptionChip, selectedSupportOffered === supp && styles.filterOptionChipActive]}
-                    onPress={() => setSelectedSupportOffered(supp)}
-                  >
-                    <Text style={[styles.filterOptionText, selectedSupportOffered === supp && styles.filterOptionTextActive]}>
-                      {supp}
-                    </Text>
-                  </Pressable>
-                ))}
-              </View>
-
-              {/* Support Required */}
-              <Text style={styles.filterSectionTitle}>Funding & Grants Required</Text>
-              <View style={styles.filterOptionsGrid}>
-                {SUPPORT_REQUIRED_OPTIONS.map((supp) => (
-                  <Pressable
-                    key={supp}
-                    style={[styles.filterOptionChip, selectedSupportRequired === supp && styles.filterOptionChipActive]}
-                    onPress={() => setSelectedSupportRequired(supp)}
-                  >
-                    <Text style={[styles.filterOptionText, selectedSupportRequired === supp && styles.filterOptionTextActive]}>
-                      {supp}
-                    </Text>
-                  </Pressable>
-                ))}
-              </View>
-            </ScrollView>
-
-            <View style={styles.modalFooterRow}>
-              <Pressable style={styles.modalResetBtn} onPress={clearAllFilters}>
-                <Text style={styles.modalResetText}>Reset All</Text>
-              </Pressable>
-              <Pressable
-                style={styles.modalApplyBtn}
-                onPress={() => setShowFiltersModal(false)}
-              >
-                <Text style={styles.modalApplyText}>Apply Filters</Text>
-              </Pressable>
-            </View>
-          </View>
-        </View>
-      </Modal>
-
-      {/* 3-Step Create / Edit Project Wizard Modal */}
-      <Modal visible={showWizard} animationType="slide" presentationStyle="pageSheet">
-        <CreateProjectWizard
-          initialProject={editingProject}
-          onClose={() => {
-            setShowWizard(false);
-            setEditingProject(null);
-          }}
-          onSubmit={editingProject ? handleUpdateProject : handleCreateProject}
+      {showFiltersModal && (
+        <ProjectFiltersSheet
+          visible
+          category={selectedCategory}
+          supportOffered={selectedSupportOffered}
+          supportRequired={selectedSupportRequired}
+          onCategoryChange={setSelectedCategory}
+          onSupportOfferedChange={setSelectedSupportOffered}
+          onSupportRequiredChange={setSelectedSupportRequired}
+          onReset={clearAllFilters}
+          onClose={() => setShowFiltersModal(false)}
         />
-      </Modal>
+      )}
 
-      {/* Project Detail & Status Switcher Modal */}
-      <ProjectDetailModal
-        project={selectedProject}
-        visible={!!selectedProject}
-        currentUserId={user?.id}
-        isAdmin={user?.role === 'admin'}
-        onClose={() => setSelectedProject(null)}
-        onEdit={handleEditProject}
-        onStatusChange={handleStatusChange}
-        onDelete={handleDeleteProject}
-        onProjectUpdated={(up) => {
-          setSelectedProject(up);
-          setProjects((curr) => curr.map((p) => (p.id === up.id ? up : p)));
-        }}
-      />
+      {showWizard && (
+        <Modal visible animationType="slide" presentationStyle="pageSheet" onRequestClose={closeWizard}>
+          <CreateProjectWizard
+            initialProject={editingProject}
+            onClose={closeWizard}
+            onSubmit={editingProject ? handleUpdateProject : handleCreateProject}
+          />
+        </Modal>
+      )}
 
-      {/* Unified App Message Modal */}
-      <AppMessageModal
-        visible={modalConfig.visible}
-        type={modalConfig.type}
-        title={modalConfig.title}
-        message={modalConfig.message}
-        onClose={() => {
-          setModalConfig((prev) => ({ ...prev, visible: false }));
-          modalConfig.onConfirm?.();
-        }}
-      />
+      {selectedProject && (
+        <ProjectDetailModal
+          project={selectedProject}
+          currentUserId={user?.id}
+          isAdmin={user?.role === ADMIN_ROLE}
+          onClose={() => setSelectedProjectId(null)}
+          onEdit={openWizard}
+          onStatusChange={handleStatusChange}
+          onDelete={handleDeleteProject}
+          onProjectUpdated={replaceProject}
+        />
+      )}
     </View>
   );
 }
 
 function createStyles(Colors: ColorTokens) {
   return StyleSheet.create({
+    searchIcon: {
+      marginRight: 8,
+    },
+    loader: {
+      marginTop: 40,
+    },
+    emptyCreateBtn: {
+      marginTop: 14,
+    },
     container: {
       flex: 1,
       backgroundColor: Colors.background.canvas,
@@ -917,97 +679,5 @@ function createStyles(Colors: ColorTokens) {
       color: Colors.primary.accent,
     },
     // Filter Modal Sheet
-    modalOverlay: {
-      flex: 1,
-      backgroundColor: 'rgba(0, 0, 0, 0.75)',
-      justifyContent: 'flex-end',
-    },
-    modalSheet: {
-      backgroundColor: Colors.background.canvas,
-      borderTopLeftRadius: 24,
-      borderTopRightRadius: 24,
-      padding: 20,
-      paddingBottom: 34,
-    },
-    modalHeader: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      justifyContent: 'space-between',
-      marginBottom: 16,
-    },
-    modalTitle: {
-      fontFamily: Typography.bold,
-      fontSize: 18,
-      fontWeight: '800',
-      color: Colors.text.primary,
-    },
-    filterSectionTitle: {
-      fontFamily: Typography.bold,
-      fontSize: 13,
-      color: Colors.text.secondary,
-      marginTop: 12,
-      marginBottom: 8,
-    },
-    filterOptionsGrid: {
-      flexDirection: 'row',
-      flexWrap: 'wrap',
-      gap: 8,
-    },
-    filterOptionChip: {
-      paddingHorizontal: 12,
-      paddingVertical: 7,
-      borderRadius: 10,
-      backgroundColor: Colors.background.surface,
-      borderWidth: 1,
-      borderColor: Colors.border.card,
-    },
-    filterOptionChipActive: {
-      backgroundColor: Colors.primary.accent,
-      borderColor: Colors.primary.accent,
-    },
-    filterOptionText: {
-      fontFamily: Typography.medium,
-      fontSize: 12,
-      color: Colors.text.secondary,
-    },
-    filterOptionTextActive: {
-      fontFamily: Typography.bold,
-      color: '#FFFFFF',
-      fontWeight: '700',
-    },
-    modalFooterRow: {
-      flexDirection: 'row',
-      gap: 12,
-      marginTop: 20,
-    },
-    modalResetBtn: {
-      flex: 1,
-      alignItems: 'center',
-      justifyContent: 'center',
-      paddingVertical: 12,
-      borderRadius: 12,
-      backgroundColor: Colors.background.surface,
-      borderWidth: 1,
-      borderColor: Colors.border.card,
-    },
-    modalResetText: {
-      fontFamily: Typography.bold,
-      fontSize: 13,
-      color: Colors.text.secondary,
-    },
-    modalApplyBtn: {
-      flex: 2,
-      alignItems: 'center',
-      justifyContent: 'center',
-      paddingVertical: 12,
-      borderRadius: 12,
-      backgroundColor: Colors.primary.accent,
-    },
-    modalApplyText: {
-      fontFamily: Typography.bold,
-      fontSize: 13.5,
-      fontWeight: '700',
-      color: '#FFFFFF',
-    },
   });
 }

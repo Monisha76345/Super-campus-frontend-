@@ -1,5 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
-import React, { useEffect, useMemo, useRef } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   Animated,
   Easing,
@@ -13,13 +13,14 @@ import {
 import { ColorTokens } from '@/constants/colors';
 import { useAppTheme } from '@/theme/app-theme';
 
-import { SportsBooking, SportType } from '@/features/sports/types/sports.types';
+import { sportTypeSchema } from '@/features/sports/schemas/sports.schema';
+import type { SportsBooking, SportType } from '@/features/sports/types/sports.types';
 
-interface BookingSuccessAnimationModalProps {
+type BookingSuccessAnimationModalProps = {
   visible: boolean;
   booking: SportsBooking | null;
   onProceedToPass: () => void;
-}
+};
 
 export function BookingSuccessAnimationModal({
   visible,
@@ -31,20 +32,20 @@ export function BookingSuccessAnimationModal({
   const styles = useMemo(() => createStyles(Colors, isDark), [Colors, isDark]);
 
   // Motion Values
-  const ballTranslateX = useRef(new Animated.Value(-90)).current;
-  const ballTranslateY = useRef(new Animated.Value(110)).current;
-  const ballScale = useRef(new Animated.Value(0.9)).current;
-  const ballRotate = useRef(new Animated.Value(0)).current;
-  const netWiggle = useRef(new Animated.Value(1)).current;
-  const racquetRotate = useRef(new Animated.Value(-30)).current;
+  const ballTranslateX = useState(() => new Animated.Value(-90))[0];
+  const ballTranslateY = useState(() => new Animated.Value(110))[0];
+  const ballScale = useState(() => new Animated.Value(0.9))[0];
+  const ballRotate = useState(() => new Animated.Value(0))[0];
+  const netWiggle = useState(() => new Animated.Value(1))[0];
+  const racquetRotate = useState(() => new Animated.Value(-30))[0];
 
   // Impact & Confetti
-  const impactScale = useRef(new Animated.Value(0)).current;
-  const impactOpacity = useRef(new Animated.Value(0)).current;
-  const confettiAnim = useRef(new Animated.Value(0)).current;
-  const textSlideAnim = useRef(new Animated.Value(30)).current;
-  const textOpacityAnim = useRef(new Animated.Value(0)).current;
-  const cardScaleAnim = useRef(new Animated.Value(0.85)).current;
+  const impactScale = useState(() => new Animated.Value(0))[0];
+  const impactOpacity = useState(() => new Animated.Value(0))[0];
+  const confettiAnim = useState(() => new Animated.Value(0))[0];
+  const textSlideAnim = useState(() => new Animated.Value(30))[0];
+  const textOpacityAnim = useState(() => new Animated.Value(0))[0];
+  const cardScaleAnim = useState(() => new Animated.Value(0.85))[0];
 
   // Dynamic Sport Detection - NEVER defaults to BASKETBALL for other sports
   const sportType: SportType = useMemo(() => {
@@ -67,7 +68,8 @@ export function BookingSuccessAnimationModal({
     if (fn.includes('table') || fn.includes('ping') || fn.includes('tt')) return 'TABLE_TENNIS';
     if (fn.includes('tennis')) return 'TENNIS';
 
-    return (raw as SportType) || 'BADMINTON';
+    const parsed = sportTypeSchema.safeParse(raw);
+    return parsed.success ? parsed.data : 'BADMINTON';
   }, [booking]);
 
   useEffect(() => {
@@ -387,7 +389,22 @@ export function BookingSuccessAnimationModal({
         triggerBurstAndText();
       });
     }
-  }, [visible, sportType]);
+  }, [
+    visible,
+    sportType,
+    ballRotate,
+    ballScale,
+    ballTranslateX,
+    ballTranslateY,
+    cardScaleAnim,
+    confettiAnim,
+    impactOpacity,
+    impactScale,
+    netWiggle,
+    racquetRotate,
+    textOpacityAnim,
+    textSlideAnim,
+  ]);
 
   if (!booking) return null;
 

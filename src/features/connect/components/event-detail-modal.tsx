@@ -1,7 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
-import React, { useState } from 'react';
+import { useState } from 'react';
 import {
-  Alert,
   Image,
   Modal,
   Platform,
@@ -17,18 +16,17 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ColorTokens } from '@/constants/colors';
 import { Typography } from '@/constants/fonts';
 import { mediaPreviewUrl } from '@/lib/api/media-upload';
+import { useAppAlert } from '@/components/ui';
 import { useAppTheme } from '@/theme/app-theme';
 import { CampusEvent } from '@/features/connect/types/connect.types';
 
-interface EventDetailModalProps {
-  visible: boolean;
-  event: CampusEvent | null;
+type EventDetailModalProps = {
+  event: CampusEvent;
   onClose: () => void;
   onRegister?: (event: CampusEvent) => void;
-}
+};
 
 export function EventDetailModal({
-  visible,
   event,
   onClose,
   onRegister,
@@ -39,8 +37,8 @@ export function EventDetailModal({
   const insets = useSafeAreaInsets();
 
   const [isRegistered, setIsRegistered] = useState(false);
+  const { showAlert } = useAppAlert();
 
-  if (!event) return null;
 
   const handleShare = async () => {
     try {
@@ -56,13 +54,14 @@ export function EventDetailModal({
   const handleToggleRegister = () => {
     setIsRegistered((prev) => !prev);
     if (!isRegistered) {
-      Alert.alert(
+      showAlert(
         'RSVP Confirmed! 🎉',
         `You have successfully registered for "${event.title}". A pass has been added to your campus calendar.`,
+        'success',
       );
       onRegister?.(event);
     } else {
-      Alert.alert('RSVP Cancelled', `You have unregistered from "${event.title}".`);
+      showAlert('RSVP Cancelled', `You have unregistered from "${event.title}".`, 'info');
     }
   };
 
@@ -75,7 +74,7 @@ export function EventDetailModal({
 
   return (
     <Modal
-      visible={visible}
+      visible
       animationType="slide"
       presentationStyle="pageSheet"
       onRequestClose={onClose}>

@@ -1,125 +1,37 @@
-export type SportType =
-  | 'BADMINTON'
-  | 'BASKETBALL'
-  | 'PICKLEBALL'
-  | 'TABLE_TENNIS'
-  | 'FOOTBALL'
-  | 'TENNIS'
-  | 'CRICKET'
-  | 'OTHER';
+import type { z } from 'zod';
 
+import type {
+  callOffFormSchema,
+  createBookingPayloadSchema,
+  facilityTimingFormSchema,
+  reopenFormSchema,
+  slotAvailabilityResponseSchema,
+  slotAvailabilitySchema,
+  sportsBookingPlayerSchema,
+  sportsBookingSchema,
+  sportsFacilityClosureSchema,
+  sportsFacilitySchema,
+  sportTypeSchema,
+  venueTypeSchema,
+} from '@/features/sports/schemas/sports.schema';
 
-export type VenueType = 'INDOOR' | 'OUTDOOR';
+export type SportType = z.infer<typeof sportTypeSchema>;
+export type VenueType = z.infer<typeof venueTypeSchema>;
+export type SportsFacility = z.infer<typeof sportsFacilitySchema>;
+export type SlotAvailability = z.infer<typeof slotAvailabilitySchema>;
+export type SlotAvailabilityResponse = z.infer<typeof slotAvailabilityResponseSchema>;
+export type SportsBookingPlayer = z.infer<typeof sportsBookingPlayerSchema>;
+export type SportsBooking = z.infer<typeof sportsBookingSchema>;
+export type BookingStatus = SportsBooking['status'];
+export type PlayerRole = SportsBookingPlayer['role'];
+export type SportsFacilityClosure = z.infer<typeof sportsFacilityClosureSchema>;
+export type CreateBookingPayload = z.infer<typeof createBookingPayloadSchema>;
+export type AdminCallOffPayload = z.output<typeof callOffFormSchema>;
+export type AdminReopenPayload = z.output<typeof reopenFormSchema>;
+export type AdminUpdateTimingPayload = z.output<typeof facilityTimingFormSchema>;
 
-export type BookingStatus = 'CONFIRMED' | 'CANCELLED' | 'COMPLETED';
-
-export type PlayerRole = 'HOST' | 'PLAYER';
-
-export interface SportsFacility {
-  id: string;
-  campusId: string;
-  name: string;
-  sportType: SportType;
-  venueType: VenueType;
-  location: string;
-  description?: string | null;
-  rules?: string | null;
-  openingTime: string; // "06:00:00"
-  closingTime: string; // "22:00:00"
-  slotDurationMinutes: number;
-  maxPlayers: number;
-  isActive: number;
-}
-
-export interface SlotAvailability {
-  startTime: string; // "18:00:00"
-  endTime: string;   // "19:00:00"
-  status: 'AVAILABLE' | 'BOOKED' | 'BLOCKED' | 'PAST';
-  blockedReason?: string;
-  bookingId?: string;
-  isOpenGame?: boolean;
-  currentPlayers?: number;
-  maxPlayers?: number;
-}
-
-export interface SportsBookingPlayer {
-  id: string;
-  bookingId: string;
-  userId: string;
-  userName: string;
-  userUsn?: string | null;
-  role: PlayerRole;
-  qrToken: string;
-  joinedAt: string;
-}
-
-export interface SportsBooking {
-  id: string;
-  campusId: string;
-  facilityId: string;
-  facilityName?: string;
-  sportType?: SportType | string;
-  venueType?: VenueType | string;
-  location?: string;
-  userId: string;
-  userName: string;
-  userUsn?: string | null;
-  bookingDate: string; // "YYYY-MM-DD"
-  startTime: string;   // "18:00:00"
-  endTime: string;     // "19:00:00"
-  status: BookingStatus;
-  inviteCode: string;
-  isOpenGame: number | boolean;
-  maxPlayers: number;
-  currentPlayersCount: number;
-  notes?: string | null;
-  cancellationReason?: string | null;
-  qrToken: string;
-  myQrToken?: string;
-  myRole?: PlayerRole;
-  players?: SportsBookingPlayer[];
-  createdAt?: string;
-  updatedAt?: string;
-}
-
-export interface CreateBookingPayload {
-  facilityId: string;
-  bookingDate: string;
-  startTime: string;
-  endTime?: string;
-  isOpenGame?: boolean;
-  maxPlayers?: number;
-  notes?: string;
-  teammates?: { userId: string; userName: string; userUsn?: string }[];
-}
-
-export interface SportsFacilityClosure {
-  id: string;
-  campusId: string;
-  facilityId: string;
-  closureDate: string;
-  startTime: string;
-  endTime: string;
-  reason: string;
-  createdAt?: string;
-}
-
-export interface AdminCallOffPayload {
-  facilityId: string; // Specific ID or 'ALL'
-  closureDate: string; // YYYY-MM-DD
-  reason: string;
-  startTime?: string;
-  endTime?: string;
-}
-
-export interface AdminReopenPayload {
-  facilityId: string; // Specific ID or 'ALL'
-  closureDate: string; // YYYY-MM-DD
-}
-
-export interface AdminUpdateTimingPayload {
-  openingTime?: string;
-  closingTime?: string;
-  slotDurationMinutes?: number;
-}
-
+export type FacilityFilters = {
+  sportType?: SportType;
+  venueType?: VenueType;
+  search?: string;
+};

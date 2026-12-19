@@ -1,171 +1,55 @@
-export type ConnectTab = 'events' | 'clubs' | 'internships' | 'jobs';
+import type { z } from 'zod';
 
-export type DirectoryRole = 'Alumni' | 'Students' | 'Faculty' | 'Connections';
+import type { CONNECT_TABS, CONNECT_VIEW_MODES, DIRECTORY_ROLES } from '@/features/connect/constants/connect.constants';
+import type {
+  campusClubSchema,
+  campusEventSchema,
+  campusOpportunitySchema,
+  clubAchievementSchema,
+  clubMemberSchema,
+  clubPostSchema,
+  connectionActionSchema,
+  connectionResultSchema,
+  connectMemberSchema,
+  createClubFormSchema,
+  createEventFormSchema,
+  createOpportunityFormSchema,
+  incomingConnectionRequestSchema,
+  opportunityTypeSchema,
+} from '@/features/connect/schemas/connect.schema';
 
-export interface CampusEvent {
-  id: string;
-  title: string;
-  description: string;
-  venue: string;
-  startsAt: string;
-  endsAt: string;
-  capacity: number | null;
-  registeredCount: number;
-  bannerKey: string | null;
-  bannerUrl?: string | null;
-  status: 'UPCOMING' | 'ONGOING' | 'COMPLETED' | 'CANCELLED';
-  formattedDate: string;
-  formattedTime: string;
-  createdBy: string;
-}
+export type ConnectTab = (typeof CONNECT_TABS)[number];
+export type ConnectViewMode = (typeof CONNECT_VIEW_MODES)[number];
+export type DirectoryRole = (typeof DIRECTORY_ROLES)[number];
+export type OpportunityType = z.infer<typeof opportunityTypeSchema>;
+export type ConnectionAction = z.infer<typeof connectionActionSchema>;
 
-export interface ClubMember {
-  userId: string;
-  fullName: string;
-  clubRole: string;
-  department: string;
-  batch?: string | null;
-  usn?: string | null;
-  initials: string;
-  isLead: boolean;
-}
+export type CampusEvent = z.infer<typeof campusEventSchema>;
+export type ClubMember = z.infer<typeof clubMemberSchema>;
+export type ClubPost = z.infer<typeof clubPostSchema>;
+export type ClubAchievement = z.infer<typeof clubAchievementSchema>;
+export type CampusClub = z.infer<typeof campusClubSchema>;
+export type CampusOpportunity = z.infer<typeof campusOpportunitySchema>;
+export type ConnectMember = z.infer<typeof connectMemberSchema>;
+export type IncomingConnectionRequest = z.infer<typeof incomingConnectionRequestSchema>;
+export type ConnectionResult = z.infer<typeof connectionResultSchema>;
 
-export interface ClubPost {
-  id: string;
-  clubId: string;
-  clubName: string;
-  title?: string;
-  content: string;
-  imageUrl?: string;
-  likes: number;
-  isLiked?: boolean;
-  commentsCount: number;
-  createdAt: string;
-}
-
-export interface ClubAchievement {
-  id: string;
-  clubId: string;
-  title: string;
-  description: string;
-  badgeText: string;
-  date: string;
-  imageUrl?: string;
-}
-
-export interface CampusClub {
-  id: string;
-  name: string;
-  category: string;
-  description: string;
-  overview?: string | null;
-  memberCount: number;
-  bannerKey: string | null;
-  bannerUrl?: string | null;
-  status: string;
-  leadUserId?: string | null;
-  leadName?: string | null;
-  meetingSchedule?: string | null;
-  roomOrVenue?: string | null;
-  contactEmail?: string | null;
-  isJoined?: boolean;
-  members?: ClubMember[];
-  posts?: ClubPost[];
-  achievements?: ClubAchievement[];
-}
-
-export interface CampusOpportunity {
-  id: string;
-  title: string;
-  company: string;
-  type: 'INTERNSHIP' | 'JOB';
-  location: string;
-  stipendOrSalary: string | null;
-  description: string;
-  applyUrl: string | null;
-  deadline: string | null;
-  documentUrl?: string | null;
-  documentName?: string | null;
-  skillsAndEligibility?: string | null;
-  createdBy?: string;
-  creatorName?: string | null;
-  creatorRole?: string | null;
-  creatorPhotoKey?: string | null;
-  creatorEmail?: string | null;
-}
-
-export interface ConnectMember {
-  userId: string;
-  fullName: string;
-  role: string;
-  batch: string | null;
-  department: string | null;
-  initials: string;
-  photoKey: string | null;
-  usn: string | null;
-  program?: string | null;
-  email?: string | null;
-  handle?: string;
-  connectionId?: string | null;
-  connectionStatus?: 'NONE' | 'PENDING' | 'INCOMING_REQUEST' | 'ACCEPTED';
-}
-
-export interface IncomingConnectionRequest {
-  connectionId: string;
-  requesterUserId: string;
-  fullName: string;
-  role: string;
-  department: string | null;
-  batch: string | null;
-  program: string | null;
-  initials: string;
-  handle: string;
-  photoKey: string | null;
-  createdAt: string;
-}
-
-export interface CreateEventPayload {
-  title: string;
-  description: string;
-  venue: string;
-  startsAt: string;
-  endsAt: string;
-  capacity?: number;
-  /** MinIO storage key from document-uploader */
+export type CreateEventPayload = z.output<typeof createEventFormSchema> & {
+  /** Storage key returned by the media uploader. */
   bannerKey?: string;
-}
+};
+export type CreateOpportunityPayload = z.output<typeof createOpportunityFormSchema>;
 
-export interface CreateOpportunityPayload {
-  title: string;
-  company: string;
-  type: 'INTERNSHIP' | 'JOB';
-  location: string;
-  description: string;
-  skillsAndEligibility?: string;
-  stipendOrSalary?: string;
-  deadline?: string;
-  applyUrl?: string;
-  documentUrl?: string;
-  documentName?: string;
-}
-
-export interface CreateClubAchievementPayload {
+export type CreateClubAchievementPayload = {
   title: string;
   description?: string;
   badgeText?: string;
   date?: string;
-}
+};
 
-export interface CreateClubPayload {
-  name: string;
-  category: string;
-  description: string;
-  overview?: string;
+export type CreateClubPayload = Omit<z.output<typeof createClubFormSchema>, 'achievements'> & {
   achievements?: CreateClubAchievementPayload[];
-  leadName?: string;
-  meetingSchedule?: string;
-  roomOrVenue?: string;
-  contactEmail?: string;
   bannerKey?: string;
-}
+};
 
+export type MemberFilters = { role?: string; batch?: string; query?: string };

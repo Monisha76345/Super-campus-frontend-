@@ -1,31 +1,23 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import {
-  ActivityIndicator,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Text,
-  View,
-} from 'react-native';
+import { useMemo, useState } from 'react';
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { ColorTokens } from '@/constants/colors';
+import { useAppAlert } from '@/components/ui';
+import type { ColorTokens } from '@/constants/colors';
 import { Typography } from '@/constants/fonts';
+import { useChatActions } from '@/features/chat';
+import { useConnectActions } from '@/features/connect/hooks/use-connect-actions';
+import { useMemberProfile } from '@/features/connect/hooks/use-connect-members';
+import type { ConnectionAction, ConnectMember } from '@/features/connect/types/connect.types';
+import { errorMessage } from '@/lib/api/error-message';
 import { useAppTheme } from '@/theme/app-theme';
-import { startDirectChatApi } from '@/features/chat';
-import {
-  fetchMemberProfileApi,
-  sendConnectionRequestApi,
-  respondConnectionRequestApi,
-} from '@/features/connect/api/connect-api';
-import { ConnectMember } from '@/features/connect/types/connect.types';
 
-interface MemberProfileScreenProps {
+type ConnectionStatus = NonNullable<ConnectMember['connectionStatus']>;
+
+type MemberProfileScreenProps = {
   member: ConnectMember;
-  token: string;
-  tenantId: string;
   onBack: () => void;
   onStartChat?: (recipient: {
     userId: string;
@@ -33,88 +25,52 @@ interface MemberProfileScreenProps {
     initials: string;
     department?: string | null;
   }) => void;
-}
+};
 
-export function MemberProfileScreen({
-  member: initialMember,
-  token,
-  tenantId,
-  onBack,
-  onStartChat,
-}: MemberProfileScreenProps) {
+export function MemberProfileScreen({ member: initialMember, onBack, onStartChat }: MemberProfileScreenProps) {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { scheme, colors: Colors } = useAppTheme();
   const isDark = scheme === 'dark';
   const styles = useMemo(() => createStyles(Colors, isDark), [Colors, isDark]);
+  const { showAlert } = useAppAlert();
+  const { startDirect } = useChatActions();
+  const { sendConnectionRequest, respondToRequest } = useConnectActions();
 
-  const [member, setMember] = useState<ConnectMember>(initialMember);
-  const [connectionStatus, setConnectionStatus] = useState<
-    'NONE' | 'PENDING' | 'INCOMING_REQUEST' | 'ACCEPTED'
-  >(initialMember.connectionStatus || 'NONE');
-  const [connecting, setConnecting] = useState(false);
-  const [responding, setResponding] = useState(false);
-  const [messaging, setMessaging] = useState(false);
-  const [refreshing, setRefreshing] = useState(false);
-
-  // Load fresh dynamic details for this member
-  const loadDynamicProfile = useCallback(async () => {
-    if (!token || !tenantId || !member.userId) return;
-    setRefreshing(true);
-    try {
-      const data = await fetchMemberProfileApi(token, tenantId, member.userId);
-      setMember(data);
-      if (data.connectionStatus) {
-        setConnectionStatus(data.connectionStatus);
-      }
-    } catch {
-      // Fallback silently to initialMember props
-    } finally {
-      setRefreshing(false);
-    }
-  }, [token, tenantId, member.userId]);
-
-  useEffect(() => {
-    loadDynamicProfile();
-  }, [loadDynamicProfile]);
+  const profile = useMemberProfile(initialMember.userId);
+  const member = profile.data ?? initialMember;
+  const [statusOverride, setStatusOverride] = useState<ConnectionStatus | null>(null);
+  const connectionStatus: ConnectionStatus = statusOverride ?? member.connectionStatus ?? 'NONE';
+  const connecting = sendConnectionRequest.isPending;
+  const responding = respondToRequest.isPending;
+  const messaging = startDirect.isPending;
+  const refreshing = profile.isLoading || profile.isRefreshing;
+  const loadDynamicProfile = profile.refetch;
 
   const handleSendConnect = async () => {
     if (connecting || connectionStatus !== 'NONE') return;
-    setConnecting(true);
     try {
-      await sendConnectionRequestApi(token, tenantId, member.userId);
-      setConnectionStatus('PENDING');
+      await sendConnectionRequest.mutate(member.userId);
+      setStatusOverride('PENDING');
     } catch (err) {
-      console.error('Failed to send connection request:', err);
-      setConnectionStatus('NONE');
-    } finally {
-      setConnecting(false);
+      showAlert('Error', errorMessage(err, 'Could not send connection request.'), 'error');
     }
   };
 
-  const handleRespondRequest = async (action: 'ACCEPT' | 'DECLINE') => {
+  const handleRespondRequest = async (action: ConnectionAction) => {
     if (responding) return;
-    setResponding(true);
-    const targetConnId = member.connectionId;
     try {
-      if (targetConnId) {
-        await respondConnectionRequestApi(token, tenantId, targetConnId, action);
-      }
-      setConnectionStatus(action === 'ACCEPT' ? 'ACCEPTED' : 'NONE');
+      if (member.connectionId) await respondToRequest.mutate(member.connectionId, action);
+      setStatusOverride(action === 'ACCEPT' ? 'ACCEPTED' : 'NONE');
     } catch (err) {
-      console.warn('Failed to respond to connection request:', err);
-    } finally {
-      setResponding(false);
+      showAlert('Error', errorMessage(err, 'Could not respond to request.'), 'error');
     }
   };
 
   const handleOpenChat = async () => {
     if (messaging) return;
-    setMessaging(true);
     try {
-      if (token && tenantId) {
-        await startDirectChatApi(token, tenantId, member.userId);
-      }
+      await startDirect.mutate(member.userId);
       if (onStartChat) {
         onStartChat({
           userId: member.userId,
@@ -133,8 +89,6 @@ export function MemberProfileScreen({
       }
     } catch {
       router.push('/inbox');
-    } finally {
-      setMessaging(false);
     }
   };
 

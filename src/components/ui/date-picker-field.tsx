@@ -2,17 +2,18 @@ import { Ionicons } from '@expo/vector-icons';
 import React, { useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
+import type { ColorTokens } from '@/constants/colors';
 import { Typography } from '@/constants/fonts';
 import { useColors } from '@/theme/app-theme';
 import { CalendarPickerModal } from '@/components/ui/calendar-picker-modal';
 
-interface DatePickerFieldProps {
+type DatePickerFieldProps = {
   label: string;
   value?: string | null;
   placeholder?: string;
   onChangeDate: (dateStr: string) => void;
   disabled?: boolean;
-}
+};
 
 export function DatePickerField({
   label,
@@ -68,7 +69,7 @@ export function DatePickerField({
   );
 }
 
-function createStyles(Colors: any) {
+function createStyles(Colors: ColorTokens) {
   return StyleSheet.create({
     container: {
       marginBottom: 12,

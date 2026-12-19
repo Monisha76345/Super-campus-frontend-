@@ -9,13 +9,16 @@ import {
   View,
 } from 'react-native';
 
-import { ColorTokens } from '@/constants/colors';
-import { Typography } from '@/constants/fonts';
-import { useAppTheme } from '@/theme/app-theme';
-import { CommunityPost } from '@/features/community/types/community.types';
 import { PostVideoPlayer } from '@/components/ui';
+import type { ColorTokens } from '@/constants/colors';
+import { Typography } from '@/constants/fonts';
+import type { CommunityPost } from '@/features/community/types/community.types';
+import { useAppTheme } from '@/theme/app-theme';
 
-interface PostCardProps {
+const DOUBLE_TAP_DELAY_MS = 320;
+const currentTimeMs = () => Date.now();
+
+type PostCardProps = {
   post: CommunityPost;
   currentUserId?: string;
   isAdmin?: boolean;
@@ -47,8 +50,8 @@ export function PostCard({
 
   // Double tap to like handling & animation
   const lastTapRef = useRef<number>(0);
-  const heartScale = useRef(new Animated.Value(0)).current;
-  const heartOpacity = useRef(new Animated.Value(0)).current;
+  const heartScale = useState(() => new Animated.Value(0))[0];
+  const heartOpacity = useState(() => new Animated.Value(0))[0];
 
   const triggerDoubleTapHeart = () => {
     if (!post.isLikedByMe) {
@@ -76,9 +79,8 @@ export function PostCard({
   };
 
   const handleCardPress = () => {
-    const now = Date.now();
-    const DOUBLE_TAP_DELAY = 320;
-    if (now - lastTapRef.current < DOUBLE_TAP_DELAY) {
+    const now = currentTimeMs();
+    if (now - lastTapRef.current < DOUBLE_TAP_DELAY_MS) {
       triggerDoubleTapHeart();
       lastTapRef.current = 0;
     } else {

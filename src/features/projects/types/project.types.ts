@@ -1,107 +1,43 @@
-export type ProjectStatus = 'OPEN' | 'ACTIVE' | 'COMPLETED' | 'ARCHIVED';
+import type { z } from 'zod';
 
-export type ProjectCategory =
-  | 'Academic'
-  | 'Hackathon'
-  | 'Startup'
-  | 'Research'
-  | 'Social impact'
-  | 'Open source';
+import type {
+  applicationFormSchema,
+  fundingFormSchema,
+  fundingTypeSchema,
+  fundProjectResultSchema,
+  projectApplicationSchema,
+  projectCategorySchema,
+  projectContributionSchema,
+  projectDocumentSchema,
+  projectMediaItemSchema,
+  projectSchema,
+  projectStageSchema,
+  projectStatusSchema,
+  projectSupportItemSchema,
+  projectSupportTypeSchema,
+  projectVisibilitySchema,
+} from '@/features/projects/schemas/project.schema';
 
-export type ProjectStage =
-  | 'Idea'
-  | 'Planning'
-  | 'Prototype'
-  | 'In Progress'
-  | 'Completed';
+export type ProjectStatus = z.infer<typeof projectStatusSchema>;
+export type ProjectCategory = z.infer<typeof projectCategorySchema>;
+export type ProjectStage = z.infer<typeof projectStageSchema>;
+export type ProjectSupportType = z.infer<typeof projectSupportTypeSchema>;
+export type ProjectVisibility = z.infer<typeof projectVisibilitySchema>;
+export type FundingType = z.infer<typeof fundingTypeSchema>;
+export type ProjectSupportItem = z.infer<typeof projectSupportItemSchema>;
+export type ProjectMediaItem = z.infer<typeof projectMediaItemSchema>;
+export type ProjectDocument = z.infer<typeof projectDocumentSchema>;
+export type Project = z.infer<typeof projectSchema>;
+export type ProjectContribution = z.infer<typeof projectContributionSchema>;
+export type ProjectApplication = z.infer<typeof projectApplicationSchema>;
+export type FundProjectResult = z.infer<typeof fundProjectResultSchema>;
+export type FundProjectPayload = z.output<typeof fundingFormSchema> & {
+  paymentMethod?: string;
+  orderId?: string;
+};
+export type ApplyToProjectPayload = z.output<typeof applicationFormSchema>;
 
-export type ProjectSupportType =
-  | 'HIRE_STUDENTS'
-  | 'HIRE_MENTOR'
-  | 'COLLEGE_FUNDING'
-  | 'CROWDFUNDING';
-
-export type ProjectVisibility = 'CAMPUS_ONLY' | 'PUBLIC';
-
-export interface ProjectSupportItem {
-  id?: string;
-  serviceType: ProjectSupportType;
-  rolesNeeded?: string | null;
-  numberOfStudents?: string | null;
-  commitment?: string | null;
-  preferredSkills?: string | null;
-  mentorDomain?: string | null;
-  fundingDetails?: string | null;
-}
-
-export interface ProjectMediaItem {
-  id?: string;
-  mediaType: string;
-  fileUrl: string;
-  fileName?: string | null;
-}
-
-export interface ProjectContribution {
-  id: string;
-  projectId: string;
-  contributorName: string;
-  contributorRole?: string | null;
-  fundingType: 'COLLEGE_FUNDING' | 'CROWDFUNDING';
-  amount: number;
-  paymentMethod: string;
-  transactionId: string;
-  paymentStatus: 'PENDING' | 'VERIFIED' | 'FAILED';
-  createdAt: string;
-}
-
-export interface ProjectApplication {
-  id: string;
-  projectId: string;
-  applicantName: string;
-  applicantRole?: string | null;
-  applicantUsn?: string | null;
-  roleApplied: string;
-  message?: string | null;
-  status: 'PENDING' | 'ACCEPTED' | 'REJECTED';
-  createdAt: string;
-}
-
-export interface Project {
-  id: string;
-  campusId: string;
-  creatorId: string;
-  creatorName?: string | null;
-  creatorUsn?: string | null;
-  creatorRole?: string | null;
-  creatorDepartment?: string | null;
-  creatorEmployeeId?: string | null;
-  creatorBatch?: string | null;
-  title: string;
-  shortDescription: string;
-  moreDetails?: string | null;
-  category: ProjectCategory;
-  stage: ProjectStage;
-  status: ProjectStatus;
-  duration: string;
-  location: string;
-  visibility: ProjectVisibility;
-  bannerUrl?: string | null;
-  fundingTarget?: number;
-  fundingRaised?: number;
-  backersCount?: number;
-  skills: string[];
-  supportNeeds: ProjectSupportItem[];
-  media: ProjectMediaItem[];
-  pdfDocument?: {
-    name: string;
-    size?: number;
-    uri: string;
-  } | null;
-  createdAt: string;
-  updatedAt: string;
-}
-
-export interface CreateProjectPayload {
+export type CreateProjectPayload = {
   title: string;
   shortDescription: string;
   moreDetails?: string;
@@ -114,9 +50,15 @@ export interface CreateProjectPayload {
   skills?: string[];
   supportNeeds?: ProjectSupportItem[];
   bannerUrl?: string;
-  pdfDocument?: {
-    name: string;
-    size?: number;
-    uri: string;
-  } | null;
-}
+  pdfDocument?: ProjectDocument | null;
+};
+
+export type ProjectFilterParams = {
+  status?: ProjectStatus;
+  category?: ProjectCategory;
+  search?: string;
+  mine?: boolean;
+  domain?: string;
+  supportOffered?: string;
+  supportRequired?: string;
+};

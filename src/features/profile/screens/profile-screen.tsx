@@ -2,10 +2,9 @@ import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
 import * as ImagePicker from 'expo-image-picker';
 import { useRouter } from 'expo-router';
-import { ComponentProps, useCallback, useEffect, useMemo, useState } from 'react';
+import { type ComponentProps, useEffect, useMemo, useRef, useState } from 'react';
 import {
     ActivityIndicator,
-    Alert,
     Modal,
     Pressable,
     ScrollView,
@@ -17,16 +16,25 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { DatePickerField, openGlobalImageCropper } from '@/components/ui';
-import { ColorTokens } from '@/constants/colors';
+import { DatePickerField, openGlobalImageCropper, useAppAlert } from '@/components/ui';
+import type { ColorTokens } from '@/constants/colors';
 import { Typography } from '@/constants/fonts';
 import { CsvDirectoryImportModal } from '@/features/admin';
-import { useAuthSession } from '@/features/auth';
+import { useAuthSession, useSessionAuth, useAuthedImageSource } from '@/features/auth';
+import { errorMessage } from '@/lib/api/error-message';
+import { firstIssueMessage } from '@/lib/validation/field-errors';
 import { openTab } from '@/lib/navigation/app-navigation';
 import { AppBottomTabs } from '@/layouts';
 import { useAppTheme } from '@/theme/app-theme';
 
-import { profileApi } from '@/features/profile/api/profile-api';
+import { useMyProfile } from '@/features/profile/hooks/use-my-profile';
+import { useProfileEdits } from '@/features/profile/hooks/use-profile-edits';
+import {
+    educationFormSchema,
+    experienceFormSchema,
+    profileDetailsFormSchema,
+    skillFormSchema,
+} from '@/features/profile/schemas/profile.schema';
 import { profilePhotoUri } from '@/lib/api/media-upload';
 import { ProfileVisibility, ResidencyStatus } from '@/features/profile/constants/profile.constants';
 import {
@@ -40,12 +48,15 @@ import {
     visibilityLabel,
 } from '@/features/profile/utils/profile-labels';
 import { SUGGESTED_SKILLS } from '@/features/profile/constants/suggested-skills.constants';
-import { CampusProfile, EducationInput, ExperienceInput } from '@/features/profile/types/profile.types';
+import type { CampusProfile, EducationInput, ExperienceInput } from '@/features/profile/types/profile.types';
 
 type Sheet = 'edit' | 'theme' | 'education' | 'experience' | 'photo' | null;
 
 const EMPTY_EDUCATION: EducationInput = { school: '', degree: '', visibility: ProfileVisibility.Campus };
 const EMPTY_EXPERIENCE: ExperienceInput = { employer: '', title: '', current: false, visibility: ProfileVisibility.Public };
+
+const PHOTO_PROMPT_DELAY_MS = 600;
+const PHOTO_QUALITY = 0.9;
 
 const DEFAULT_COVER_URI =
   'https://images.unsplash.com/photo-1541339907198-e08756dedf3f?q=80&w=1200&auto=format&fit=crop';
@@ -61,10 +72,17 @@ export function ProfileScreen() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
   const { user, isReady, signOut } = useAuthSession();
-  const [profile, setProfile] = useState<CampusProfile | null>(null);
-  const [loading, setLoading] = useState(true);
+  const session = useSessionAuth();
+  const imageSource = useAuthedImageSource();
+  const { showAlert } = useAppAlert();
+  const profileResource = useMyProfile();
+  const edits = useProfileEdits();
+  const profile = profileResource.data ?? null;
+  const loading = !isReady || profileResource.isLoading;
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [actionError, setError] = useState<string | null>(null);
+  const error =
+    actionError ?? profileResource.error ?? (isReady && !session ? 'Sign in to open your campus profile.' : null);
   const [sheet, setSheet] = useState<Sheet>(null);
   const [draft, setDraft] = useState<CampusProfile | null>(null);
   const [educationDraft, setEducationDraft] = useState<EducationInput>(EMPTY_EDUCATION);
@@ -73,103 +91,47 @@ export function ProfileScreen() {
   const [editingExperienceId, setEditingExperienceId] = useState<string | null>(null);
   const [skillDraft, setSkillDraft] = useState('');
   const [showCsvModal, setShowCsvModal] = useState(false);
-  const [photoPromptShown, setPhotoPromptShown] = useState(false);
+  const photoPromptShown = useRef(false);
 
   const role = (user?.role || '').toLowerCase();
   const isAdmin = role === 'admin' || role === 'campus_admin' || role === 'superadmin';
-
-  const token = user?.token;
-  const tenantId = user?.tenantId;
-  const auth = token && tenantId ? { token, tenantId } : null;
+  const auth = session;
 
   const handleLogout = () => {
-    Alert.alert(
-      'Log Out',
-      'Are you sure you want to log out of Supercampus?',
-      [
-        { text: 'Cancel', style: 'cancel' },
-        {
-          text: 'Log Out',
-          style: 'destructive',
-          onPress: async () => {
-            try {
-              await signOut();
-              router.replace('/(auth)/login');
-            } catch (err) {
-              Alert.alert('Error', 'Could not log out. Please try again.');
-            }
-          },
+    showAlert('Log Out', 'Are you sure you want to log out of Supercampus?', 'warning', [
+      { text: 'Cancel', style: 'cancel' },
+      {
+        text: 'Log Out',
+        style: 'destructive',
+        onPress: async () => {
+          try {
+            await signOut();
+            router.replace('/(auth)/login');
+          } catch {
+            showAlert('Error', 'Could not log out. Please try again.', 'error');
+          }
         },
-      ],
-      { cancelable: true },
-    );
+      },
+    ]);
   };
 
-  const load = useCallback(async () => {
-    if (!isReady) {
-      return;
-    }
-    if (!token || !tenantId) {
-      setLoading(false);
-      setError('Sign in to open your campus profile.');
-      return;
-    }
-    setError(null);
-    try {
-      const res = await profileApi.getMine({ token, tenantId });
-
-      // Apply all available details in the starting itself from directory & session
-      const [first, ...rest] = (user?.fullName || '').trim().split(/\s+/);
-      const enriched: CampusProfile = {
-        ...res,
-        firstName: res.firstName || first || null,
-        lastName: res.lastName || (rest.length ? rest.join(' ') : null),
-        collegeEmail: res.collegeEmail || user?.email || '',
-        department: res.department || (user as any)?.department || 'Computer Science & Engineering',
-        batch: res.batch || (user as any)?.batch || (res.graduationYear ? String(res.graduationYear) : '2025'),
-        role: res.role || user?.role || 'STUDENT',
-        residency:
-          res.residency !== ResidencyStatus.NotSet
-            ? res.residency
-            : user?.hostelite
-              ? ResidencyStatus.HostelResident
-              : ResidencyStatus.DayScholar,
-        graduationYear: res.graduationYear || (res.batch ? Number(res.batch) : 2025),
-        bio:
-          res.bio ||
-          `${res.role || user?.role || 'Student'} at ${user?.campusName || 'Campus'} · ${res.department || (user as any)?.department || 'Engineering'}`,
-      };
-
-      setProfile(enriched);
-
-      // Prompt mandatory profile photo if missing on first load
-      if (!enriched.photoKey && !photoPromptShown) {
-        setPhotoPromptShown(true);
-        setTimeout(() => {
-          setSheet('photo');
-        }, 600);
-      }
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'Profile could not be loaded');
-    } finally {
-      setLoading(false);
-    }
-  }, [token, tenantId, isReady, user, photoPromptShown]);
-
+  // A profile photo is mandatory: prompt for one once, shortly after a photo-less profile loads.
   useEffect(() => {
-    load().catch(() => undefined);
-  }, [load]);
+    if (!profile || profile.photoKey || photoPromptShown.current) return;
+    photoPromptShown.current = true;
+    const prompt = setTimeout(() => setSheet('photo'), PHOTO_PROMPT_DELAY_MS);
+    return () => clearTimeout(prompt);
+  }, [profile]);
 
   const run = async (work: () => Promise<CampusProfile>) => {
     setBusy(true);
     setError(null);
     try {
       const next = await work();
-      setProfile(next);
+      profileResource.setData(next);
       return next;
     } catch (cause) {
-      const msg = cause instanceof Error ? cause.message : 'Could not save';
-      setError(msg);
+      setError(errorMessage(cause, 'Could not save'));
       throw cause;
     } finally {
       setBusy(false);
@@ -189,7 +151,7 @@ export function ProfileScreen() {
       setError(source === 'camera' ? 'Camera access is needed to take a profile photo.' : 'Photo access is needed to choose a profile image.');
       return;
     }
-    const options = { mediaTypes: ['images'] as ImagePicker.MediaType[], allowsEditing: false, quality: 0.9 };
+    const options: ImagePicker.ImagePickerOptions = { mediaTypes: ['images'], allowsEditing: false, quality: PHOTO_QUALITY };
     const picked = source === 'camera' ? await ImagePicker.launchCameraAsync(options) : await ImagePicker.launchImageLibraryAsync(options);
     const asset = picked.assets?.[0];
     if (picked.canceled || !asset) {
@@ -200,7 +162,7 @@ export function ProfileScreen() {
       aspect: [1, 1],
       title: 'Crop Profile Photo',
       onCrop: async (croppedUri) => {
-        const updated = await run(() => profileApi.uploadPhoto(auth, croppedUri, asset.mimeType));
+        const updated = await run(() => edits.uploadPhoto.mutate(croppedUri, asset.mimeType));
         if (draft && updated) {
           setDraft((prev) => (prev ? { ...prev, photoKey: updated.photoKey, photoDocumentId: updated.photoDocumentId } : null));
         }
@@ -213,91 +175,69 @@ export function ProfileScreen() {
       return;
     }
 
-    // Mandatory Profile Photo validation
     if (!draft.photoKey && !profile?.photoKey) {
-      Alert.alert(
+      showAlert(
         'Profile Photo Mandatory',
         'A profile photo is mandatory. Please take a photo with your camera or select one from your gallery before saving.',
+        'warning',
         [
-          { text: 'Take Photo', onPress: () => pickPhoto('camera') },
-          { text: 'Choose from Gallery', onPress: () => pickPhoto('library') },
           { text: 'Cancel', style: 'cancel' },
+          { text: 'Take Photo', onPress: () => pickPhoto('camera') },
         ],
       );
       return;
     }
 
-    if (!draft.firstName?.trim() || !draft.lastName?.trim()) {
-      Alert.alert('Required Fields', 'First name and last name are required.');
+    const parsed = profileDetailsFormSchema.safeParse({
+      firstName: draft.firstName ?? '',
+      lastName: draft.lastName ?? '',
+      usn: draft.usn ?? '',
+    });
+    if (!parsed.success) {
+      setError(firstIssueMessage(parsed.error));
       return;
     }
 
-    if (!draft.usn?.trim()) {
-      Alert.alert('Required Fields', 'USN / Student ID is required.');
-      return;
-    }
-
-    const year = draft.graduationYear ?? undefined;
     run(() =>
-      profileApi.updateMine(auth, {
-        firstName: draft.firstName ?? '',
-        lastName: draft.lastName ?? '',
+      edits.updateDetails.mutate({
+        firstName: parsed.data.firstName,
+        lastName: parsed.data.lastName,
         handle: draft.handle ?? '',
-        graduationYear: year,
+        graduationYear: draft.graduationYear ?? undefined,
         visibility: draft.visibility,
         residency: draft.residency,
         bio: draft.bio ?? '',
         department: draft.department ?? undefined,
         batch: draft.batch ?? undefined,
-        usn: draft.usn ?? undefined,
+        usn: parsed.data.usn,
         collegeEmail: draft.collegeEmail ?? undefined,
       }),
     )
       .then(() => {
         setSheet(null);
-        Alert.alert('Profile Saved', 'Your profile details and verified photo have been successfully applied.');
+        showAlert('Profile Saved', 'Your profile details and verified photo have been successfully applied.', 'success');
       })
-      .catch((err) => {
-        Alert.alert('Could Not Save', err instanceof Error ? err.message : 'Could not save profile.');
+      .catch((err: unknown) => {
+        showAlert('Could Not Save', errorMessage(err, 'Could not save profile.'), 'error');
       });
   };
 
   const saveEducation = () => {
-    if (!auth || !educationDraft.school.trim() || !educationDraft.degree.trim()) {
-      Alert.alert('Required Fields', 'School and degree are required.');
-      return;
-    }
-    const start = educationDraft.startDate?.trim();
-    const end = educationDraft.endDate?.trim();
-    if (start && !/^\d{4}-\d{2}-\d{2}$/.test(start)) {
-      Alert.alert('Invalid Date', 'Start date must be formatted YYYY-MM-DD. Please pick it using the calendar.');
-      return;
-    }
-    if (end && !/^\d{4}-\d{2}-\d{2}$/.test(end)) {
-      Alert.alert('Invalid Date', 'End date must be formatted YYYY-MM-DD. Please pick it using the calendar.');
+    if (!auth) return;
+    const parsed = educationFormSchema.safeParse(educationDraft);
+    if (!parsed.success) {
+      setError(firstIssueMessage(parsed.error));
       return;
     }
 
-    const payload = {
-      school: educationDraft.school.trim(),
-      degree: educationDraft.degree.trim(),
-      visibility: educationDraft.visibility,
-      ...(start ? { startDate: start } : {}),
-      ...(end ? { endDate: end } : {}),
-    };
-
-    run(() =>
-      editingEducationId
-        ? profileApi.updateEducation(auth, editingEducationId, payload)
-        : profileApi.addEducation(auth, payload),
-    )
+    run(() => edits.saveEducation.mutate(editingEducationId, parsed.data))
       .then(() => {
         setEditingEducationId(null);
         setEducationDraft(EMPTY_EDUCATION);
         setSheet(null);
       })
-      .catch((err) => {
-        Alert.alert('Could Not Save', err?.message || 'Failed to save education record.');
+      .catch((err: unknown) => {
+        showAlert('Could Not Save', errorMessage(err, 'Failed to save education record.'), 'error');
       });
   };
 
@@ -314,42 +254,21 @@ export function ProfileScreen() {
   };
 
   const saveExperience = () => {
-    if (!auth || !experienceDraft.employer.trim() || !experienceDraft.title.trim()) {
-      Alert.alert('Required Fields', 'Employer and title are required.');
-      return;
-    }
-    const start = experienceDraft.startDate?.trim();
-    const end = experienceDraft.endDate?.trim();
-    if (start && !/^\d{4}-\d{2}-\d{2}$/.test(start)) {
-      Alert.alert('Invalid Date', 'Start date must be formatted YYYY-MM-DD. Please pick it using the calendar.');
-      return;
-    }
-    if (!experienceDraft.current && end && !/^\d{4}-\d{2}-\d{2}$/.test(end)) {
-      Alert.alert('Invalid Date', 'End date must be formatted YYYY-MM-DD. Please pick it using the calendar.');
+    if (!auth) return;
+    const parsed = experienceFormSchema.safeParse(experienceDraft);
+    if (!parsed.success) {
+      setError(firstIssueMessage(parsed.error));
       return;
     }
 
-    const payload = {
-      employer: experienceDraft.employer.trim(),
-      title: experienceDraft.title.trim(),
-      current: experienceDraft.current,
-      visibility: experienceDraft.visibility,
-      ...(start ? { startDate: start } : {}),
-      ...(experienceDraft.current || !end ? {} : { endDate: end }),
-    };
-
-    run(() =>
-      editingExperienceId
-        ? profileApi.updateExperience(auth, editingExperienceId, payload)
-        : profileApi.addExperience(auth, payload),
-    )
+    run(() => edits.saveExperience.mutate(editingExperienceId, parsed.data))
       .then(() => {
         setEditingExperienceId(null);
         setExperienceDraft(EMPTY_EXPERIENCE);
         setSheet(null);
       })
-      .catch((err) => {
-        Alert.alert('Could Not Save', err?.message || 'Failed to save experience record.');
+      .catch((err: unknown) => {
+        showAlert('Could Not Save', errorMessage(err, 'Failed to save experience record.'), 'error');
       });
   };
 
@@ -367,10 +286,11 @@ export function ProfileScreen() {
   };
 
   const addSkill = (name: string) => {
-    if (!auth || !name.trim()) {
+    const parsed = skillFormSchema.safeParse(name);
+    if (!auth || !parsed.success) {
       return;
     }
-    run(() => profileApi.addSkill(auth, name.trim()))
+    run(() => edits.addSkill.mutate(parsed.data))
       .then(() => setSkillDraft(''))
       .catch(() => undefined);
   };
@@ -422,7 +342,7 @@ export function ProfileScreen() {
               <Pressable
                 accessibilityRole="button"
                 accessibilityLabel="Refresh"
-                onPress={() => load()}
+                onPress={() => void profileResource.refetch()}
                 style={styles.heroActionBtn}>
                 <Ionicons name="refresh" size={19} color="#FFFFFF" />
               </Pressable>
@@ -438,13 +358,7 @@ export function ProfileScreen() {
               style={[styles.avatarWrap, !profile?.photoKey && styles.avatarMissingPhoto]}>
               {photoUri && auth ? (
                 <Image
-                  source={{
-                    uri: photoUri,
-                    headers: {
-                      Authorization: `Bearer ${auth.token}`,
-                      'X-Tenant-Id': auth.tenantId,
-                    },
-                  }}
+                  source={imageSource(photoUri)}
                   style={styles.avatarImage}
                 />
               ) : (
@@ -641,7 +555,7 @@ export function ProfileScreen() {
                         hitSlop={8}
                         accessibilityRole="button"
                         accessibilityLabel="Remove education"
-                        onPress={() => auth && run(() => profileApi.removeEducation(auth, item.id))}
+                        onPress={() => auth && run(() => edits.removeEducation.mutate(item.id))}
                         style={styles.entryActionBtn}>
                         <Ionicons name="trash-outline" size={16} color={Colors.text.secondary} />
                       </Pressable>
@@ -694,7 +608,7 @@ export function ProfileScreen() {
                         hitSlop={8}
                         accessibilityRole="button"
                         accessibilityLabel="Remove experience"
-                        onPress={() => auth && run(() => profileApi.removeExperience(auth, item.id))}
+                        onPress={() => auth && run(() => edits.removeExperience.mutate(item.id))}
                         style={styles.entryActionBtn}>
                         <Ionicons name="trash-outline" size={16} color={Colors.text.secondary} />
                       </Pressable>
@@ -723,7 +637,7 @@ export function ProfileScreen() {
                     <Text style={styles.skillPillText}>{skill.name}</Text>
                     <Pressable
                       hitSlop={8}
-                      onPress={() => auth && run(() => profileApi.removeSkill(auth, skill.id))}>
+                      onPress={() => auth && run(() => edits.removeSkill.mutate(skill.id))}>
                       <Ionicons name="close" size={13} color={Colors.text.secondary} />
                     </Pressable>
                   </View>
@@ -842,13 +756,7 @@ export function ProfileScreen() {
               <View style={[styles.editAvatarWrap, !draft?.photoKey && styles.editAvatarWrapMissing]}>
                 {photoUri && auth ? (
                   <Image
-                    source={{
-                      uri: photoUri,
-                      headers: {
-                        Authorization: `Bearer ${auth.token}`,
-                        'X-Tenant-Id': auth.tenantId,
-                      },
-                    }}
+                    source={imageSource(photoUri)}
                     style={styles.editAvatarImage}
                   />
                 ) : (

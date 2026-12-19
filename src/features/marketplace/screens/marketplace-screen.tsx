@@ -1,6 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import {
   FlatList,
   Modal,
@@ -14,9 +14,9 @@ import {
   View,
 } from 'react-native';
 
-import { ColorTokens } from '@/constants/colors';
+import type { ColorTokens } from '@/constants/colors';
 import { Typography } from '@/constants/fonts';
-import { AppMessageModal, AppMessageType, LogoLoader } from '@/components/ui';
+import { LogoLoader, useAppAlert } from '@/components/ui';
 import { useAuthSession } from '@/features/auth';
 import { useColors } from '@/theme/app-theme';
 
@@ -24,35 +24,20 @@ import { CampusStoreShop } from '@/features/marketplace/components/campus-store-
 import { CreateListingModal } from '@/features/marketplace/components/create-listing-modal';
 import { MarketplaceDetailModal } from '@/features/marketplace/components/marketplace-detail-modal';
 import { MarketplaceItemCard } from '@/features/marketplace/components/marketplace-item-card';
+import { BUY_SELL_FILTER_CATEGORIES } from '@/features/marketplace/constants/marketplace.constants';
+import { useMarketplaceActions } from '@/features/marketplace/hooks/use-marketplace-actions';
 import {
-  createMarketplaceItemApi,
-  deleteMarketplaceItemApi,
-  fetchMarketplaceItemsApi,
-  fetchMyMarketplaceItemsApi,
-  fetchPendingMarketplaceItemsApi,
-  toggleMarketplaceItemLikeApi,
-  updateMarketplaceItemStatusApi,
-} from '@/features/marketplace/api/marketplace-api';
-import {
+  useBuySellListings,
+  useMyListings,
+  usePendingListings,
+} from '@/features/marketplace/hooks/use-marketplace-listings';
+import type {
   CreateMarketplaceItemPayload,
   MarketplaceCategory,
   MarketplaceItem,
 } from '@/features/marketplace/types/marketplace.types';
-import { uploadMediaBatch } from '@/lib/api/media-upload';
-
-const CATEGORIES: MarketplaceCategory[] = [
-  'All',
-  'Bags & Luggage',
-  'Bicycles',
-  'Books & Study Material',
-  'Clothing & Accessories',
-  'Electronics',
-  'Furniture',
-  'Instruments & Equipment',
-  'Other',
-  'Sports & Fitness',
-  'Stationery',
-];
+import { partitionPhotoUris } from '@/features/marketplace/utils/marketplace-filters';
+import { errorMessage } from '@/lib/api/error-message';
 
 type MarketplaceSection = 'campus_store' | 'buy_sell' | 'my' | 'pending';
 
@@ -62,19 +47,9 @@ export function MarketplaceScreen() {
   const styles = useMemo(() => createStyles(Colors), [Colors]);
   const { user } = useAuthSession();
 
-  const token = user?.token;
-  const tenantId = user?.tenantId || 'nmit';
+  const { showAlert } = useAppAlert();
   const userRole = (user?.role || '').toLowerCase();
-  const userRoles: string[] = Array.isArray((user as any)?.roles)
-    ? (user as any).roles.map((r: string) => String(r).toLowerCase())
-    : [];
-  const isAdmin =
-    userRole === 'admin' ||
-    userRole === 'campus_admin' ||
-    userRole === 'superadmin' ||
-    userRoles.includes('admin') ||
-    userRoles.includes('campus_admin') ||
-    userRoles.includes('superadmin');
+  const isAdmin = userRole === 'admin' || userRole === 'campus_admin' || userRole === 'superadmin';
   const currentUserId = user?.id;
 
   // Active section: 'campus_store' (Amazon/Blinkit) vs 'buy_sell' (OLX) vs 'my' vs 'pending'
@@ -83,314 +58,141 @@ export function MarketplaceScreen() {
   // Independent state for Buy & Sell (Students)
   const [buySellSearch, setBuySellSearch] = useState<string>('');
   const [buySellCategory, setBuySellCategory] = useState<MarketplaceCategory>('All');
-  const [buySellItems, setBuySellItems] = useState<MarketplaceItem[]>([]);
 
-  // My Listings & Pending items
-  const [myItems, setMyItems] = useState<MarketplaceItem[]>([]);
-  const [pendingItems, setPendingItems] = useState<MarketplaceItem[]>([]);
-  const [pendingCount, setPendingCount] = useState<number>(0);
+  const buySellResource = useBuySellListings(buySellCategory, buySellSearch, activeSection === 'buy_sell');
+  const myResource = useMyListings(activeSection === 'my');
+  const pendingResource = usePendingListings(isAdmin);
+  const actions = useMarketplaceActions();
+  const pendingCount = pendingResource.data?.length ?? 0;
 
-  const [loading, setLoading] = useState<boolean>(true);
-  const [refreshing, setRefreshing] = useState<boolean>(false);
+  const sectionResource =
+    activeSection === 'buy_sell' ? buySellResource : activeSection === 'my' ? myResource : pendingResource;
+  const loading = activeSection !== 'campus_store' && sectionResource.isLoading;
+  const [storeRefreshing, setStoreRefreshing] = useState(false);
+  const refreshing = activeSection === 'campus_store' ? storeRefreshing : sectionResource.isRefreshing;
 
   // Overlay loader for screen-level actions
   const [actionLoading, setActionLoading] = useState<boolean>(false);
   const [actionLoadingText, setActionLoadingText] = useState<string>('Processing...');
 
-  // Themed message modal
-  const [modalConfig, setModalConfig] = useState<{
-    visible: boolean;
-    type: AppMessageType;
-    title: string;
-    message: string;
-    onOk?: () => void;
-  }>({
-    visible: false,
-    type: 'info',
-    title: '',
-    message: '',
-  });
-
-  const showModal = (
-    title: string,
-    message: string,
-    type: AppMessageType = 'info',
-    onOk?: () => void,
-  ) => {
-    setModalConfig({ visible: true, title, message, type, onOk });
-  };
-
   // Modals state
   const [createModalVisible, setCreateModalVisible] = useState<boolean>(false);
   const [selectedItem, setSelectedItem] = useState<MarketplaceItem | null>(null);
 
-  // Load Buy & Sell student items independently
-  const loadBuySellItems = useCallback(async () => {
-    try {
-      const data = await fetchMarketplaceItemsApi(token, tenantId, {
-        category: buySellCategory === 'All' ? undefined : buySellCategory,
-        search: buySellSearch.trim() || undefined,
-        listingType: 'BUY_SELL',
-      });
-      let list = (data || []).filter((it) => {
-        const type = (it.listingType || '').toUpperCase();
-        const role = (it.sellerRole || '').toUpperCase();
-        if (type === 'CAMPUS_STORE') return false;
-        if (role === 'CAMPUS_ADMIN' || role === 'ADMIN' || it.sellerRole?.toLowerCase() === 'campus_admin') {
-          return false;
-        }
-        return true;
-      });
-      if (buySellSearch.trim()) {
-        const q = buySellSearch.trim().toLowerCase();
-        list = list.filter(
-          (it) =>
-            it.title?.toLowerCase().includes(q) ||
-            it.description?.toLowerCase().includes(q) ||
-            it.category?.toLowerCase().includes(q) ||
-            it.sellerName?.toLowerCase().includes(q),
-        );
-      }
-      setBuySellItems(list);
-    } catch {
-      setBuySellItems([]);
-    }
-  }, [token, tenantId, buySellCategory, buySellSearch]);
+  const reloadSection = async () => {
+    if (activeSection === 'campus_store') return;
+    await sectionResource.refetch();
+    if (isAdmin && activeSection !== 'pending') void pendingResource.refetch();
+  };
 
-  // Load My Listings
-  const loadMyListings = useCallback(async () => {
-    if (!token) {
-      setMyItems([]);
+  const onRefresh = () => {
+    if (activeSection === 'campus_store') {
+      setStoreRefreshing(true);
       return;
     }
-    try {
-      const data = await fetchMyMarketplaceItemsApi(token, tenantId);
-      setMyItems(data || []);
-    } catch {
-      setMyItems([]);
-    }
-  }, [token, tenantId]);
+    void reloadSection();
+  };
 
-  // Load Pending Review Queue (Admin)
-  const loadPendingQueue = useCallback(async () => {
-    if (!token || !isAdmin) {
-      setPendingItems([]);
-      setPendingCount(0);
-      return;
-    }
-    try {
-      const data = await fetchPendingMarketplaceItemsApi(token, tenantId);
-      const list = data || [];
-      setPendingItems(list);
-      setPendingCount(list.length);
-    } catch {
-      setPendingItems([]);
-      setPendingCount(0);
-    }
-  }, [token, tenantId, isAdmin]);
-
-  // Master loader depending on current section
-  // Campus Store uses ChangePay (CampusStoreShop); Buy & Sell keeps local listings.
-  const loadCurrentSection = useCallback(async () => {
-    setLoading(true);
-    try {
-      if (activeSection === 'campus_store') {
-        // ChangePay shop loads itself; keep local store cache optional for admins
-        setLoading(false);
-      } else if (activeSection === 'buy_sell') {
-        await loadBuySellItems();
-      } else if (activeSection === 'my') {
-        await loadMyListings();
-      } else if (activeSection === 'pending') {
-        await loadPendingQueue();
-      }
-      // Also silently refresh pending count in background for admin badge
-      if (isAdmin && activeSection !== 'pending') {
-        loadPendingQueue();
-      }
-    } finally {
-      setLoading(false);
-      setRefreshing(false);
-    }
-  }, [activeSection, loadBuySellItems, loadMyListings, loadPendingQueue, isAdmin]);
-
-  useEffect(() => {
-    loadCurrentSection();
-  }, [loadCurrentSection]);
-
-  const onRefresh = useCallback(() => {
-    setRefreshing(true);
-    loadCurrentSection();
-  }, [loadCurrentSection]);
-
-  // Section Tab switch handler
   const handleSectionSwitch = (sec: MarketplaceSection) => {
     if (sec === activeSection) return;
-    setLoading(true);
     setActiveSection(sec);
   };
 
-  // Handle Like Toggle
+  const patchItem = (itemId: string, patch: Partial<MarketplaceItem>) => {
+    const apply = (list: MarketplaceItem[] | undefined) =>
+      list?.map((it) => (it.id === itemId ? { ...it, ...patch } : it));
+    buySellResource.setData(apply);
+    myResource.setData(apply);
+    setSelectedItem((curr) => (curr?.id === itemId ? { ...curr, ...patch } : curr));
+  };
+
   const handleLikeToggle = async (item: MarketplaceItem) => {
-    if (!token) {
-      showModal('Sign in Required', 'Please log in to like marketplace listings.', 'warning');
-      return;
-    }
-
     const newIsLiked = !item.isLiked;
-    const newCount = newIsLiked ? item.likeCount + 1 : Math.max(0, item.likeCount - 1);
-
-    const updateInList = (list: MarketplaceItem[]) =>
-      list.map((it) => (it.id === item.id ? { ...it, isLiked: newIsLiked, likeCount: newCount } : it));
-
-    setBuySellItems(updateInList);
-    setMyItems(updateInList);
-
-    if (selectedItem?.id === item.id) {
-      setSelectedItem((curr) =>
-        curr ? { ...curr, isLiked: newIsLiked, likeCount: newCount } : null,
-      );
-    }
+    patchItem(item.id, {
+      isLiked: newIsLiked,
+      likeCount: newIsLiked ? item.likeCount + 1 : Math.max(0, item.likeCount - 1),
+    });
 
     try {
-      const res = await toggleMarketplaceItemLikeApi(token, tenantId, item.id);
-      const syncInList = (list: MarketplaceItem[]) =>
-        list.map((it) => (it.id === item.id ? { ...it, isLiked: res.liked, likeCount: res.likeCount } : it));
-      setBuySellItems(syncInList);
-      setMyItems(syncInList);
+      const res = await actions.toggleLike.mutate(item.id);
+      patchItem(item.id, { isLiked: res.liked, likeCount: res.likeCount });
     } catch {
-      // Keep optimistic
+      // Keep the optimistic state; the next refresh reconciles it.
     }
   };
 
-  // Create Listing Submission
-  const handleCreateListing = async (payload: CreateMarketplaceItemPayload) => {
-    if (!token) {
-      throw new Error('You must be signed in to list an item.');
+  const withActionLoader = async (text: string, work: () => Promise<unknown>) => {
+    setActionLoadingText(text);
+    setActionLoading(true);
+    try {
+      await work();
+      await reloadSection();
+    } finally {
+      setActionLoading(false);
     }
+  };
 
-    let finalImages = payload.images || [];
-    const localUris = finalImages.filter(
-      (uri) => !uri.startsWith('http://') && !uri.startsWith('https://'),
-    );
-    if (localUris.length > 0) {
+  const handleCreateListing = async (payload: CreateMarketplaceItemPayload) => {
+    const listingType =
+      payload.listingType || (activeSection === 'campus_store' && isAdmin ? 'CAMPUS_STORE' : 'BUY_SELL');
+
+    const hasLocalPhotos = partitionPhotoUris(payload.images).local.length > 0;
+    if (hasLocalPhotos) {
       setActionLoadingText('Uploading listing photos...');
       setActionLoading(true);
-      try {
-        const uploadedUrls = await uploadMediaBatch(
-          localUris,
-          token,
-          tenantId,
-          'marketplace',
-          'listing',
-        );
-        const remoteExisting = finalImages.filter(
-          (uri) => uri.startsWith('http://') || uri.startsWith('https://'),
-        );
-        finalImages = [...remoteExisting, ...uploadedUrls];
-      } finally {
-        setActionLoading(false);
-      }
+    }
+    let created: MarketplaceItem;
+    try {
+      created = await actions.create.mutate({ ...payload, listingType });
+    } finally {
+      setActionLoading(false);
     }
 
-    // Default listingType according to current section or admin status
-    const assignedType =
-      payload.listingType ||
-      (activeSection === 'campus_store' && isAdmin ? 'CAMPUS_STORE' : 'BUY_SELL');
-
-    const created = await createMarketplaceItemApi(token, tenantId, {
-      ...payload,
-      listingType: assignedType,
-      images: finalImages,
-    });
-
     if (created.status === 'APPROVED') {
-      showModal('Published!', 'Your item is now live on the campus marketplace.', 'success');
-      if (assignedType === 'CAMPUS_STORE') {
-        setActiveSection('campus_store');
-      } else {
-        setActiveSection('buy_sell');
-      }
+      showAlert('Published!', 'Your item is now live on the campus marketplace.', 'success');
+      setActiveSection(listingType === 'CAMPUS_STORE' ? 'campus_store' : 'buy_sell');
     } else {
-      showModal(
+      showAlert(
         'Submitted for Review',
         'Your listing has been submitted to Campus Admin. It will appear on Buy & Sell once approved.',
         'info',
       );
       setActiveSection('my');
     }
-    loadCurrentSection();
+    void reloadSection();
   };
 
-  // Admin Approve
-  const handleApprove = async (id: string) => {
-    if (!token) return;
-    try {
-      setActionLoadingText('Approving listing...');
-      setActionLoading(true);
-      await updateMarketplaceItemStatusApi(token, tenantId, id, 'APPROVED');
-      await loadCurrentSection();
-    } finally {
-      setActionLoading(false);
-    }
-  };
+  const handleApprove = (id: string) =>
+    withActionLoader('Approving listing...', () => actions.updateStatus.mutate(id, 'APPROVED'));
 
-  // Admin Reject
-  const handleReject = async (id: string, reason?: string) => {
-    if (!token) return;
-    try {
-      setActionLoadingText('Rejecting listing...');
-      setActionLoading(true);
-      await updateMarketplaceItemStatusApi(token, tenantId, id, 'REJECTED', reason);
-      await loadCurrentSection();
-    } finally {
-      setActionLoading(false);
-    }
-  };
+  const handleReject = (id: string, reason?: string) =>
+    withActionLoader('Rejecting listing...', () => actions.updateStatus.mutate(id, 'REJECTED', reason));
 
-  // Mark Sold
-  const handleMarkSold = async (id: string) => {
-    if (!token) return;
-    try {
-      setActionLoadingText('Updating status...');
-      setActionLoading(true);
-      await updateMarketplaceItemStatusApi(token, tenantId, id, 'SOLD');
-      await loadCurrentSection();
-    } finally {
-      setActionLoading(false);
-    }
-  };
+  const handleMarkSold = (id: string) =>
+    withActionLoader('Updating status...', () => actions.updateStatus.mutate(id, 'SOLD'));
 
-  // Delete
-  const handleDelete = async (id: string) => {
-    if (!token) return;
-    try {
-      setActionLoadingText('Deleting listing...');
-      setActionLoading(true);
-      await deleteMarketplaceItemApi(token, tenantId, id);
-      await loadCurrentSection();
-    } finally {
-      setActionLoading(false);
-    }
-  };
+  const handleDelete = (id: string) => withActionLoader('Deleting listing...', () => actions.remove.mutate(id));
 
-  // Admin Delete confirmation
   const handleAdminDelete = (item: MarketplaceItem) => {
-    showModal(
+    showAlert(
       'Admin Delete Listing',
       `Are you sure you want to permanently delete "${item.title}" as Administrator?`,
       'warning',
-      () => handleDelete(item.id),
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Delete',
+          style: 'destructive',
+          onPress: () =>
+            handleDelete(item.id).catch((err: unknown) =>
+              showAlert('Action Failed', errorMessage(err, 'Could not delete listing.'), 'error'),
+            ),
+        },
+      ],
     );
   };
 
-  // Determine current active list (Buy & Sell / My / Pending only)
-  const currentList = useMemo(() => {
-    if (activeSection === 'buy_sell') return buySellItems;
-    if (activeSection === 'my') return myItems;
-    if (activeSection === 'pending') return pendingItems;
-    return [];
-  }, [activeSection, buySellItems, myItems, pendingItems]);
+  const currentList = activeSection === 'campus_store' ? [] : (sectionResource.data ?? []);
 
   const renderItemCard = ({ item }: { item: MarketplaceItem }) => (
     <View style={styles.gridColumn}>
@@ -554,10 +356,7 @@ export function MarketplaceScreen() {
       {/* SECTION 1: OFFICIAL CAMPUS STORE — ChangePay catalog + checkout (not Buy & Sell) */}
       {activeSection === 'campus_store' ? (
         <View style={{ flex: 1 }}>
-          <CampusStoreShop
-            refreshing={refreshing && activeSection === 'campus_store'}
-            onRefreshDone={() => setRefreshing(false)}
-          />
+          <CampusStoreShop refreshing={storeRefreshing} onRefreshDone={() => setStoreRefreshing(false)} />
         </View>
       ) : null}
 
@@ -608,7 +407,7 @@ export function MarketplaceScreen() {
               showsHorizontalScrollIndicator={false}
               contentContainerStyle={styles.categoryScroll}
             >
-              {CATEGORIES.map((cat) => {
+              {BUY_SELL_FILTER_CATEGORIES.map((cat) => {
                 const isSelected = buySellCategory === cat;
                 return (
                   <Pressable
@@ -678,6 +477,15 @@ export function MarketplaceScreen() {
               />
             }
             ListEmptyComponent={
+              sectionResource.error ? (
+                <View style={styles.emptyState}>
+                  <Text style={styles.emptyTitle}>{sectionResource.error}</Text>
+                  <Pressable style={styles.emptyAddBtn} onPress={() => void reloadSection()}>
+                    <Ionicons name="refresh" size={18} color="#FFFFFF" />
+                    <Text style={styles.emptyAddBtnText}>Try again</Text>
+                  </Pressable>
+                </View>
+              ) : (
               <View style={styles.emptyState}>
                 <View style={styles.emptyIconCircle}>
                   <Ionicons
@@ -704,6 +512,7 @@ export function MarketplaceScreen() {
                   <Text style={styles.emptyAddBtnText}>List an Item for Sale</Text>
                 </Pressable>
               </View>
+              )
             }
           />
         )
@@ -739,18 +548,6 @@ export function MarketplaceScreen() {
           isAdmin={isAdmin}
         />
       ) : null}
-
-      {/* Themed Feedback Modal */}
-      <AppMessageModal
-        visible={modalConfig.visible}
-        type={modalConfig.type}
-        title={modalConfig.title}
-        message={modalConfig.message}
-        onClose={() => {
-          setModalConfig((prev) => ({ ...prev, visible: false }));
-          modalConfig.onOk?.();
-        }}
-      />
 
       {/* Screen-level Action Overlay Loader */}
       {actionLoading && <LogoLoader overlay text={actionLoadingText} />}

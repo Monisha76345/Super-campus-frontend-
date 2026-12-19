@@ -1,26 +1,25 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 
-import { ColorTokens } from '@/constants/colors';
+import type { ColorTokens } from '@/constants/colors';
 import { Typography } from '@/constants/fonts';
 import { AlumniApprovalModal, CsvDirectoryImportModal, ParentPhoneEditModal } from '@/features/admin';
-import { useAuthSession } from '@/features/auth';
+import { isAdminRole, useAuthSession } from '@/features/auth';
 import { useUnreadNotificationCount } from '@/features/notifications';
-import { outpassApi, OutpassItem } from '@/features/outpass';
-import { profileApi, CampusProfile } from '@/features/profile';
-import { openTab } from '@/lib/navigation/app-navigation';
-import { useColors } from '@/theme/app-theme';
-
+import { useActiveOutpass } from '@/features/outpass';
+import { useMyProfile } from '@/features/profile';
 import { CommunityHeroCard } from '@/features/home/components/community-hero-card';
 import { FoodDiningSection } from '@/features/home/components/food-dining-section';
 import { GreetingBanner } from '@/features/home/components/greeting-banner';
-import { AppBottomTabs } from '@/layouts';
-import type { TabKey } from '@/types/navigation.types';
 import { HomeHeader } from '@/features/home/components/home-header';
 import { QuickActionCategories } from '@/features/home/components/quick-action-categories';
 import { StatusCardsGrid } from '@/features/home/components/status-cards-grid';
+import { AppBottomTabs } from '@/layouts';
+import { openTab } from '@/lib/navigation/app-navigation';
+import { useColors } from '@/theme/app-theme';
+import type { TabKey } from '@/types/navigation.types';
 
 function formatPassTime(isoString: string): string {
   try {
@@ -44,54 +43,20 @@ export function HomeScreenContent() {
   const router = useRouter();
   const { user } = useAuthSession();
   const { count: unreadCount, refresh: refreshUnread } = useUnreadNotificationCount();
-  const [profile, setProfile] = useState<CampusProfile | null>(null);
-  const [activeOutpass, setActiveOutpass] = useState<OutpassItem | null>(null);
+  const { data: profile } = useMyProfile();
+  const { activeOutpass, refetch: refetchOutpass } = useActiveOutpass();
   const [refreshing, setRefreshing] = useState(false);
   const [activeTab] = useState<TabKey>('home');
   const [showCsvModal, setShowCsvModal] = useState(false);
   const [showAlumniModal, setShowAlumniModal] = useState(false);
   const [showParentPhoneModal, setShowParentPhoneModal] = useState(false);
 
-  const roleNormalized = (user?.role || '').toLowerCase();
-  const isSuperAdmin =
-    roleNormalized === 'superadmin' ||
-    roleNormalized === 'admin' ||
-    roleNormalized === 'campus_admin';
-  const canEditParentPhone = isSuperAdmin || roleNormalized === 'warden';
-
-  const fetchData = useCallback(async () => {
-    if (!user?.token || !user?.tenantId) return;
-    try {
-      const [profileData, outpassData] = await Promise.all([
-        profileApi.getMine({ token: user.token, tenantId: user.tenantId }).catch(() => null),
-        outpassApi.getMyRequests({ token: user.token, tenantId: user.tenantId }).catch(() => [] as OutpassItem[]),
-      ]);
-      if (profileData) {
-        setProfile(profileData);
-      }
-      if (Array.isArray(outpassData)) {
-        const sorted = outpassData.filter((o) =>
-          ['ACTIVE', 'APPROVED', 'PENDING'].includes(o.status)
-        );
-        sorted.sort((a, b) => {
-          const priority: Record<string, number> = { ACTIVE: 1, APPROVED: 2, PENDING: 3 };
-          return (priority[a.status] || 99) - (priority[b.status] || 99);
-        });
-        setActiveOutpass(sorted[0] || null);
-      }
-    } catch {
-      // Fallback silently to session details on network delay
-    }
-  }, [user?.token, user?.tenantId]);
-
-  useEffect(() => {
-    fetchData();
-  }, [fetchData]);
+  const isSuperAdmin = isAdminRole(user?.role);
+  const canEditParentPhone = isSuperAdmin || user?.role === 'warden';
 
   const onRefresh = async () => {
     setRefreshing(true);
-    void refreshUnread();
-    await fetchData();
+    await Promise.all([refreshUnread(), refetchOutpass()]);
     setRefreshing(false);
   };
 
@@ -105,15 +70,6 @@ export function HomeScreenContent() {
     'Student';
 
   const campusDisplayName = user?.campusName || 'NMIT Bengaluru';
-  const studentId = profile?.usn || (user?.email ? user.email.split('@')[0].toUpperCase() : 'STUDENT');
-  const department =
-    profile?.department ||
-    (user?.role === 'admin'
-      ? 'Administration'
-      : user?.role === 'faculty'
-        ? 'Faculty'
-        : 'Engineering');
-  const academicYear = profile?.batch || '2024';
 
   return (
     <View style={styles.root}>
@@ -144,13 +100,13 @@ export function HomeScreenContent() {
               <View style={styles.superAdminPill}>
                 <Ionicons name="shield-checkmark" size={13} color="#38BDF8" />
                 <Text style={styles.superAdminPillText}>
-                  {roleNormalized === 'superadmin' ? 'SUPER ADMIN PRIVILEGES' : 'CAMPUS ADMIN PRIVILEGES'}
+                  {user?.role === 'superadmin' ? 'SUPER ADMIN PRIVILEGES' : 'CAMPUS ADMIN PRIVILEGES'}
                 </Text>
               </View>
               <View style={styles.multiTenantTag}>
                 <Ionicons name="globe-outline" size={12} color="#A78BFA" />
                 <Text style={styles.multiTenantTagText}>
-                  {roleNormalized === 'superadmin' ? 'Multi-Tenant Root' : 'Campus Console'}
+                  {user?.role === 'superadmin' ? 'Multi-Tenant Root' : 'Campus Console'}
                 </Text>
               </View>
             </View>
@@ -348,21 +304,12 @@ export function HomeScreenContent() {
       />
 
       {/* Super Admin Bulk Directory Import Modal */}
-      <CsvDirectoryImportModal
-        visible={showCsvModal}
-        onClose={() => setShowCsvModal(false)}
-      />
+      {showCsvModal && <CsvDirectoryImportModal visible onClose={() => setShowCsvModal(false)} />}
 
       {/* Super Admin / Campus Admin Alumni Approval Modal */}
-      <AlumniApprovalModal
-        visible={showAlumniModal}
-        onClose={() => setShowAlumniModal(false)}
-      />
+      {showAlumniModal && <AlumniApprovalModal visible onClose={() => setShowAlumniModal(false)} />}
 
-      <ParentPhoneEditModal
-        visible={showParentPhoneModal}
-        onClose={() => setShowParentPhoneModal(false)}
-      />
+      {showParentPhoneModal && <ParentPhoneEditModal visible onClose={() => setShowParentPhoneModal(false)} />}
     </View>
   );
 }

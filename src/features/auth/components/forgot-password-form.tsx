@@ -1,23 +1,27 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
-import {
-    ActivityIndicator,
-    Alert,
-    Pressable,
-    StyleSheet,
-    Text,
-    View
-} from 'react-native';
+import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 
-import { Button, Input } from '@/components/ui';
-import { ColorTokens } from '@/constants/colors';
+import { Button, Input, useAppAlert } from '@/components/ui';
+import type { ColorTokens } from '@/constants/colors';
 import { Typography } from '@/constants/fonts';
+import { errorMessage } from '@/lib/api/error-message';
+import { firstIssueMessage } from '@/lib/validation/field-errors';
 import { useAppTheme } from '@/theme/app-theme';
-import { authApi } from '@/features/auth/api/auth-api';
+import { OTP_RESEND_COOLDOWN_SECONDS } from '@/features/auth/constants/auth.constants';
+import { usePasswordReset } from '@/features/auth/hooks/use-password-reset';
+import {
+  forgotPasswordIdentifierSchema,
+  newPasswordFormSchema,
+  otpCodeSchema,
+} from '@/features/auth/schemas/auth.schema';
 import { useAuthSession } from '@/features/auth/session/auth-session-provider';
 
 type Step = 'email' | 'otp' | 'password' | 'success';
+
+const SUCCESS_REDIRECT_DELAY_MS = 1500;
+const COUNTDOWN_TICK_MS = 1000;
 
 export function ForgotPasswordForm() {
   const router = useRouter();
@@ -25,6 +29,8 @@ export function ForgotPasswordForm() {
   const isDark = scheme === 'dark';
   const styles = useMemo(() => createStyles(Colors, isDark), [Colors, isDark]);
   const { signIn } = useAuthSession();
+  const { showAlert } = useAppAlert();
+  const passwordReset = usePasswordReset();
 
   const [step, setStep] = useState<Step>('email');
   const [email, setEmail] = useState('');
@@ -34,7 +40,7 @@ export function ForgotPasswordForm() {
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
 
-  const [loading, setLoading] = useState(false);
+  const loading = passwordReset.isPending;
   const [error, setError] = useState<string | null>(null);
 
   // Resend Countdown Timer
@@ -44,87 +50,69 @@ export function ForgotPasswordForm() {
     if (resendCooldown <= 0) return;
     const timer = setInterval(() => {
       setResendCooldown((prev) => (prev > 0 ? prev - 1 : 0));
-    }, 1000);
+    }, COUNTDOWN_TICK_MS);
     return () => clearInterval(timer);
   }, [resendCooldown]);
 
+  useEffect(() => {
+    if (step !== 'success') return;
+    const redirect = setTimeout(() => router.replace('/home'), SUCCESS_REDIRECT_DELAY_MS);
+    return () => clearTimeout(redirect);
+  }, [step, router]);
+
   // Step 1: Request OTP
   const handleRequestOtp = async () => {
-    const trimmed = email.trim();
-    if (!trimmed) {
-      setError('Please enter your USN or college email');
-      return;
-    }
-
-    const isEmail = trimmed.includes('@');
-    const isUsn = /^[a-zA-Z0-9]{5,32}$/.test(trimmed);
-
-    if (!isEmail && !isUsn) {
-      setError('Please enter a valid USN (e.g. 1NT22AD015) or college email');
+    const parsed = forgotPasswordIdentifierSchema.safeParse(email);
+    if (!parsed.success) {
+      setError(firstIssueMessage(parsed.error));
       return;
     }
 
     setError(null);
-    setLoading(true);
     try {
-      const res = await authApi.requestForgotPasswordOtp(trimmed);
+      const res = await passwordReset.requestOtp.mutate(parsed.data);
       if (res.debugOtp) {
         setDebugOtp(res.debugOtp);
       }
-      setResendCooldown(45);
+      setResendCooldown(OTP_RESEND_COOLDOWN_SECONDS);
       setStep('otp');
-    } catch (err: any) {
-      setError(err?.message || 'Failed to send verification code. Please check your USN or email.');
-    } finally {
-      setLoading(false);
+    } catch (err) {
+      setError(errorMessage(err, 'Failed to send verification code. Please check your USN or email.'));
     }
   };
 
   // Step 2: Verify OTP
   const handleVerifyOtp = async () => {
-    const trimmedOtp = otp.trim();
-    if (!trimmedOtp || trimmedOtp.length !== 6) {
-      setError('Please enter the 6-digit verification code');
+    const parsed = otpCodeSchema.safeParse(otp);
+    if (!parsed.success) {
+      setError(firstIssueMessage(parsed.error));
       return;
     }
 
     setError(null);
-    setLoading(true);
     try {
-      const res = await authApi.verifyForgotPasswordOtp(email.trim(), trimmedOtp);
-      setResetToken(res.resetToken);
+      setResetToken(await passwordReset.verifyOtp.mutate(email.trim(), parsed.data));
       setStep('password');
-    } catch (err: any) {
-      setError(err?.message || 'Invalid or expired verification code');
-    } finally {
-      setLoading(false);
+    } catch (err) {
+      setError(errorMessage(err, 'Invalid or expired verification code'));
     }
   };
 
   // Step 3: Reset Password & Auto-login
   const handleResetPassword = async () => {
-    if (!newPassword || newPassword.length < 8) {
-      setError('Password must be at least 8 characters long');
-      return;
-    }
-    if (newPassword !== confirmPassword) {
-      setError('Passwords do not match');
+    const parsed = newPasswordFormSchema.safeParse({ password: newPassword, confirmPassword });
+    if (!parsed.success) {
+      setError(firstIssueMessage(parsed.error));
       return;
     }
 
     setError(null);
-    setLoading(true);
     try {
-      const session = await authApi.resetPassword(resetToken, newPassword);
+      const session = await passwordReset.resetPassword.mutate(resetToken, parsed.data.password);
       await signIn(session, true);
       setStep('success');
-      setTimeout(() => {
-        router.replace('/home');
-      }, 1500);
-    } catch (err: any) {
-      setError(err?.message || 'Failed to reset password. Please try again.');
-    } finally {
-      setLoading(false);
+    } catch (err) {
+      setError(errorMessage(err, 'Failed to reset password. Please try again.'));
     }
   };
 
@@ -132,18 +120,15 @@ export function ForgotPasswordForm() {
   const handleResendOtp = async () => {
     if (resendCooldown > 0 || loading) return;
     setError(null);
-    setLoading(true);
     try {
-      const res = await authApi.requestForgotPasswordOtp(email.trim());
+      const res = await passwordReset.requestOtp.mutate(email.trim());
       if (res.debugOtp) {
         setDebugOtp(res.debugOtp);
       }
-      setResendCooldown(45);
-      Alert.alert('Code Resent', 'A new verification code has been dispatched.');
-    } catch (err: any) {
-      setError(err?.message || 'Failed to resend verification code');
-    } finally {
-      setLoading(false);
+      setResendCooldown(OTP_RESEND_COOLDOWN_SECONDS);
+      showAlert('Code Resent', 'A new verification code has been dispatched.', 'success');
+    } catch (err) {
+      setError(errorMessage(err, 'Failed to resend verification code'));
     }
   };
 

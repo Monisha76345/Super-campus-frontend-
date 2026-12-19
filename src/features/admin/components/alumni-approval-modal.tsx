@@ -1,8 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
   ActivityIndicator,
-  Alert,
   Modal,
   Pressable,
   RefreshControl,
@@ -12,139 +11,77 @@ import {
   View,
 } from 'react-native';
 
+import { useAppAlert } from '@/components/ui';
+import type { ColorTokens } from '@/constants/colors';
 import { Typography } from '@/constants/fonts';
-import { useAuthSession } from '@/features/auth';
-import { apiRequest } from '@/lib/api/api-client';
+import { errorMessage as toErrorMessage } from '@/lib/api/error-message';
 import { useColors } from '@/theme/app-theme';
+import { usePendingAlumni } from '@/features/admin/hooks/use-pending-alumni';
+import { useReviewAlumnus } from '@/features/admin/hooks/use-review-alumnus';
+import type { PendingAlumnus } from '@/features/admin/types/admin.types';
 
-export interface PendingAlumnus {
-  id: string;
-  usn: string;
-  fullName: string;
-  collegeEmail?: string;
-  department?: string;
-  batch?: string;
-  mobile?: string;
-  status?: string;
-  updatedAt?: string;
-  createdAt?: string;
-}
-
-interface AlumniApprovalModalProps {
+type AlumniApprovalModalProps = {
   visible: boolean;
   onClose: () => void;
   onApproved?: () => void;
-}
+};
 
-export function AlumniApprovalModal({
-  visible,
-  onClose,
-  onApproved,
-}: AlumniApprovalModalProps) {
+export function AlumniApprovalModal({ visible, onClose, onApproved }: AlumniApprovalModalProps) {
   const Colors = useColors();
-  const styles = createStyles(Colors);
-  const { user } = useAuthSession();
+  const styles = useMemo(() => createStyles(Colors), [Colors]);
+  const { showAlert } = useAppAlert();
+  const pending = usePendingAlumni(visible);
+  const review = useReviewAlumnus();
 
-  const [items, setItems] = useState<PendingAlumnus[]>([]);
-  const [loading, setLoading] = useState(false);
-  const [refreshing, setRefreshing] = useState(false);
+  const items = pending.data ?? [];
+  const loading = pending.isLoading;
+  const refreshing = pending.isRefreshing;
+  const errorMessage = pending.error;
+  const onRefresh = pending.refetch;
   const [processingUsn, setProcessingUsn] = useState<string | null>(null);
 
-  const [errorMessage, setErrorMessage] = useState<string | null>(null);
-
-  const fetchPending = useCallback(async () => {
-    const activeToken = user?.token;
-    const activeTenant = user?.tenantId && user.tenantId !== 'all' ? user.tenantId : 'nmit';
-    if (!activeToken) return;
-
-    setErrorMessage(null);
-    try {
-      const res = await apiRequest<any>('/users/alumni/pending?page=1&limit=50', {
-        method: 'GET',
-        token: activeToken,
-        tenantId: activeTenant,
-      });
-
-      const list = Array.isArray(res)
-        ? res
-        : Array.isArray(res?.data)
-          ? res.data
-          : Array.isArray(res?.items)
-            ? res.items
-            : [];
-      setItems(list);
-    } catch (err: any) {
-      setErrorMessage(err?.message || 'Failed to connect to campus alumni server.');
-    }
-  }, [user?.token, user?.tenantId]);
-
-  useEffect(() => {
-    if (visible) {
-      setLoading(true);
-      fetchPending().finally(() => setLoading(false));
-    }
-  }, [visible, fetchPending]);
-
-  const onRefresh = async () => {
-    setRefreshing(true);
-    await fetchPending();
-    setRefreshing(false);
-  };
+  const removeFromList = (usn: string) =>
+    pending.setData((prev) => prev?.filter((item) => item.usn !== usn));
 
   const handleApprove = async (alumnus: PendingAlumnus) => {
-    const activeToken = user?.token;
-    const activeTenant = user?.tenantId && user.tenantId !== 'all' ? user.tenantId : 'nmit';
-    if (!activeToken || processingUsn) return;
-
+    if (processingUsn) return;
     setProcessingUsn(alumnus.usn);
     try {
-      await apiRequest(`/users/directory/${encodeURIComponent(alumnus.usn)}/alumni/approve`, {
-        method: 'POST',
-        token: activeToken,
-        tenantId: activeTenant,
-      });
-
-      Alert.alert(
+      await review.approve.mutate(alumnus.usn);
+      showAlert(
         'Alumni Approved 🎉',
         `${alumnus.fullName} (${alumnus.usn}) has been approved. They can now sign in using their registered mobile number.`,
+        'success',
       );
-
-      setItems((prev) => prev.filter((item) => item.usn !== alumnus.usn));
+      removeFromList(alumnus.usn);
       onApproved?.();
-    } catch (err: any) {
-      Alert.alert('Approval Failed', err?.message || 'Could not approve alumni. Please try again.');
+    } catch (err) {
+      showAlert('Approval Failed', toErrorMessage(err, 'Could not approve alumni. Please try again.'), 'error');
     } finally {
       setProcessingUsn(null);
     }
   };
 
   const handleReject = (alumnus: PendingAlumnus) => {
-    Alert.alert(
+    showAlert(
       'Reject Alumni Claim',
       `Are you sure you want to reject the mobile claim for ${alumnus.fullName} (${alumnus.usn})?`,
+      'warning',
       [
         { text: 'Cancel', style: 'cancel' },
         {
           text: 'Reject Claim',
           style: 'destructive',
           onPress: async () => {
-            const activeToken = user?.token;
-            const activeTenant = user?.tenantId && user.tenantId !== 'all' ? user.tenantId : 'nmit';
-            if (!activeToken || processingUsn) return;
-
+            if (processingUsn) return;
             setProcessingUsn(alumnus.usn);
             try {
-              await apiRequest(`/users/directory/${encodeURIComponent(alumnus.usn)}/alumni/reject`, {
-                method: 'POST',
-                token: activeToken,
-                tenantId: activeTenant,
-              });
-
-              setItems((prev) => prev.filter((item) => item.usn !== alumnus.usn));
-              Alert.alert('Claim Rejected', `Mobile claim for ${alumnus.usn} has been cleared.`);
+              await review.reject.mutate(alumnus.usn);
+              removeFromList(alumnus.usn);
+              showAlert('Claim Rejected', `Mobile claim for ${alumnus.usn} has been cleared.`, 'success');
               onApproved?.();
-            } catch (err: any) {
-              Alert.alert('Reject Failed', err?.message || 'Could not reject alumni claim.');
+            } catch (err) {
+              showAlert('Reject Failed', toErrorMessage(err, 'Could not reject alumni claim.'), 'error');
             } finally {
               setProcessingUsn(null);
             }
@@ -316,7 +253,7 @@ export function AlumniApprovalModal({
   );
 }
 
-function createStyles(Colors: any) {
+function createStyles(Colors: ColorTokens) {
   return StyleSheet.create({
     modalRoot: {
       flex: 1,

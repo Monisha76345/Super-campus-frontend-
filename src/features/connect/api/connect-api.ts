@@ -1,192 +1,101 @@
-import { apiRequest } from '@/lib/api/api-client';
-import { mediaPreviewUrl } from '@/lib/api/media-upload';
+import { z } from 'zod';
+
 import {
+  campusClubSchema,
+  campusEventSchema,
+  campusOpportunitySchema,
+  connectionResultSchema,
+  connectMemberSchema,
+  incomingConnectionRequestSchema,
+} from '@/features/connect/schemas/connect.schema';
+import type {
   CampusClub,
   CampusEvent,
   CampusOpportunity,
+  ConnectionAction,
+  ConnectionResult,
   ConnectMember,
+  CreateClubPayload,
   CreateEventPayload,
+  CreateOpportunityPayload,
   IncomingConnectionRequest,
+  MemberFilters,
+  OpportunityType,
 } from '@/features/connect/types/connect.types';
+import { withEventBannerUrl } from '@/features/connect/utils/connect-media';
+import { apiRequest } from '@/lib/api/api-client';
 
-function withEventBannerUrl(event: CampusEvent): CampusEvent {
-  if (event.bannerUrl) return event;
-  if (!event.bannerKey) return event;
-  // Already a full URL (legacy / absolute keys)
-  if (/^https?:\/\//i.test(event.bannerKey)) {
-    return { ...event, bannerUrl: event.bannerKey };
-  }
-  return { ...event, bannerUrl: mediaPreviewUrl(event.bannerKey) };
-}
+const segment = (id: string) => encodeURIComponent(id);
 
-export async function fetchEventsApi(token: string, tenantId: string): Promise<CampusEvent[]> {
-  const events = await apiRequest<CampusEvent[]>('/connect/events', {
-    method: 'GET',
-    token,
-    tenantId,
-  });
-  return (events || []).map(withEventBannerUrl);
-}
+export const connectApi = {
+  async listEvents(): Promise<CampusEvent[]> {
+    const events = z.array(campusEventSchema).parse(await apiRequest<unknown>('/connect/events'));
+    return events.map(withEventBannerUrl);
+  },
 
-export async function createEventApi(
-  token: string,
-  tenantId: string,
-  payload: CreateEventPayload,
-): Promise<CampusEvent> {
-  const event = await apiRequest<CampusEvent>('/connect/events', {
-    method: 'POST',
-    token,
-    tenantId,
-    body: payload,
-  });
-  return withEventBannerUrl(event);
-}
+  async createEvent(body: CreateEventPayload): Promise<CampusEvent> {
+    const event = campusEventSchema.parse(await apiRequest<unknown>('/connect/events', { method: 'POST', body }));
+    return withEventBannerUrl(event);
+  },
 
-export async function fetchClubsApi(token: string, tenantId: string): Promise<CampusClub[]> {
-  return apiRequest<CampusClub[]>('/connect/clubs', {
-    method: 'GET',
-    token,
-    tenantId,
-  });
-}
+  async listClubs(): Promise<CampusClub[]> {
+    return z.array(campusClubSchema).parse(await apiRequest<unknown>('/connect/clubs'));
+  },
 
-export async function createClubApi(
-  token: string,
-  tenantId: string,
-  payload: import('@/features/connect/types/connect.types').CreateClubPayload,
-): Promise<CampusClub> {
-  return apiRequest<CampusClub>('/connect/clubs', {
-    method: 'POST',
-    token,
-    tenantId,
-    body: payload,
-  });
-}
+  async createClub(body: CreateClubPayload): Promise<CampusClub> {
+    return campusClubSchema.parse(await apiRequest<unknown>('/connect/clubs', { method: 'POST', body }));
+  },
 
-export async function fetchClubDetailsApi(
-  token: string,
-  tenantId: string,
-  clubId: string,
-): Promise<CampusClub> {
-  return apiRequest<CampusClub>(`/connect/clubs/${clubId}`, {
-    method: 'GET',
-    token,
-    tenantId,
-  });
-}
+  async getClub(clubId: string): Promise<CampusClub> {
+    return campusClubSchema.parse(await apiRequest<unknown>(`/connect/clubs/${segment(clubId)}`));
+  },
 
-export async function toggleJoinClubApi(
-  token: string,
-  tenantId: string,
-  clubId: string,
-): Promise<CampusClub> {
-  return apiRequest<CampusClub>(`/connect/clubs/${clubId}/join`, {
-    method: 'POST',
-    token,
-    tenantId,
-  });
-}
+  async toggleJoinClub(clubId: string): Promise<CampusClub> {
+    const data = await apiRequest<unknown>(`/connect/clubs/${segment(clubId)}/join`, { method: 'POST' });
+    return campusClubSchema.parse(data);
+  },
 
-export async function fetchOpportunitiesApi(
-  token: string,
-  tenantId: string,
-  type?: 'INTERNSHIP' | 'JOB',
-): Promise<CampusOpportunity[]> {
-  const qs = type ? `?type=${type}` : '';
-  return apiRequest<CampusOpportunity[]>(`/connect/opportunities${qs}`, {
-    method: 'GET',
-    token,
-    tenantId,
-  });
-}
+  async listOpportunities(type?: OpportunityType): Promise<CampusOpportunity[]> {
+    const query = type ? `?${new URLSearchParams({ type })}` : '';
+    return z.array(campusOpportunitySchema).parse(await apiRequest<unknown>(`/connect/opportunities${query}`));
+  },
 
-export async function createOpportunityApi(
-  token: string,
-  tenantId: string,
-  payload: import('@/features/connect/types/connect.types').CreateOpportunityPayload,
-): Promise<CampusOpportunity> {
-  return apiRequest<CampusOpportunity>('/connect/opportunities', {
-    method: 'POST',
-    token,
-    tenantId,
-    body: payload,
-  });
-}
+  async createOpportunity(body: CreateOpportunityPayload): Promise<CampusOpportunity> {
+    const data = await apiRequest<unknown>('/connect/opportunities', { method: 'POST', body });
+    return campusOpportunitySchema.parse(data);
+  },
 
-export async function fetchMembersApi(
-  token: string,
-  tenantId: string,
-  params: { role?: string; batch?: string; query?: string },
-): Promise<ConnectMember[]> {
-  const searchParams = new URLSearchParams();
-  if (params.role) searchParams.append('role', params.role);
-  if (params.batch) searchParams.append('batch', params.batch);
-  if (params.query) searchParams.append('q', params.query);
-  const qs = searchParams.toString() ? `?${searchParams.toString()}` : '';
+  async listMembers(filters: MemberFilters): Promise<ConnectMember[]> {
+    const params = new URLSearchParams();
+    if (filters.role) params.set('role', filters.role);
+    if (filters.batch) params.set('batch', filters.batch);
+    if (filters.query) params.set('q', filters.query);
+    const query = params.toString();
+    return z.array(connectMemberSchema).parse(await apiRequest<unknown>(`/connect/members${query ? `?${query}` : ''}`));
+  },
 
-  return apiRequest<ConnectMember[]>(`/connect/members${qs}`, {
-    method: 'GET',
-    token,
-    tenantId,
-  });
-}
+  async getMember(userId: string): Promise<ConnectMember> {
+    return connectMemberSchema.parse(await apiRequest<unknown>(`/connect/members/${segment(userId)}`));
+  },
 
-export async function fetchMemberProfileApi(
-  token: string,
-  tenantId: string,
-  userId: string,
-): Promise<ConnectMember> {
-  return apiRequest<ConnectMember>(`/connect/members/${userId}`, {
-    method: 'GET',
-    token,
-    tenantId,
-  });
-}
+  async sendConnectionRequest(userId: string): Promise<ConnectionResult> {
+    const data = await apiRequest<unknown>(`/connect/members/${segment(userId)}/connect`, { method: 'POST' });
+    return connectionResultSchema.parse(data);
+  },
 
-export async function sendConnectionRequestApi(
-  token: string,
-  tenantId: string,
-  userId: string,
-): Promise<{ status: string; message: string }> {
-  return apiRequest<{ status: string; message: string }>(`/connect/members/${userId}/connect`, {
-    method: 'POST',
-    token,
-    tenantId,
-  });
-}
+  async listIncomingRequests(): Promise<IncomingConnectionRequest[]> {
+    return z.array(incomingConnectionRequestSchema).parse(await apiRequest<unknown>('/connect/requests/incoming'));
+  },
 
-export async function fetchIncomingRequestsApi(
-  token: string,
-  tenantId: string,
-): Promise<IncomingConnectionRequest[]> {
-  return apiRequest<IncomingConnectionRequest[]>('/connect/requests/incoming', {
-    method: 'GET',
-    token,
-    tenantId,
-  });
-}
+  async respondToRequest(connectionId: string, action: ConnectionAction): Promise<ConnectionResult> {
+    const data = await apiRequest<unknown>(`/connect/requests/${segment(connectionId)}/respond`, {
+      method: 'POST',
+      body: { action },
+    });
+    return connectionResultSchema.parse(data);
+  },
 
-export async function respondConnectionRequestApi(
-  token: string,
-  tenantId: string,
-  connectionId: string,
-  action: 'ACCEPT' | 'DECLINE',
-): Promise<{ status: string; message: string }> {
-  return apiRequest<{ status: string; message: string }>(`/connect/requests/${connectionId}/respond`, {
-    method: 'POST',
-    token,
-    tenantId,
-    body: { action },
-  });
-}
-
-export async function fetchMyConnectionsApi(
-  token: string,
-  tenantId: string,
-): Promise<ConnectMember[]> {
-  return apiRequest<ConnectMember[]>('/connect/connections/mine', {
-    method: 'GET',
-    token,
-    tenantId,
-  });
-}
+  async listMyConnections(): Promise<ConnectMember[]> {
+    return z.array(connectMemberSchema).parse(await apiRequest<unknown>('/connect/connections/mine'));
+  },
+};

@@ -14,29 +14,29 @@ import {
 import { StatusBar } from 'expo-status-bar';
 import { Ionicons } from '@expo/vector-icons';
 
-export interface GlobalCropOptions {
+export type GlobalCropOptions = {
   uri: string;
   aspect?: [number, number]; // e.g. [1, 1] or [16, 9]
   title?: string;
   onCrop: (croppedUri: string) => void;
   onCancel?: () => void;
-}
+};
 
-export interface GlobalImageCropperModalProps {
+export type GlobalImageCropperModalProps = {
   visible: boolean;
   uri: string | null;
   aspect?: [number, number];
   title?: string;
   onConfirm: (croppedUri: string) => void;
   onCancel: () => void;
-}
+};
 
-interface CropBox {
+type CropBox = {
   x: number;
   y: number;
   width: number;
   height: number;
-}
+};
 
 type HandleType = 'tl' | 'tc' | 'tr' | 'ml' | 'mr' | 'bl' | 'bc' | 'br' | 'move';
 
@@ -56,7 +56,7 @@ export async function cropImageNative(
         uri,
         cropData,
         (croppedUri: string) => resolve(croppedUri),
-        (err: any) => {
+        (err: unknown) => {
           console.warn('[GlobalImageCropper] Native crop error, falling back to original:', err);
           resolve(uri);
         },

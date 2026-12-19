@@ -6,14 +6,14 @@ import { ColorTokens } from '@/constants/colors';
 import { useColors } from '@/theme/app-theme';
 import { Typography } from '@/constants/fonts';
 
-interface CampusCardProps {
+type CampusCardProps = {
   icon: keyof typeof Ionicons.glyphMap;
   title: string;
   detail: string;
   meta?: string;
   accent?: string;
   onPress?: () => void;
-}
+};
 
 export function CampusCard({
   icon,

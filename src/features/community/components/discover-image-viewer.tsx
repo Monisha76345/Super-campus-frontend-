@@ -14,12 +14,12 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-export interface DiscoverImageViewerProps {
+export type DiscoverImageViewerProps = {
   visible: boolean;
   images: string[];
   initialIndex?: number;
   onClose: () => void;
-}
+};
 
 export function DiscoverImageViewer({
   visible,
@@ -29,13 +29,13 @@ export function DiscoverImageViewer({
 }: DiscoverImageViewerProps) {
   const insets = useSafeAreaInsets();
   const [dimensions, setDimensions] = useState(() => Dimensions.get('window'));
-  const [currentIndex, setCurrentIndex] = useState(initialIndex);
+  const [currentIndex, setCurrentIndex] = useState(() => Math.max(0, Math.min(initialIndex, images.length - 1)));
 
   const imageSizesRef = useRef<Record<string, { width: number; height: number }>>({});
 
-  const scale = useRef(new Animated.Value(1)).current;
-  const translateX = useRef(new Animated.Value(0)).current;
-  const translateY = useRef(new Animated.Value(0)).current;
+  const scale = useState(() => new Animated.Value(1))[0];
+  const translateX = useState(() => new Animated.Value(0))[0];
+  const translateY = useState(() => new Animated.Value(0))[0];
 
   const currentScale = useRef(1);
   const currentTranslateX = useRef(0);
@@ -116,16 +116,6 @@ export function DiscoverImageViewer({
     resetZoom(false);
     onClose();
   }, [onClose, resetZoom]);
-
-  useEffect(() => {
-    if (visible) {
-      const validIndex = Math.max(0, Math.min(initialIndex, images.length - 1));
-      setCurrentIndex(validIndex);
-      resetZoom(false);
-    } else {
-      resetZoom(false);
-    }
-  }, [visible, initialIndex, images.length, resetZoom]);
 
   const goToNext = useCallback(() => {
     if (currentIndex < images.length - 1) {

@@ -1,80 +1,68 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import {
-  ActivityIndicator,
-  Alert,
-  Modal,
-  Pressable,
-  RefreshControl,
-  ScrollView,
-  StyleSheet,
-  Text,
-  View,
-} from 'react-native';
-import { useAuthSession } from '@/features/auth';
-import { openTab } from '@/lib/navigation/app-navigation';
-import { AppBottomTabs } from '@/layouts';
-import { ColorTokens } from '@/constants/colors';
+import { useMemo, useState } from 'react';
+import { ActivityIndicator, FlatList, Modal, Pressable, RefreshControl, StyleSheet, Text, View } from 'react-native';
+
+import { notifyVideoFeedScrolled, pauseAllVideos, useAppAlert } from '@/components/ui';
+import type { ColorTokens } from '@/constants/colors';
 import { Typography } from '@/constants/fonts';
-import { useAppTheme } from '@/theme/app-theme';
-import {
-  addPostCommentApi,
-  createCommunityPostApi,
-  deletePostApi,
-  fetchCommunityFeedApi,
-  fetchMySubmissionsApi,
-  togglePostLikeApi,
-} from '@/features/community/api/community-api';
-import { uploadMediaBatch } from '@/lib/api/media-upload';
+import { isAdminRole, useAuthSession } from '@/features/auth';
 import { CampusPollsCard } from '@/features/community/components/campus-polls-card';
 import { CommentsModal } from '@/features/community/components/comments-modal';
 import { DiscoverImageViewer } from '@/features/community/components/discover-image-viewer';
-import { FeedFilterTabs, FeedFilterType } from '@/features/community/components/feed-filter-tabs';
+import { FeedFilterTabs } from '@/features/community/components/feed-filter-tabs';
 import { FeedHeader } from '@/features/community/components/feed-header';
 import { PostCard } from '@/features/community/components/post-card';
-import { notifyVideoFeedScrolled, pauseAllVideos } from '@/components/ui';
 import { PostComposer } from '@/features/community/components/post-composer';
+import { SharePostModal } from '@/features/community/components/share-post-modal';
 import { SubmissionsBanner } from '@/features/community/components/submissions-banner';
 import { SubmissionsModal } from '@/features/community/components/submissions-modal';
-import { SharePostModal } from '@/features/community/components/share-post-modal';
-import {
-  CommunityPost,
-  MySubmissionsData,
-  PostVisibility,
-} from '@/features/community/types/community.types';
+import { useCommunityActions } from '@/features/community/hooks/use-community-actions';
+import { useCommunityFeed, useMySubmissions } from '@/features/community/hooks/use-community-feed';
+import { createPostFormSchema } from '@/features/community/schemas/community.schema';
+import type { CommunityPost, FeedFilter, PostVisibility } from '@/features/community/types/community.types';
+import { toggleLikeOn } from '@/features/community/utils/post-media';
+import { AppBottomTabs } from '@/layouts';
+import { errorMessage } from '@/lib/api/error-message';
+import { openTab } from '@/lib/navigation/app-navigation';
+import { firstIssueMessage } from '@/lib/validation/field-errors';
+import { useAppTheme } from '@/theme/app-theme';
+
+const DEFAULT_CAMPUS_NAME = 'NMIT Campus';
 
 export function DiscoverFeedScreen() {
   const router = useRouter();
   const { scheme, colors: Colors } = useAppTheme();
   const isDark = scheme === 'dark';
   const styles = useMemo(() => createStyles(Colors, isDark), [Colors, isDark]);
+  const { showAlert } = useAppAlert();
 
   const { user } = useAuthSession();
-  const token = user?.token || '';
-  const tenantId = user?.tenantId || 'nmit';
-  const campusName = user?.campusName || 'NMIT Campus';
+  const campusName = user?.campusName || DEFAULT_CAMPUS_NAME;
 
-  const [posts, setPosts] = useState<CommunityPost[]>([]);
-  const [submissions, setSubmissions] = useState<MySubmissionsData | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [refreshing, setRefreshing] = useState(false);
-  const [isSubmittingPost, setIsSubmittingPost] = useState(false);
+  const [selectedFilter, setSelectedFilter] = useState<FeedFilter>('campus');
+  const feed = useCommunityFeed(selectedFilter);
+  const submissionsResource = useMySubmissions();
+  const actions = useCommunityActions();
+  const posts = feed.data ?? [];
+  const submissions = submissionsResource.data;
+  const setPosts = feed.setData;
+  const refreshing = feed.isRefreshing;
+  const isSubmittingPost = actions.createPost.isPending;
 
-  const [selectedFilter, setSelectedFilter] = useState<FeedFilterType>('campus');
   const [activePostForComments, setActivePostForComments] = useState<CommunityPost | null>(null);
   const [activePostForShare, setActivePostForShare] = useState<CommunityPost | null>(null);
   const [showCommentsModal, setShowCommentsModal] = useState(false);
   const [showSubmissionsModal, setShowSubmissionsModal] = useState(false);
   const [showComposerModal, setShowComposerModal] = useState(false);
+  const [activeViewerImages, setActiveViewerImages] = useState<string[]>([]);
+  const [activeViewerIndex, setActiveViewerIndex] = useState(0);
+  const [isViewerVisible, setIsViewerVisible] = useState(false);
 
   const handleOpenComposer = () => {
     pauseAllVideos();
     setShowComposerModal(true);
   };
-  const [activeViewerImages, setActiveViewerImages] = useState<string[]>([]);
-  const [activeViewerIndex, setActiveViewerIndex] = useState(0);
-  const [isViewerVisible, setIsViewerVisible] = useState(false);
 
   const handleOpenImageViewer = (images: string[], initialIndex: number) => {
     pauseAllVideos();
@@ -83,39 +71,10 @@ export function DiscoverFeedScreen() {
     setIsViewerVisible(true);
   };
 
-  const handleCloseImageViewer = () => {
-    setIsViewerVisible(false);
-  };
-
-  const loadData = useCallback(async () => {
-    if (!token) {
-      setLoading(false);
-      return;
-    }
-    try {
-      const [feedData, mySubmissions] = await Promise.all([
-        fetchCommunityFeedApi(token, tenantId, selectedFilter),
-        fetchMySubmissionsApi(token, tenantId).catch(() => null),
-      ]);
-      setPosts(feedData);
-      if (mySubmissions) {
-        setSubmissions(mySubmissions);
-      }
-    } catch (err) {
-      console.warn('Failed to load feed data:', err);
-    } finally {
-      setLoading(false);
-    }
-  }, [token, tenantId, selectedFilter]);
-
-  useEffect(() => {
-    loadData();
-  }, [loadData]);
+  const handleCloseImageViewer = () => setIsViewerVisible(false);
 
   const onRefresh = async () => {
-    setRefreshing(true);
-    await loadData();
-    setRefreshing(false);
+    await Promise.all([feed.refetch(), submissionsResource.revalidate()]);
   };
 
   const handleCreatePost = async (
@@ -123,81 +82,30 @@ export function DiscoverFeedScreen() {
     mediaUrls: string[],
     visibility: PostVisibility,
   ): Promise<boolean> => {
-    if (!token) return false;
-    setIsSubmittingPost(true);
+    const parsed = createPostFormSchema.safeParse({ content, mediaUrls, visibility });
+    if (!parsed.success) {
+      showAlert('Empty Post', firstIssueMessage(parsed.error), 'warning');
+      return false;
+    }
     try {
-      let finalMediaUrls = mediaUrls;
-      const localUris = mediaUrls.filter(
-        (uri) => !uri.startsWith('http://') && !uri.startsWith('https://'),
-      );
-      if (localUris.length > 0) {
-        const uploaded = await uploadMediaBatch(localUris, token, tenantId, 'community', 'post');
-        const remoteExisting = mediaUrls.filter(
-          (uri) => uri.startsWith('http://') || uri.startsWith('https://'),
-        );
-        finalMediaUrls = [...remoteExisting, ...uploaded];
-      }
-
-      const newPost = await createCommunityPostApi(token, tenantId, {
-        content,
-        mediaUrls: finalMediaUrls,
-        visibility,
-      });
-
-      // Optimistically insert into feed if approved or campus view
-      setPosts((prev) => [newPost, ...prev]);
-
-      // Refresh submissions count
-      fetchMySubmissionsApi(token, tenantId)
-        .then((data) => setSubmissions(data))
-        .catch(() => {});
-
+      const newPost = await actions.createPost.mutate(parsed.data);
+      setPosts((prev) => [newPost, ...(prev ?? [])]);
+      void submissionsResource.revalidate();
       setShowComposerModal(false);
       return true;
-    } catch (err: any) {
-      Alert.alert('Post Failed', err?.message || 'Could not publish post. Please try again.');
+    } catch (err) {
+      showAlert('Post Failed', errorMessage(err, 'Could not publish post. Please try again.'), 'error');
       return false;
-    } finally {
-      setIsSubmittingPost(false);
     }
   };
 
   const handleToggleLike = async (postId: string) => {
-    if (!token) return false;
-
-    // Optimistic UI toggle
-    setPosts((prev) =>
-      prev.map((p) => {
-        if (p.id === postId) {
-          const isLiked = !p.isLikedByMe;
-          return {
-            ...p,
-            isLikedByMe: isLiked,
-            likeCount: isLiked ? p.likeCount + 1 : Math.max(0, p.likeCount - 1),
-          };
-        }
-        return p;
-      }),
-    );
-
+    const toggle = toggleLikeOn(postId);
+    setPosts((prev) => prev?.map(toggle) ?? prev);
     try {
-      await togglePostLikeApi(token, tenantId, postId);
-    } catch (err) {
-      console.warn('Like toggle failed on server, rolling back:', err);
-      // Rollback on network failure
-      setPosts((prev) =>
-        prev.map((p) => {
-          if (p.id === postId) {
-            const isLiked = !p.isLikedByMe;
-            return {
-              ...p,
-              isLikedByMe: isLiked,
-              likeCount: isLiked ? p.likeCount + 1 : Math.max(0, p.likeCount - 1),
-            };
-          }
-          return p;
-        }),
-      );
+      await actions.toggleLike.mutate(postId);
+    } catch {
+      setPosts((prev) => prev?.map(toggle) ?? prev);
     }
   };
 
@@ -208,31 +116,30 @@ export function DiscoverFeedScreen() {
   };
 
   const handleAddComment = async (postId: string, text: string): Promise<boolean> => {
-    if (!token) return false;
     try {
-      await addPostCommentApi(token, tenantId, postId, text);
-
-      // Optimistically bump comment count in feed
-      setPosts((prev) =>
-        prev.map((p) => (p.id === postId ? { ...p, commentCount: p.commentCount + 1 } : p)),
+      await actions.addComment.mutate(postId, text);
+      setPosts(
+        (prev) => prev?.map((post) => (post.id === postId ? { ...post, commentCount: post.commentCount + 1 } : post)) ?? prev,
       );
       return true;
-    } catch (err: any) {
-      Alert.alert('Comment Failed', err?.message || 'Could not post comment.');  return false;}
+    } catch (err) {
+      showAlert('Comment Failed', errorMessage(err, 'Could not post comment.'), 'error');
+      return false;
+    }
   };
 
   const handleDeletePost = (postId: string) => {
-    Alert.alert('Delete Post', 'Are you sure you want to remove this post from the campus feed?', [
+    showAlert('Delete Post', 'Are you sure you want to remove this post from the campus feed?', 'warning', [
       { text: 'Cancel', style: 'cancel' },
       {
         text: 'Delete',
         style: 'destructive',
         onPress: async () => {
           try {
-            await deletePostApi(token, tenantId, postId);
-            setPosts((prev) => prev.filter((p) => p.id !== postId));
-          } catch (err: any) {
-            Alert.alert('Error', err?.message || 'Failed to delete post.');
+            await actions.deletePost.mutate(postId);
+            setPosts((prev) => prev?.filter((post) => post.id !== postId) ?? prev);
+          } catch (err) {
+            showAlert('Error', errorMessage(err, 'Failed to delete post.'), 'error');
           }
         },
       },
@@ -245,13 +152,7 @@ export function DiscoverFeedScreen() {
   };
 
   const userInitial = (user?.fullName || user?.email || 'U').charAt(0);
-  const roleNorm = (user?.role || '').toLowerCase().replace(/[-_]/g, '');
-  const isAdmin =
-    roleNorm === 'admin' ||
-    roleNorm === 'campusadmin' ||
-    roleNorm === 'superadmin' ||
-    user?.role === 'admin' ||
-    user?.role === 'superadmin';
+  const isAdmin = isAdminRole(user?.role);
 
   const emptyTitle =
     selectedFilter === 'following'
@@ -279,7 +180,21 @@ export function DiscoverFeedScreen() {
         onConnectPress={() => router.push('/connect')}
       />
 
-      <ScrollView
+      <FlatList
+        data={feed.isLoading ? [] : posts}
+        keyExtractor={(post) => post.id}
+        renderItem={({ item: post }) => (
+          <PostCard
+            post={post}
+            currentUserId={user?.id}
+            isAdmin={isAdmin}
+            onLike={handleToggleLike}
+            onCommentPress={handleOpenComments}
+            onSharePress={handleOpenShare}
+            onDeletePress={handleDeletePost}
+            onImagePress={handleOpenImageViewer}
+          />
+        )}
         showsVerticalScrollIndicator={false}
         contentContainerStyle={styles.scrollContent}
         onScroll={notifyVideoFeedScrolled}
@@ -291,10 +206,12 @@ export function DiscoverFeedScreen() {
           <RefreshControl
             refreshing={refreshing}
             onRefresh={onRefresh}
-            tintColor="#38BDF8"
-            colors={['#38BDF8']}
+            tintColor={Colors.primary.cyan}
+            colors={[Colors.primary.cyan]}
           />
-        }>
+        }
+        ListHeaderComponent={
+          <>
         {/* Filter Pills: Campus / Following / Clubs */}
         <FeedFilterTabs
           selectedFilter={selectedFilter}
@@ -307,15 +224,19 @@ export function DiscoverFeedScreen() {
             <Text style={styles.shareBarAvatarText}>{userInitial.toUpperCase()}</Text>
           </View>
           <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Create post"
             onPress={handleOpenComposer}
             style={styles.shareBarInputMock}>
             <Text style={styles.shareBarPlaceholder}>Share with your campus...</Text>
           </Pressable>
           <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Create post"
             onPress={handleOpenComposer}
-            style={({ pressed }) => [styles.shareBarPlusBtn, pressed && { opacity: 0.75 }]}
+            style={({ pressed }) => [styles.shareBarPlusBtn, pressed && styles.pressedFade]}
             hitSlop={8}>
-            <Ionicons name="add" size={20} color="#FFFFFF" />
+            <Ionicons name="add" size={20} color={Colors.text.onBrand} />
           </Pressable>
         </View>
 
@@ -328,49 +249,42 @@ export function DiscoverFeedScreen() {
           }}
         />
 
-        {/* Feed Posts List */}
-        {loading ? (
-          <View style={styles.centerBox}>
-            <ActivityIndicator size="large" color="#38BDF8" />
-          </View>
-        ) : posts.length === 0 ? (
-          <View style={styles.emptyFeedBox}>
-            <Text style={styles.emptyTitle}>{emptyTitle}</Text>
-            <Text style={styles.emptySubtitle}>{emptySubtitle}</Text>
-          </View>
-        ) : (
-          posts.map((post) => (
-            <PostCard
-              key={post.id}
-              post={post}
-              currentUserId={user?.id}
-              isAdmin={isAdmin}
-              onLike={handleToggleLike}
-              onCommentPress={handleOpenComments}
-              onSharePress={handleOpenShare}
-              onDeletePress={handleDeletePost}
-              onImagePress={handleOpenImageViewer}
-            />
-          ))
-        )}
-
-        {/* Campus Polls Placeholder */}
-        <CampusPollsCard />
-      </ScrollView>
+          </>
+        }
+        ListEmptyComponent={
+          feed.isLoading ? (
+            <View style={styles.centerBox}>
+              <ActivityIndicator size="large" color={Colors.primary.cyan} />
+            </View>
+          ) : (
+            <View style={styles.emptyFeedBox}>
+              <Text style={styles.emptyTitle}>{feed.error ? 'Could not load the feed' : emptyTitle}</Text>
+              <Text style={styles.emptySubtitle}>{feed.error ?? emptySubtitle}</Text>
+              {feed.error ? (
+                <Pressable accessibilityRole="button" onPress={onRefresh} hitSlop={8}>
+                  <Text style={styles.emptyTitle}>Try again</Text>
+                </Pressable>
+              ) : null}
+            </View>
+          )
+        }
+        ListFooterComponent={<CampusPollsCard />}
+      />
 
       {/* Floating Action Button (FAB) '+' */}
       <Pressable
         onPress={handleOpenComposer}
         style={({ pressed }) => [
           styles.fabButton,
-          pressed && { transform: [{ scale: 0.94 }] },
+          pressed && styles.fabPressed,
         ]}>
-        <Ionicons name="add" size={28} color="#FFFFFF" />
+        <Ionicons name="add" size={28} color={Colors.text.onBrand} />
       </Pressable>
 
       {/* Post Composer Sheet / Modal */}
+      {showComposerModal && (
       <Modal
-        visible={showComposerModal}
+        visible
         animationType="slide"
         presentationStyle="pageSheet"
         onRequestClose={() => setShowComposerModal(false)}>
@@ -383,15 +297,12 @@ export function DiscoverFeedScreen() {
           />
         </View>
       </Modal>
+      )}
 
       {/* Share Post Modal */}
-      <SharePostModal
-        visible={Boolean(activePostForShare)}
-        post={activePostForShare}
-        onClose={() => setActivePostForShare(null)}
-        token={token}
-        tenantId={tenantId}
-      />
+      {activePostForShare && (
+        <SharePostModal post={activePostForShare} onClose={() => setActivePostForShare(null)} />
+      )}
 
       {/* Floating Bottom Nav with Discover Active */}
       <AppBottomTabs
@@ -401,8 +312,9 @@ export function DiscoverFeedScreen() {
       />
 
       {/* Comments Sheet Modal */}
+      {showCommentsModal && (
       <CommentsModal
-        visible={showCommentsModal}
+        visible
         post={activePostForComments}
         onClose={() => {
           setShowCommentsModal(false);
@@ -410,27 +322,34 @@ export function DiscoverFeedScreen() {
         }}
         onAddComment={handleAddComment}
       />
+      )}
 
       {/* Submissions Status Modal */}
-      <SubmissionsModal
-        visible={showSubmissionsModal}
-        data={submissions}
-        onClose={() => setShowSubmissionsModal(false)}
-      />
+      {showSubmissionsModal && (
+        <SubmissionsModal visible data={submissions ?? null} onClose={() => setShowSubmissionsModal(false)} />
+      )}
 
       {/* Fullscreen Image Viewer Modal */}
+      {isViewerVisible && (
       <DiscoverImageViewer
-        visible={isViewerVisible}
+        visible
         images={activeViewerImages}
         initialIndex={activeViewerIndex}
         onClose={handleCloseImageViewer}
       />
+      )}
     </View>
   );
 }
 
 function createStyles(Colors: ColorTokens, isDark: boolean) {
   return StyleSheet.create({
+    pressedFade: {
+      opacity: 0.75,
+    },
+    fabPressed: {
+      transform: [{ scale: 0.94 }],
+    },
     container: {
       flex: 1,
       backgroundColor: Colors.background.canvas,

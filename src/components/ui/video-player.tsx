@@ -1,6 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useVideoPlayer, VideoView } from 'expo-video';
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useId, useRef, useState } from 'react';
 import {
   Animated,
   AppState,
@@ -33,12 +33,12 @@ export const pauseAllVideos = () => {
   playListeners.forEach((fn) => fn('__PAUSE_ALL__'));
 };
 
-interface PostVideoPlayerProps {
+type PostVideoPlayerProps = {
   uri: string;
   onLike?: () => void;
   isLiked?: boolean;
   isScreenFocused?: boolean;
-}
+};
 
 export function PostVideoPlayer({
   uri,
@@ -46,8 +46,8 @@ export function PostVideoPlayer({
   isLiked = false,
   isScreenFocused = true,
 }: PostVideoPlayerProps) {
-  const playerId = useRef(`video_${Math.random().toString(36).substring(2, 9)}`).current;
-  const containerRef = useRef<any>(null);
+  const playerId = useId();
+  const containerRef = useRef<React.ComponentRef<typeof View>>(null);
   const videoViewRef = useRef<VideoView>(null);
 
   const [isPlaying, setIsPlaying] = useState(false);
@@ -58,17 +58,17 @@ export function PostVideoPlayer({
 
   // Center play/pause flash indicator
   const [centerIcon, setCenterIcon] = useState<'play' | 'pause' | null>(null);
-  const centerAnim = useRef(new Animated.Value(0)).current;
-  const hideTimerRef = useRef<any>(null);
+  const centerAnim = useState(() => new Animated.Value(0))[0];
+  const hideTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   // Instagram Double Tap Heart Burst Animation
-  const heartScale = useRef(new Animated.Value(0)).current;
-  const heartOpacity = useRef(new Animated.Value(0)).current;
+  const heartScale = useState(() => new Animated.Value(0))[0];
+  const heartOpacity = useState(() => new Animated.Value(0))[0];
   const [heartVisible, setHeartVisible] = useState(false);
 
   // Single vs Double tap resolution timer
   const lastTapRef = useRef<number>(0);
-  const singleTapTimerRef = useRef<any>(null);
+  const singleTapTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   // Initialize expo-video player
   const player = useVideoPlayer(uri, (p) => {
@@ -259,13 +259,14 @@ export function PostVideoPlayer({
     }
   };
 
-  const toggleMute = (e: any) => {
+  const toggleMute = (e?: GestureResponderEvent) => {
     e?.stopPropagation?.();
     if (!player) return;
+    // eslint-disable-next-line react-hooks/immutability -- expo-video players are controlled by assigning properties
     player.muted = !player.muted;
   };
 
-  const handleFullscreen = async (e: any) => {
+  const handleFullscreen = async (e?: GestureResponderEvent) => {
     e?.stopPropagation?.();
     try {
       await videoViewRef.current?.enterFullscreen();
@@ -278,6 +279,7 @@ export function PostVideoPlayer({
     if (!player || duration <= 0 || barWidth <= 0) return;
     const clampedX = Math.max(0, Math.min(barWidth, locationX));
     const targetSeconds = (clampedX / barWidth) * duration;
+    // eslint-disable-next-line react-hooks/immutability -- expo-video players are controlled by assigning properties
     player.currentTime = targetSeconds;
     setCurrentTime(targetSeconds);
   };

@@ -5,10 +5,10 @@ import { StyleSheet, Text, View } from 'react-native';
 import { ColorTokens } from '@/constants/colors';
 import { useColors } from '@/theme/app-theme';
 
-interface AuthHeaderProps {
+type AuthHeaderProps = {
   title?: string;
   subtitle?: string;
-}
+};
 
 export function AuthHeader({
   title = 'Welcome Back',

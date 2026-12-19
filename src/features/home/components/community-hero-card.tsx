@@ -8,13 +8,13 @@ import { ColorTokens } from '@/constants/colors';
 import { Typography } from '@/constants/fonts';
 import { useColors } from '@/theme/app-theme';
 
-interface CommunityHeroCardProps {
+type CommunityHeroCardProps = {
   title: string;
   campusName: string;
   category?: string;
   description: string;
   attendeesCount?: number;
-}
+};
 
 export function CommunityHeroCard({
   title,

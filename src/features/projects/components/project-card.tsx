@@ -1,56 +1,28 @@
 import { Ionicons } from '@expo/vector-icons';
-import React, { useMemo } from 'react';
+import { useMemo } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
-import { ColorTokens } from '@/constants/colors';
+import { type ColorTokens, withAlpha } from '@/constants/colors';
 import { Typography } from '@/constants/fonts';
+import type { Project } from '@/features/projects/types/project.types';
+import { creatorRoleBadge, projectStatusBadge } from '@/features/projects/utils/project-display';
 import { useColors } from '@/theme/app-theme';
-import { Project, ProjectStatus } from '@/features/projects/types/project.types';
 
-interface ProjectCardProps {
+const CURRENCY_LOCALE = 'en-IN';
+const PREVIEW_SKILL_COUNT = 2;
+
+type ProjectCardProps = {
   project: Project;
   onPress: () => void;
   onEdit?: () => void;
-}
+};
 
 export function ProjectCard({ project, onPress, onEdit }: ProjectCardProps) {
   const Colors = useColors();
   const styles = useMemo(() => createStyles(Colors), [Colors]);
 
-  const getStatusBadge = (status: ProjectStatus) => {
-    switch (status) {
-      case 'OPEN':
-        return {
-          label: 'Open',
-          bg: 'rgba(16, 185, 129, 0.16)',
-          color: '#10B981',
-          border: 'rgba(16, 185, 129, 0.35)',
-        };
-      case 'ACTIVE':
-        return {
-          label: 'Active',
-          bg: 'rgba(59, 130, 246, 0.16)',
-          color: '#3B82F6',
-          border: 'rgba(59, 130, 246, 0.35)',
-        };
-      case 'COMPLETED':
-        return {
-          label: 'Completed',
-          bg: 'rgba(129, 140, 248, 0.16)',
-          color: '#818CF8',
-          border: 'rgba(129, 140, 248, 0.35)',
-        };
-      default:
-        return {
-          label: status,
-          bg: 'rgba(148, 163, 184, 0.16)',
-          color: '#94A3B8',
-          border: 'rgba(148, 163, 184, 0.35)',
-        };
-    }
-  };
-
-  const statusBadge = getStatusBadge(project.status);
+  const statusBadge = projectStatusBadge(project.status, Colors);
+  const roleBadge = creatorRoleBadge(project.creatorRole, Colors);
 
   return (
     <Pressable
@@ -104,7 +76,7 @@ export function ProjectCard({ project, onPress, onEdit }: ProjectCardProps) {
       <View style={styles.creatorRow}>
         <View style={styles.creatorAvatarCircle}>
           <Text style={styles.creatorAvatarText}>
-            {String(project.creatorName || 'C').charAt(0).toUpperCase()}
+            {(project.creatorName || 'C').charAt(0).toUpperCase()}
           </Text>
         </View>
         <View style={styles.creatorMetaCol}>
@@ -112,19 +84,9 @@ export function ProjectCard({ project, onPress, onEdit }: ProjectCardProps) {
             <Text style={styles.creatorName} numberOfLines={1}>
               {project.creatorName || 'Campus Member'}
             </Text>
-            {project.creatorRole === 'FACULTY' ? (
-              <View style={[styles.rolePill, { backgroundColor: 'rgba(236, 72, 153, 0.15)', borderColor: 'rgba(236, 72, 153, 0.4)' }]}>
-                <Text style={[styles.rolePillText, { color: '#F472B6' }]}>Faculty</Text>
-              </View>
-            ) : project.creatorRole === 'ALUMNI' ? (
-              <View style={[styles.rolePill, { backgroundColor: 'rgba(245, 158, 11, 0.15)', borderColor: 'rgba(245, 158, 11, 0.4)' }]}>
-                <Text style={[styles.rolePillText, { color: '#FBBF24' }]}>Alumni</Text>
-              </View>
-            ) : (
-              <View style={[styles.rolePill, { backgroundColor: 'rgba(56, 189, 248, 0.15)', borderColor: 'rgba(56, 189, 248, 0.4)' }]}>
-                <Text style={[styles.rolePillText, { color: '#38BDF8' }]}>Student</Text>
-              </View>
-            )}
+            <View style={[styles.rolePill, { backgroundColor: roleBadge.bg, borderColor: roleBadge.border }]}>
+              <Text style={[styles.rolePillText, { color: roleBadge.color }]}>{roleBadge.label}</Text>
+            </View>
           </View>
 
           {/* Detailed identity lines requested by user */}
@@ -152,21 +114,17 @@ export function ProjectCard({ project, onPress, onEdit }: ProjectCardProps) {
         <View style={styles.metaItem}>
           <Text style={styles.metaText}>{project.duration || '3 – 6 Months'}</Text>
         </View>
-        {Number(project.fundingTarget) > 0 ? (
-          <View style={[styles.metaItem, { backgroundColor: 'rgba(16, 185, 129, 0.12)', borderColor: 'rgba(16, 185, 129, 0.3)' }]}>
-            <Text style={[styles.metaText, { color: '#10B981', fontWeight: '700' }]}>
-              ₹{Number(project.fundingRaised || 0).toLocaleString('en-IN')} / ₹{Number(project.fundingTarget).toLocaleString('en-IN')}
+        {project.fundingTarget ? (
+          <View style={[styles.metaItem, styles.fundingMeta]}>
+            <Text style={[styles.metaText, styles.fundingMetaText]}>
+              ₹{(project.fundingRaised || 0).toLocaleString(CURRENCY_LOCALE)} / ₹{project.fundingTarget.toLocaleString(CURRENCY_LOCALE)}
             </Text>
           </View>
         ) : null}
-        {Array.isArray(project.skills) && project.skills.length > 0 ? (
+        {project.skills.length > 0 ? (
           <View style={styles.skillSnippet}>
             <Text style={styles.skillSnippetText} numberOfLines={1}>
-              {project.skills
-                .slice(0, 2)
-                .map((s) => (typeof s === 'string' ? s : (s as any)?.skillName || (s as any)?.name || ''))
-                .filter(Boolean)
-                .join(' · ')}
+              {project.skills.slice(0, PREVIEW_SKILL_COUNT).join(' · ')}
             </Text>
           </View>
         ) : null}
@@ -177,6 +135,14 @@ export function ProjectCard({ project, onPress, onEdit }: ProjectCardProps) {
 
 function createStyles(Colors: ColorTokens) {
   return StyleSheet.create({
+    fundingMeta: {
+      backgroundColor: withAlpha(Colors.accent.green, 0.12),
+      borderColor: withAlpha(Colors.accent.green, 0.3),
+    },
+    fundingMetaText: {
+      color: Colors.accent.green,
+      fontWeight: '700',
+    },
     card: {
       backgroundColor: Colors.background.surface,
       borderRadius: 20,
@@ -275,7 +241,7 @@ function createStyles(Colors: ColorTokens) {
       fontFamily: Typography.bold,
       fontSize: 14,
       fontWeight: '700',
-      color: '#38BDF8',
+      color: Colors.accent.sky,
     },
     creatorMetaCol: {
       flex: 1,

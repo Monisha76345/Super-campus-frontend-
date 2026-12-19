@@ -1,103 +1,83 @@
 import { Ionicons } from '@expo/vector-icons';
-import React, { useEffect, useMemo, useState } from 'react';
-import {
-  Alert,
-  Pressable,
-  StyleSheet,
-  Text,
-  TextInput,
-  View,
-} from 'react-native';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 
-import { ColorTokens } from '@/constants/colors';
+import { useAppAlert } from '@/components/ui';
+import type { ColorTokens } from '@/constants/colors';
 import { Typography } from '@/constants/fonts';
 import { useColors } from '@/theme/app-theme';
-import { referralStorage } from '@/features/referral/api/referral-storage';
+import { DEFAULT_REFERRAL_CODE, MIN_REFERRAL_CODE_LENGTH } from '@/features/referral/constants/referral.constants';
+import { useReferral } from '@/features/referral/hooks/use-referral';
 import {
   copyReferralLink,
-  generateReferralLink,
   parseReferralCode,
   shareReferralInvite,
 } from '@/features/referral/utils/referral-utils';
 
-interface ReferralInputSectionProps {
+type ReferralInputSectionProps = {
   initialCode?: string;
   forceOpen?: boolean;
-  onCodeApplied?: (code: string) => void;
-}
+};
 
-export function ReferralInputSection({
-  initialCode,
-  forceOpen = false,
-  onCodeApplied,
-}: ReferralInputSectionProps) {
+export function ReferralInputSection({ initialCode, forceOpen = false }: ReferralInputSectionProps) {
   const Colors = useColors();
   const styles = useMemo(() => createStyles(Colors), [Colors]);
+  const { showAlert } = useAppAlert();
+  const { appliedCode, apply, remove } = useReferral();
 
   const [expanded, setExpanded] = useState(forceOpen);
+  const [previousForceOpen, setPreviousForceOpen] = useState(forceOpen);
   const [inputText, setInputText] = useState(initialCode || '');
-  const [appliedCode, setAppliedCode] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const initialCodeHandled = useRef(false);
 
-  // Load existing referral on mount
-  useEffect(() => {
-    referralStorage.getReferral().then((saved) => {
-      if (saved?.code) {
-        setAppliedCode(saved.code);
-        onCodeApplied?.(saved.code);
-      } else if (initialCode) {
-        const parsed = parseReferralCode(initialCode);
-        if (parsed.length >= 3) {
-          handleApply(parsed);
-        }
-      }
-    });
-  }, [initialCode]);
-
-  useEffect(() => {
-    if (forceOpen) {
-      setExpanded(true);
-    }
-  }, [forceOpen]);
+  if (forceOpen !== previousForceOpen) {
+    setPreviousForceOpen(forceOpen);
+    if (forceOpen) setExpanded(true);
+  }
 
   const handleApply = async (codeToApply?: string) => {
     setErrorMsg(null);
     const target = codeToApply || inputText;
     const parsed = parseReferralCode(target);
 
-    if (!parsed || parsed.length < 3) {
+    if (parsed.length < MIN_REFERRAL_CODE_LENGTH) {
       setErrorMsg('Please enter a valid referral code or invite link');
       return;
     }
 
-    await referralStorage.saveReferral({
-      code: parsed,
-      appliedAt: new Date().toISOString(),
-      sourceUrl: target.includes('://') ? target : undefined,
-    });
-
-    setAppliedCode(parsed);
+    await apply(parsed, target.includes('://') ? target : undefined);
     setInputText(parsed);
-    onCodeApplied?.(parsed);
-    Alert.alert('Referral Applied! 🎉', `Referral code "${parsed}" was successfully linked to your session.`);
+    showAlert('Referral Applied! 🎉', `Referral code "${parsed}" was successfully linked to your session.`, 'success');
   };
 
+  // An invite link opened the app: apply its code once, unless one is already saved.
+  useEffect(() => {
+    if (appliedCode !== null || initialCodeHandled.current || !initialCode) return;
+    initialCodeHandled.current = true;
+    const parsed = parseReferralCode(initialCode);
+    if (parsed.length < MIN_REFERRAL_CODE_LENGTH) return;
+    void apply(parsed, initialCode.includes('://') ? initialCode : undefined).then(() => {
+      setInputText(parsed);
+      showAlert('Referral Applied! 🎉', `Referral code "${parsed}" was successfully linked to your session.`, 'success');
+    });
+  }, [appliedCode, initialCode, apply, showAlert]);
+
   const handleRemove = async () => {
-    await referralStorage.clear();
-    setAppliedCode(null);
+    await remove();
     setInputText('');
     setErrorMsg(null);
   };
 
+  const shareCode = () => appliedCode || inputText.trim() || DEFAULT_REFERRAL_CODE;
+
   const handleShare = async () => {
-    const code = appliedCode || inputText.trim() || 'CAMPUS2026';
-    await shareReferralInvite(code);
+    await shareReferralInvite(shareCode());
   };
 
   const handleCopyLink = async () => {
-    const code = appliedCode || inputText.trim() || 'CAMPUS2026';
-    const link = await copyReferralLink(code);
-    Alert.alert('Referral Link Copied! 📋', `Your referral link has been copied to your clipboard:\n\n${link}`);
+    const link = await copyReferralLink(shareCode());
+    showAlert('Referral Link Copied! 📋', `Your referral link has been copied to your clipboard:\n\n${link}`, 'success');
   };
 
   if (appliedCode) {

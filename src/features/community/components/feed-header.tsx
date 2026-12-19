@@ -6,14 +6,14 @@ import { ColorTokens } from '@/constants/colors';
 import { Typography } from '@/constants/fonts';
 import { useAppTheme } from '@/theme/app-theme';
 
-interface FeedHeaderProps {
+type FeedHeaderProps = {
   campusName: string;
   onRefresh: () => void;
   onProfilePress?: () => void;
   onNotificationPress?: () => void;
   onConnectPress?: () => void;
   isRefreshing?: boolean;
-}
+};
 
 export function FeedHeader({
   campusName,

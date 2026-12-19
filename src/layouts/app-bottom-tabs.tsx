@@ -14,19 +14,19 @@ import { Typography } from '@/constants/fonts';
 import { useAppTheme } from '@/theme/app-theme';
 import type { TabKey } from '@/types/navigation.types';
 
-interface TabItem {
+type TabItem = {
   key: TabKey;
   label: string;
   icon: keyof typeof Ionicons.glyphMap;
   activeIcon: keyof typeof Ionicons.glyphMap;
   badge?: boolean;
-}
+};
 
-interface AppBottomTabsProps {
+type AppBottomTabsProps = {
   activeTab: TabKey;
   onTabChange: (tab: TabKey) => void;
   onCenterActionPress?: () => void;
-}
+};
 
 export function AppBottomTabs({
   activeTab,

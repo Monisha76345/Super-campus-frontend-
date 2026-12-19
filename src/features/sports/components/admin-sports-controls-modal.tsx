@@ -1,8 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
-import React, { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import {
   ActivityIndicator,
-  Alert,
   Modal,
   Pressable,
   ScrollView,
@@ -13,32 +12,39 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { ColorTokens } from '@/constants/colors';
+import { useAppAlert } from '@/components/ui';
+import type { ColorTokens } from '@/constants/colors';
+import { errorMessage } from '@/lib/api/error-message';
+import { firstIssueMessage } from '@/lib/validation/field-errors';
 import { useAppTheme } from '@/theme/app-theme';
 
 import {
-  callOffSportsDayApi,
-  fetchSportsClosuresApi,
-  fetchSportsFacilitiesApi,
-  reopenSportsDayApi,
-  updateSportsFacilityTimingApi,
-} from '@/features/sports/api/sports-api';
-import { SportsFacility, SportsFacilityClosure } from '@/features/sports/types/sports.types';
+  ALL_FACILITIES_ID,
+  DEFAULT_CALL_OFF_REASON,
+  DEFAULT_CLOSING_TIME,
+  DEFAULT_OPENING_TIME,
+  DEFAULT_SLOT_DURATION_MINUTES,
+} from '@/features/sports/constants/sports.constants';
+import { useSportsAdminActions } from '@/features/sports/hooks/use-sports-admin-actions';
+import { useSportsClosures } from '@/features/sports/hooks/use-sports-closures';
+import { useSportsFacilities } from '@/features/sports/hooks/use-sports-facilities';
+import { callOffFormSchema, facilityTimingFormSchema } from '@/features/sports/schemas/sports.schema';
+import type { SportsFacility } from '@/features/sports/types/sports.types';
+import { isoDateFromToday, toClockTime } from '@/features/sports/utils/sports-time';
 
-interface AdminSportsControlsModalProps {
+const EXTRA_MORNING_OPENING = '05:00';
+const EXTRA_NIGHT_CLOSING = '23:00';
+
+type AdminSportsControlsModalProps = {
   visible: boolean;
   onClose: () => void;
-  token?: string;
-  tenantId?: string;
   onUpdated?: () => void;
   initialFacilityId?: string;
-}
+};
 
 export function AdminSportsControlsModal({
   visible,
   onClose,
-  token,
-  tenantId,
   onUpdated,
   initialFacilityId,
 }: AdminSportsControlsModalProps) {
@@ -47,157 +53,130 @@ export function AdminSportsControlsModal({
   const isDark = scheme === 'dark';
   const styles = useMemo(() => createStyles(Colors, isDark), [Colors, isDark]);
 
+  const { showAlert } = useAppAlert();
+  const facilitiesResource = useSportsFacilities({}, visible);
+  const closuresResource = useSportsClosures(visible);
+  const adminActions = useSportsAdminActions();
+  const facilities = facilitiesResource.data ?? [];
+  const closures = closuresResource.data ?? [];
+  const loading = facilitiesResource.isLoading;
+  const submitting =
+    adminActions.callOff.isPending || adminActions.reopen.isPending || adminActions.updateTiming.isPending;
+
   const [activeTab, setActiveTab] = useState<'CALL_OFF' | 'TIMINGS'>('CALL_OFF');
-  const [facilities, setFacilities] = useState<SportsFacility[]>([]);
-  const [closures, setClosures] = useState<SportsFacilityClosure[]>([]);
-  const [loading, setLoading] = useState(false);
-  const [submitting, setSubmitting] = useState(false);
 
   // Call off state
-  const [selectedFacilityId, setSelectedFacilityId] = useState<string>('ALL');
-  const [selectedDate, setSelectedDate] = useState(() => new Date().toISOString().slice(0, 10));
-  const [reason, setReason] = useState('Campus Sports Meet / Court Maintenance');
+  const [selectedFacilityId, setSelectedFacilityId] = useState<string>(ALL_FACILITIES_ID);
+  const [selectedDate, setSelectedDate] = useState(() => isoDateFromToday());
+  const [reason, setReason] = useState(DEFAULT_CALL_OFF_REASON);
 
   // Timings state
   const [timingFacilityId, setTimingFacilityId] = useState<string>('');
-  const [openingTime, setOpeningTime] = useState('06:00');
-  const [closingTime, setClosingTime] = useState('22:00');
-  const [slotDuration, setSlotDuration] = useState('60');
+  const [openingTime, setOpeningTime] = useState(DEFAULT_OPENING_TIME);
+  const [closingTime, setClosingTime] = useState(DEFAULT_CLOSING_TIME);
+  const [slotDuration, setSlotDuration] = useState(String(DEFAULT_SLOT_DURATION_MINUTES));
+  const [seededFrom, setSeededFrom] = useState<SportsFacility[] | undefined>(undefined);
 
-  // 2 rolling dates for quick selection
-  const rollingDates = useMemo(() => {
-    const list = [];
-    for (let i = 0; i < 2; i++) {
-      const d = new Date();
-      d.setDate(d.getDate() + i);
-      const dateStr = d.toISOString().slice(0, 10);
-      const label = i === 0 ? 'Today' : 'Tomorrow';
-      list.push({ dateStr, label });
-    }
-    return list;
-  }, []);
+  const rollingDates = useMemo(
+    () => [
+      { dateStr: isoDateFromToday(0), label: 'Today' },
+      { dateStr: isoDateFromToday(1), label: 'Tomorrow' },
+    ],
+    [],
+  );
 
-  const loadData = async () => {
-    try {
-      setLoading(true);
-      const [facList, closList] = await Promise.all([
-        fetchSportsFacilitiesApi(token, tenantId),
-        fetchSportsClosuresApi(token, tenantId),
-      ]);
-      setFacilities(facList);
-      setClosures(closList);
-
-      if (initialFacilityId) {
-        setSelectedFacilityId(initialFacilityId);
-        setTimingFacilityId(initialFacilityId);
-        const curFac = facList.find((f) => f.id === initialFacilityId);
-        if (curFac) {
-          setOpeningTime(curFac.openingTime.slice(0, 5));
-          setClosingTime(curFac.closingTime.slice(0, 5));
-          setSlotDuration(String(curFac.slotDurationMinutes || 60));
-        }
-      } else if (facList.length > 0 && !timingFacilityId) {
-        setTimingFacilityId(facList[0].id);
-        setOpeningTime(facList[0].openingTime.slice(0, 5));
-        setClosingTime(facList[0].closingTime.slice(0, 5));
-        setSlotDuration(String(facList[0].slotDurationMinutes || 60));
-      }
-    } catch (e) {
-      console.warn('AdminSportsControlsModal loadData error:', e);
-    } finally {
-      setLoading(false);
-    }
+  const applyFacilityTiming = (facility: SportsFacility) => {
+    setTimingFacilityId(facility.id);
+    setOpeningTime(toClockTime(facility.openingTime));
+    setClosingTime(toClockTime(facility.closingTime));
+    setSlotDuration(String(facility.slotDurationMinutes || DEFAULT_SLOT_DURATION_MINUTES));
   };
 
-  useEffect(() => {
-    if (visible) {
-      loadData();
+  // Seed the timing form from freshly loaded courts (each time the sheet opens or data reloads).
+  if (facilitiesResource.data && seededFrom !== facilitiesResource.data) {
+    setSeededFrom(facilitiesResource.data);
+    const initialFacility = initialFacilityId
+      ? facilitiesResource.data.find((facility) => facility.id === initialFacilityId)
+      : undefined;
+    if (initialFacilityId) {
+      setSelectedFacilityId(initialFacilityId);
+      setTimingFacilityId(initialFacilityId);
     }
-  }, [visible, initialFacilityId]);
+    const seed = initialFacility ?? (!initialFacilityId && !timingFacilityId ? facilitiesResource.data[0] : undefined);
+    if (seed) applyFacilityTiming(seed);
+  }
+
+  const reloadAll = async () => {
+    await Promise.all([facilitiesResource.refetch(), closuresResource.refetch()]);
+    onUpdated?.();
+  };
 
   const handleFacilityChangeForTiming = (facId: string) => {
-    setTimingFacilityId(facId);
-    const fac = facilities.find((f) => f.id === facId);
-    if (fac) {
-      setOpeningTime(fac.openingTime.slice(0, 5));
-      setClosingTime(fac.closingTime.slice(0, 5));
-      setSlotDuration(String(fac.slotDurationMinutes || 60));
+    const facility = facilities.find((f) => f.id === facId);
+    if (facility) {
+      applyFacilityTiming(facility);
+    } else {
+      setTimingFacilityId(facId);
     }
   };
 
-  // Submit Call-off Day
   const handleCallOffDay = async () => {
-    if (!token || !tenantId) return;
-    if (!reason.trim()) {
-      Alert.alert('Reason Required', 'Please provide a reason for calling off bookings.');
+    const parsed = callOffFormSchema.safeParse({ facilityId: selectedFacilityId, closureDate: selectedDate, reason });
+    if (!parsed.success) {
+      showAlert('Reason Required', firstIssueMessage(parsed.error), 'warning');
       return;
     }
     try {
-      setSubmitting(true);
-      const res = await callOffSportsDayApi(token, tenantId, {
-        facilityId: selectedFacilityId,
-        closureDate: selectedDate,
-        reason: reason.trim(),
-      });
-      Alert.alert('Day Called Off', res.message || 'Bookings have been blocked for this day.');
-      await loadData();
-      onUpdated?.();
-    } catch (e: any) {
-      Alert.alert('Error', e?.message || 'Failed to call off day.');
-    } finally {
-      setSubmitting(false);
+      const res = await adminActions.callOff.mutate(parsed.data);
+      showAlert('Day Called Off', res.message || 'Bookings have been blocked for this day.', 'success');
+      await reloadAll();
+    } catch (err) {
+      showAlert('Error', errorMessage(err, 'Failed to call off day.'), 'error');
     }
   };
 
-  // Reopen Day
   const handleReopenDay = async (facilityId: string, closureDate: string) => {
-    if (!token || !tenantId) return;
     try {
-      setSubmitting(true);
-      const res = await reopenSportsDayApi(token, tenantId, {
-        facilityId,
-        closureDate,
-      });
-      Alert.alert('Bookings Resumed', res.message || 'Bookings have been reopened.');
-      await loadData();
-      onUpdated?.();
-    } catch (e: any) {
-      Alert.alert('Error', e?.message || 'Failed to reopen bookings.');
-    } finally {
-      setSubmitting(false);
+      const res = await adminActions.reopen.mutate({ facilityId, closureDate });
+      showAlert('Bookings Resumed', res.message || 'Bookings have been reopened.', 'success');
+      await reloadAll();
+    } catch (err) {
+      showAlert('Error', errorMessage(err, 'Failed to reopen bookings.'), 'error');
     }
   };
 
-  // Submit Timings Update / Extra Slot
   const handleSaveTimings = async () => {
-    if (!token || !tenantId || !timingFacilityId) return;
+    if (!timingFacilityId) return;
+    const parsed = facilityTimingFormSchema.safeParse({
+      openingTime,
+      closingTime,
+      slotDurationMinutes: slotDuration,
+    });
+    if (!parsed.success) {
+      showAlert('Check Timings', firstIssueMessage(parsed.error), 'warning');
+      return;
+    }
     try {
-      setSubmitting(true);
-      await updateSportsFacilityTimingApi(token, tenantId, timingFacilityId, {
-        openingTime: `${openingTime}:00`,
-        closingTime: `${closingTime}:00`,
-        slotDurationMinutes: parseInt(slotDuration, 10) || 60,
+      await adminActions.updateTiming.mutate(timingFacilityId, {
+        openingTime: `${parsed.data.openingTime}:00`,
+        closingTime: `${parsed.data.closingTime}:00`,
+        slotDurationMinutes: parsed.data.slotDurationMinutes,
       });
-      Alert.alert('Timings Updated', 'Court operating hours and timings have been updated successfully!');
-      await loadData();
-      onUpdated?.();
-    } catch (e: any) {
-      Alert.alert('Error', e?.message || 'Failed to update timings.');
-    } finally {
-      setSubmitting(false);
+      showAlert('Timings Updated', 'Court operating hours and timings have been updated successfully!', 'success');
+      await reloadAll();
+    } catch (err) {
+      showAlert('Error', errorMessage(err, 'Failed to update timings.'), 'error');
     }
   };
 
-  // Quick Preset: Add Extra Morning Timing (05:00 AM)
   const handleAddExtraMorningTiming = () => {
-    setOpeningTime('05:00');
-    Alert.alert('Extra Timing Preset', 'Opening time set to 05:00 AM. Tap "Save Timings" to apply.');
+    setOpeningTime(EXTRA_MORNING_OPENING);
+    showAlert('Extra Timing Preset', 'Opening time set to 05:00 AM. Tap "Save Timings" to apply.', 'info');
   };
 
-  // Quick Preset: Add Extra Late Night Timing (11:00 PM)
   const handleAddExtraNightTiming = () => {
-    setClosingTime('23:00');
-    Alert.alert('Extra Timing Preset', 'Closing time set to 23:00 (11:00 PM). Tap "Save Timings" to apply.');
+    setClosingTime(EXTRA_NIGHT_CLOSING);
+    showAlert('Extra Timing Preset', 'Closing time set to 23:00 (11:00 PM). Tap "Save Timings" to apply.', 'info');
   };
 
   return (
@@ -272,16 +251,16 @@ export function AdminSportsControlsModal({
                   <Text style={styles.inputLabel}>Select Court / Facility</Text>
                   <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.chipRow}>
                     <Pressable
-                      onPress={() => setSelectedFacilityId('ALL')}
+                      onPress={() => setSelectedFacilityId(ALL_FACILITIES_ID)}
                       style={[
                         styles.courtChip,
-                        selectedFacilityId === 'ALL' && styles.courtChipActive,
+                        selectedFacilityId === ALL_FACILITIES_ID && styles.courtChipActive,
                       ]}
                     >
                       <Text
                         style={[
                           styles.courtChipText,
-                          selectedFacilityId === 'ALL' && styles.courtChipTextActive,
+                          selectedFacilityId === ALL_FACILITIES_ID && styles.courtChipTextActive,
                         ]}
                       >
                         ⚡ All Campus Courts
@@ -376,7 +355,7 @@ export function AdminSportsControlsModal({
                           <View style={styles.closureCardHeader}>
                             <View>
                               <Text style={styles.closureCourtName}>
-                                {fac?.name || (c.facilityId === 'ALL' ? 'All Courts' : 'Campus Court')}
+                                {fac?.name || (c.facilityId === ALL_FACILITIES_ID ? 'All Courts' : 'Campus Court')}
                               </Text>
                               <Text style={styles.closureDateText}>
                                 📅 {c.closureDate} · {c.startTime?.slice(0, 5)} - {c.endTime?.slice(0, 5)}

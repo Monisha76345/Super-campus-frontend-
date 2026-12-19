@@ -1,133 +1,71 @@
+import {
+  type FoodBusiness,
+  foodBusinessListSchema,
+  type FoodCart,
+  type FoodCartPayload,
+  foodCartSchema,
+  type FoodOrder,
+  foodOrderListSchema,
+  type FoodOrderPayload,
+  foodOrderSchema,
+  type FoodProductList,
+  foodProductListSchema,
+  type FoodRazorpayParams,
+  foodRazorpayParamsSchema,
+  type FoodStatus,
+  foodStatusSchema,
+} from '@/features/food';
+import { STORE_CATALOG_PAGE_SIZE } from '@/features/marketplace/constants/marketplace.constants';
 import { apiRequest } from '@/lib/api/api-client';
 
-import { FoodBusiness, FoodBusinessList, FoodCart, FoodDeliveryType, FoodOrder, FoodOrderItemPayload, FoodPaymentType, FoodProductList, FoodStatus } from '@/features/food';
-
-function asBusinessList(data: FoodBusinessList | FoodBusiness[] | null | undefined): FoodBusiness[] {
-  if (!data) return [];
-  if (Array.isArray(data)) return data;
-  return data.results ?? [];
+function orderPath(orderId: string, suffix = ''): string {
+  return `/store/orders/${encodeURIComponent(orderId)}${suffix}`;
 }
 
-export async function fetchStoreStatusApi(token: string, tenantId: string): Promise<FoodStatus> {
-  return apiRequest<FoodStatus>('/store/status', { token, tenantId });
-}
-
-export async function fetchStoreBusinessesApi(
-  token: string,
-  tenantId: string,
-  search?: string,
-): Promise<FoodBusiness[]> {
-  const qs = search ? `?search=${encodeURIComponent(search)}` : '';
-  const data = await apiRequest<FoodBusinessList | FoodBusiness[]>(`/store/businesses${qs}`, {
-    token,
-    tenantId,
-  });
-  return asBusinessList(data);
-}
-
-export async function fetchStoreProductsApi(
-  token: string,
-  tenantId: string,
-  businessId: string,
-  filter?: string,
-): Promise<FoodProductList> {
-  const params = new URLSearchParams({ pageSize: '50' });
-  if (filter?.trim()) params.set('filter', filter.trim());
-  return apiRequest<FoodProductList>(
-    `/store/businesses/${businessId}/products?${params.toString()}`,
-    { token, tenantId },
-  );
-}
-
-export async function updateStoreCartApi(
-  token: string,
-  tenantId: string,
-  payload: {
-    business_id: string;
-    delivery_type: FoodDeliveryType;
-    order_items: FoodOrderItemPayload[];
-    customer_note?: string;
+/** Official campus store (ChangePay); shares the food ordering contract under `/store`. */
+export const storeApi = {
+  async getStatus(): Promise<FoodStatus> {
+    return foodStatusSchema.parse(await apiRequest<unknown>('/store/status'));
   },
-): Promise<FoodCart> {
-  return apiRequest<FoodCart>('/store/cart', {
-    method: 'PUT',
-    token,
-    tenantId,
-    body: payload,
-  });
-}
 
-export async function createStoreOrderApi(
-  token: string,
-  tenantId: string,
-  payload: {
-    business_id: string;
-    checkout_id: string;
-    delivery_type: FoodDeliveryType;
-    payment_type: FoodPaymentType;
-    order_items: FoodOrderItemPayload[];
-    customer_note?: string;
+  async listBusinesses(): Promise<FoodBusiness[]> {
+    return foodBusinessListSchema.parse(await apiRequest<unknown>('/store/businesses'));
   },
-): Promise<FoodOrder> {
-  return apiRequest<FoodOrder>('/store/orders', {
-    method: 'POST',
-    token,
-    tenantId,
-    body: payload,
-  });
-}
 
-export async function fetchStoreOrderApi(
-  token: string,
-  tenantId: string,
-  orderId: string,
-): Promise<FoodOrder> {
-  return apiRequest<FoodOrder>(`/store/orders/${orderId}`, { token, tenantId });
-}
+  async listProducts(businessId: string, filter?: string): Promise<FoodProductList> {
+    const params = new URLSearchParams({ pageSize: String(STORE_CATALOG_PAGE_SIZE) });
+    if (filter?.trim()) params.set('filter', filter.trim());
+    const data = await apiRequest<unknown>(
+      `/store/businesses/${encodeURIComponent(businessId)}/products?${params.toString()}`,
+    );
+    return foodProductListSchema.parse(data);
+  },
 
-export async function fetchStoreRazorpayApi(
-  token: string,
-  tenantId: string,
-  orderId: string,
-): Promise<Record<string, unknown>> {
-  return apiRequest<Record<string, unknown>>(`/store/orders/${orderId}/razorpay`, {
-    token,
-    tenantId,
-  });
-}
+  async updateCart(body: FoodCartPayload): Promise<FoodCart> {
+    return foodCartSchema.parse(await apiRequest<unknown>('/store/cart', { method: 'PUT', body }));
+  },
 
-export async function claimStoreCodPaymentApi(
-  token: string,
-  tenantId: string,
-  orderId: string,
-): Promise<FoodOrder> {
-  return apiRequest<FoodOrder>(`/store/orders/${orderId}/payment`, {
-    method: 'POST',
-    token,
-    tenantId,
-  });
-}
+  async createOrder(body: FoodOrderPayload): Promise<FoodOrder> {
+    return foodOrderSchema.parse(await apiRequest<unknown>('/store/orders', { method: 'POST', body }));
+  },
 
-export async function cancelStoreCheckoutApi(
-  token: string,
-  tenantId: string,
-  orderId: string,
-): Promise<FoodOrder> {
-  return apiRequest<FoodOrder>(`/store/orders/${orderId}/cancel-checkout`, {
-    method: 'POST',
-    token,
-    tenantId,
-  });
-}
+  async getOrder(orderId: string): Promise<FoodOrder> {
+    return foodOrderSchema.parse(await apiRequest<unknown>(orderPath(orderId)));
+  },
 
-export async function fetchMyStoreOrdersApi(
-  token: string,
-  tenantId: string,
-): Promise<FoodOrder[]> {
-  const data = await apiRequest<{ results?: FoodOrder[] } | FoodOrder[]>('/store/orders', {
-    token,
-    tenantId,
-  });
-  if (Array.isArray(data)) return data;
-  return data?.results ?? [];
-}
+  async getRazorpayParams(orderId: string): Promise<FoodRazorpayParams> {
+    return foodRazorpayParamsSchema.parse(await apiRequest<unknown>(orderPath(orderId, '/razorpay')));
+  },
+
+  async claimCodPayment(orderId: string): Promise<FoodOrder> {
+    return foodOrderSchema.parse(await apiRequest<unknown>(orderPath(orderId, '/payment'), { method: 'POST' }));
+  },
+
+  async cancelCheckout(orderId: string): Promise<FoodOrder> {
+    return foodOrderSchema.parse(await apiRequest<unknown>(orderPath(orderId, '/cancel-checkout'), { method: 'POST' }));
+  },
+
+  async listMyOrders(): Promise<FoodOrder[]> {
+    return foodOrderListSchema.parse(await apiRequest<unknown>('/store/orders'));
+  },
+};

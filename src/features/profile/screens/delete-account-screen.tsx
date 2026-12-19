@@ -1,83 +1,64 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import { useMemo, useState } from 'react';
-import {
-  ActivityIndicator,
-  Alert,
-  Pressable,
-  StyleSheet,
-  Text,
-  TextInput,
-  View,
-} from 'react-native';
+import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 
-import { Checkbox } from '@/components/ui';
-import { ColorTokens } from '@/constants/colors';
+import { Checkbox, useAppAlert } from '@/components/ui';
+import type { ColorTokens } from '@/constants/colors';
 import { Typography } from '@/constants/fonts';
-import { useAuthSession } from '@/features/auth';
+import { useAuthSession, useSessionAuth } from '@/features/auth';
+import { errorMessage } from '@/lib/api/error-message';
+import { firstIssueMessage } from '@/lib/validation/field-errors';
 import { useColors } from '@/theme/app-theme';
+import { useDeleteAccount } from '@/features/profile/hooks/use-delete-account';
+import { deleteAccountFormSchema } from '@/features/profile/schemas/profile.schema';
+import type { AccountDeletionReason } from '@/features/profile/types/profile.types';
 
-import { profileApi } from '@/features/profile/api/profile-api';
-
-const REASONS = [
+const REASONS: readonly { id: AccountDeletionReason; label: string }[] = [
   { id: 'service_unavailable', label: 'Service not available in my area' },
-  { id: 'dont_like_app', label: "I don't like the app" },
+  { id: 'dont_like_app', label: 'I don’t like the app' },
   { id: 'bad_experience', label: 'I had a bad experience with the service' },
   { id: 'others', label: 'Others' },
-] as const;
-
-type ReasonId = (typeof REASONS)[number]['id'];
+];
 
 export function DeleteAccountScreen() {
   const Colors = useColors();
   const styles = useMemo(() => createStyles(Colors), [Colors]);
   const router = useRouter();
-  const { user, signOut } = useAuthSession();
+  const { signOut } = useAuthSession();
+  const session = useSessionAuth();
+  const { showAlert } = useAppAlert();
+  const deleteAccount = useDeleteAccount();
 
-  const [reason, setReason] = useState<ReasonId | null>(null);
+  const [reason, setReason] = useState<AccountDeletionReason | null>(null);
   const [reasonDetail, setReasonDetail] = useState('');
   const [confirmed, setConfirmed] = useState(false);
-  const [submitting, setSubmitting] = useState(false);
+  const submitting = deleteAccount.isPending;
 
   const canDelete =
-    Boolean(reason) &&
-    confirmed &&
-    (reason !== 'others' || reasonDetail.trim().length > 0) &&
-    Boolean(user?.token && user?.tenantId);
+    Boolean(reason) && confirmed && (reason !== 'others' || reasonDetail.trim().length > 0) && Boolean(session);
 
   const onDelete = async () => {
-    if (!user?.token || !user?.tenantId || !reason) {
+    if (!session || !reason) {
       return;
     }
-    if (reason === 'others' && !reasonDetail.trim()) {
-      Alert.alert('Reason required', 'Please write your reason.');
-      return;
-    }
-    if (!confirmed) {
-      Alert.alert('Confirm deletion', 'Please confirm that you want to permanently delete the account.');
+    const parsed = deleteAccountFormSchema.safeParse({ reason, reasonDetail, confirmed });
+    if (!parsed.success) {
+      showAlert('Check your answers', firstIssueMessage(parsed.error), 'warning');
       return;
     }
 
-    setSubmitting(true);
     try {
-      const result = await profileApi.deleteAccount(
-        { token: user.token, tenantId: user.tenantId },
-        {
-          reason,
-          reasonDetail: reason === 'others' ? reasonDetail.trim() : reasonDetail.trim() || undefined,
-          confirmed: true,
-        },
-      );
+      const result = await deleteAccount.mutate(parsed.data);
       await signOut();
-      Alert.alert(
+      showAlert(
         'Account deletion scheduled',
         `Your login is disabled now. Personal profile data will be removed after ${result.gracePeriodDays} days. Campus records like outpass are retained.`,
+        'success',
         [{ text: 'OK', onPress: () => router.replace('/(auth)/login') }],
       );
     } catch (err) {
-      Alert.alert('Could not delete account', err instanceof Error ? err.message : 'Please try again.');
-    } finally {
-      setSubmitting(false);
+      showAlert('Could not delete account', errorMessage(err, 'Please try again.'), 'error');
     }
   };
 

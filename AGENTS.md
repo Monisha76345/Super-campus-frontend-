@@ -90,3 +90,4 @@ supercampus_frontend/
 - **Accessibility**: Provide `accessibilityLabel`, `accessibilityRole`, and `hitSlop` on interactive buttons.
 - **Type Safety**: Strictly type all props, navigation params, and state.
 - **Verification**: Run `npx tsc --noEmit` and `npx expo lint` before finalizing edits.
+- **Binding rules**: Follow every rule in [`.cursor/rules/`](.cursor/rules/) (architecture, feature boundaries, data fetching, TypeScript, naming, design system, performance).

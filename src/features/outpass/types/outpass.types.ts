@@ -1,57 +1,32 @@
-export type OutpassStatus =
-  | 'PENDING'
-  | 'APPROVED'
-  | 'REJECTED'
-  | 'ACTIVE'
-  | 'COMPLETED'
-  | 'CANCELLED'
-  | 'OVERDUE';
+import type { z } from 'zod';
 
-export type PassType = 'OUTPASS' | 'LEAVE';
+import type { ADMIN_OUTPASS_FILTERS } from '@/features/outpass/constants/outpass.constants';
+import type {
+  createOutpassFormSchema,
+  gateScanInputSchema,
+  gateScanResultSchema,
+  outpassItemSchema,
+  outpassPrefillSchema,
+  outpassStatusSchema,
+  passTypeSchema,
+  reviewOutpassInputSchema,
+} from '@/features/outpass/schemas/outpass.schema';
 
-export interface OutpassItem {
-  id: string;
-  studentId: string;
-  studentName?: string | null;
-  usn?: string | null;
-  roomNumber?: string | null;
-  passType?: PassType;
-  destination: string;
-  reason: string;
-  departureTime: string;
-  returnTime: string;
-  status: OutpassStatus;
-  reviewedBy?: string | null;
-  reviewedAt?: string | null;
-  rejectionReason?: string | null;
-  actualExitTime?: string | null;
-  actualEntryTime?: string | null;
-  qrToken?: string | null;
-  parentPhone?: string | null;
-  createdAt: string;
-  updatedAt?: string;
-}
+export type OutpassStatus = z.infer<typeof outpassStatusSchema>;
+export type PassType = z.infer<typeof passTypeSchema>;
+export type OutpassItem = z.infer<typeof outpassItemSchema>;
+export type OutpassPrefill = z.infer<typeof outpassPrefillSchema>;
+export type GateScanResult = z.infer<typeof gateScanResultSchema>;
+export type CreateOutpassForm = z.infer<typeof createOutpassFormSchema>;
+export type ReviewOutpassInput = z.infer<typeof reviewOutpassInputSchema>;
+export type GateScanInput = z.infer<typeof gateScanInputSchema>;
+export type AdminOutpassFilter = (typeof ADMIN_OUTPASS_FILTERS)[number];
 
-export interface CreateOutpassInput {
+export type CreateOutpassInput = {
   destination: string;
   reason: string;
   departureTime: string;
   returnTime: string;
   passType?: PassType;
   roomNumber?: string;
-}
-
-export interface OutpassPrefill {
-  isHostelite: boolean;
-  parentPhone: string | null;
-  usn: string | null;
-  fullName: string;
-}
-
-export interface GateScanResult {
-  actionTaken: 'EXIT' | 'ENTRY';
-  outpass: OutpassItem;
-  parentPhone: string | null;
-  smsSent: boolean;
-  messageText: string;
-}
+};

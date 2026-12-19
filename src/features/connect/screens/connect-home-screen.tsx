@@ -1,9 +1,10 @@
 import { Ionicons } from '@expo/vector-icons';
-import { Image } from 'expo-image';
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import {
   ActivityIndicator,
+  FlatList,
   Pressable,
+  RefreshControl,
   ScrollView,
   StyleSheet,
   Text,
@@ -13,47 +14,55 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { ColorTokens } from '@/constants/colors';
+import { useAppAlert } from '@/components/ui';
+import { type ColorTokens, withAlpha } from '@/constants/colors';
 import { Typography } from '@/constants/fonts';
-import { useAppTheme } from '@/theme/app-theme';
-import { profilePhotoUri } from '@/lib/api/media-upload';
-import { useAuthSession } from '@/features/auth';
+import { ClubProfileModal } from '@/features/connect/components/club-profile-modal';
+import { MemberCard } from '@/features/connect/components/member-card';
 import {
+  ALL_BATCHES,
+  DIRECTORY_BATCHES,
+  DIRECTORY_ROLES,
+} from '@/features/connect/constants/connect.constants';
+import { useConnectDirectory } from '@/features/connect/hooks/use-connect-directory';
+import { useCampusClubs } from '@/features/connect/hooks/use-connect-feed';
+import type {
   CampusClub,
+  ConnectionAction,
   ConnectMember,
   ConnectTab,
   DirectoryRole,
-  IncomingConnectionRequest,
 } from '@/features/connect/types/connect.types';
-import {
-  fetchClubsApi,
-  fetchMembersApi,
-  fetchIncomingRequestsApi,
-  fetchMyConnectionsApi,
-  respondConnectionRequestApi,
-} from '@/features/connect/api/connect-api';
-import { ClubProfileModal } from '@/features/connect/components/club-profile-modal';
+import { requestToMember } from '@/features/connect/utils/connect-members';
+import { errorMessage } from '@/lib/api/error-message';
+import { useAppTheme } from '@/theme/app-theme';
 
-interface ConnectHomeScreenProps {
+type ConnectHomeScreenProps = {
   campusName: string;
-  token: string;
-  tenantId: string;
-  onRefresh: () => void;
   onOpenNotifications: () => void;
   onSelectCategory: (tab: ConnectTab) => void;
   onOpenClubsFeed: () => void;
   onOpenEventsFeed: () => void;
   onViewMemberProfile: (member: ConnectMember) => void;
-}
+};
 
-const ROLES: DirectoryRole[] = ['Alumni', 'Students', 'Faculty', 'Connections'];
-const BATCHES = ['All batches', '2024', '2023', '2022', '2021', '2020', '2019', '2018', '1996'];
+const ROLES = DIRECTORY_ROLES;
+const BATCHES = DIRECTORY_BATCHES;
+const MIN_CARD_WIDTH = 150;
+const LIST_HORIZONTAL_PADDING = 16;
+const GRID_GAP = 12;
+const GRID_COLUMNS = 2;
+const CLUB_PREVIEW_COUNT = 6;
+
+const SEARCH_PLACEHOLDERS: Record<DirectoryRole, string> = {
+  Alumni: 'Search alumni by name',
+  Faculty: 'Search faculty by name',
+  Connections: 'Search connections',
+  Students: 'Search students by name',
+};
 
 export function ConnectHomeScreen({
   campusName,
-  token,
-  tenantId,
-  onRefresh,
   onOpenNotifications,
   onSelectCategory,
   onOpenClubsFeed,
@@ -64,119 +73,51 @@ export function ConnectHomeScreen({
   const isDark = scheme === 'dark';
   const styles = useMemo(() => createStyles(Colors, isDark), [Colors, isDark]);
   const insets = useSafeAreaInsets();
+  const { showAlert } = useAppAlert();
   const { width: windowWidth } = useWindowDimensions();
-  const cardWidth = Math.max(150, Math.floor((windowWidth - 32 - 12) / 2));
+  const cardWidth = Math.max(
+    MIN_CARD_WIDTH,
+    Math.floor((windowWidth - LIST_HORIZONTAL_PADDING * 2 - GRID_GAP) / GRID_COLUMNS),
+  );
 
   const [selectedRole, setSelectedRole] = useState<DirectoryRole>('Alumni');
-  const [selectedBatch, setSelectedBatch] = useState('All batches');
+  const [selectedBatch, setSelectedBatch] = useState<string>(ALL_BATCHES);
   const [searchQuery, setSearchQuery] = useState('');
-  const [members, setMembers] = useState<ConnectMember[]>([]);
-  const [membersLoading, setMembersLoading] = useState(true);
-
-  const [incomingRequests, setIncomingRequests] = useState<IncomingConnectionRequest[]>([]);
-  const [myConnections, setMyConnections] = useState<ConnectMember[]>([]);
   const [respondingId, setRespondingId] = useState<string | null>(null);
+  const [selectedClubId, setSelectedClubId] = useState<string | null>(null);
 
-  const { user } = useAuthSession();
-  const currentUserId = user?.id || '';
+  const directory = useConnectDirectory({ role: selectedRole, batch: selectedBatch, query: searchQuery });
+  const { incomingRequests, people } = directory;
+  const clubsResource = useCampusClubs();
+  const activeClubs = clubsResource.data ?? [];
+  const selectedClub = activeClubs.find((club) => club.id === selectedClubId) ?? null;
+  const searchPlaceholder = SEARCH_PLACEHOLDERS[selectedRole];
+  const isConnections = selectedRole === 'Connections';
 
-  const loadMembers = useCallback(async () => {
-    if (!token) return;
-    setMembersLoading(true);
-    try {
-      if (selectedRole === 'Connections') {
-        const [reqs, conns] = await Promise.all([
-          fetchIncomingRequestsApi(token, tenantId).catch(() => []),
-          fetchMyConnectionsApi(token, tenantId).catch(() => []),
-        ]);
-        setIncomingRequests(reqs);
-        setMyConnections(
-          currentUserId ? conns.filter((c) => c.userId !== currentUserId) : conns,
-        );
-      } else {
-        const data = await fetchMembersApi(token, tenantId, {
-          role: selectedRole,
-          batch: selectedBatch === 'All batches' ? undefined : selectedBatch,
-          query: searchQuery.trim() || undefined,
-        });
-        const filtered = currentUserId
-          ? data.filter((m) => m.userId !== currentUserId)
-          : data;
-        setMembers(filtered);
-      }
-    } catch (err) {
-      console.warn('Failed to fetch members:', err);
-    } finally {
-      setMembersLoading(false);
-    }
-  }, [token, tenantId, selectedRole, selectedBatch, searchQuery, currentUserId]);
+  const refreshAll = () => {
+    void directory.refetch();
+    void clubsResource.refetch();
+  };
 
-  const loadIncomingAlerts = useCallback(async () => {
-    if (!token) return;
-    try {
-      const reqs = await fetchIncomingRequestsApi(token, tenantId);
-      setIncomingRequests(reqs);
-    } catch {
-      // silent
-    }
-  }, [token, tenantId]);
-
-  const [activeClubs, setActiveClubs] = useState<CampusClub[]>([]);
-  const [selectedClub, setSelectedClub] = useState<CampusClub | null>(null);
-
-  const loadActiveClubs = useCallback(async () => {
-    if (!token) return;
-    try {
-      const data = await fetchClubsApi(token, tenantId);
-      setActiveClubs(data);
-    } catch {
-      // silent
-    }
-  }, [token, tenantId]);
-
-  useEffect(() => {
-    loadMembers();
-    loadIncomingAlerts();
-    loadActiveClubs();
-  }, [loadMembers, loadIncomingAlerts, loadActiveClubs]);
-
-  const handleRespond = async (connectionId: string, action: 'ACCEPT' | 'DECLINE') => {
+  const handleRespond = async (connectionId: string, action: ConnectionAction) => {
     if (respondingId) return;
     setRespondingId(connectionId);
     try {
-      await respondConnectionRequestApi(token, tenantId, connectionId, action);
-      await loadMembers();
-      await loadIncomingAlerts();
+      await directory.respond(connectionId, action);
     } catch (err) {
-      console.warn('Failed to respond:', err);
+      showAlert('Error', errorMessage(err, 'Could not respond to request.'), 'error');
     } finally {
       setRespondingId(null);
     }
   };
 
-  const filteredConnections = useMemo(() => {
-    if (!searchQuery.trim()) return myConnections;
-    const q = searchQuery.toLowerCase();
-    return myConnections.filter(
-      (m) =>
-        m.fullName.toLowerCase().includes(q) ||
-        (m.department && m.department.toLowerCase().includes(q)) ||
-        (m.handle && m.handle.toLowerCase().includes(q)),
+  const handleClubUpdated = (updated: CampusClub) =>
+    clubsResource.setData(
+      (current) => current?.map((club) => (club.id === updated.id ? { ...club, ...updated } : club)) ?? current,
     );
-  }, [myConnections, searchQuery]);
 
-  const searchPlaceholder = useMemo(() => {
-    if (selectedRole === 'Alumni') return 'Search alumni by name';
-    if (selectedRole === 'Faculty') return 'Search faculty by name';
-    if (selectedRole === 'Connections') return 'Search connections';
-    return 'Search students by name';
-  }, [selectedRole]);
-
-  return (
-    <ScrollView
-      style={[styles.container, { paddingTop: insets.top + 6 }]}
-      contentContainerStyle={styles.contentContainer}
-      showsVerticalScrollIndicator={false}>
+  const listHeader = (
+    <>
       {/* 1. Top Bar matching Image 1: SuperCampus logo, campus pill, bell */}
       <View style={styles.topBar}>
         <View style={styles.brandRow}>
@@ -215,10 +156,7 @@ export function ConnectHomeScreen({
         <Pressable
           accessibilityRole="button"
           accessibilityLabel="Refresh"
-          onPress={() => {
-            onRefresh();
-            loadMembers();
-          }}
+          onPress={refreshAll}
           hitSlop={8}
           style={styles.refreshBtn}>
           <Ionicons name="refresh" size={22} color={Colors.text.primary} />
@@ -228,7 +166,7 @@ export function ConnectHomeScreen({
       {/* 3. Hero Card matching Image 1: "YOUR CAMPUS COMMUNITY / Connect. Collaborate. Grow." */}
       <View style={styles.heroCard}>
         <View style={styles.watermarkContainer} pointerEvents="none">
-          <Ionicons name="school" size={130} color="rgba(255, 255, 255, 0.12)" />
+          <Ionicons name="school" size={130} color={withAlpha(Colors.text.onBrand, 0.12)} />
         </View>
 
         <Text style={styles.heroKicker}>YOUR CAMPUS COMMUNITY</Text>
@@ -307,7 +245,7 @@ export function ConnectHomeScreen({
       <View style={styles.sectionHeader}>
         <Text style={styles.sectionTitle}>Active clubs</Text>
         <Pressable onPress={onOpenClubsFeed} hitSlop={8}>
-          <Text style={styles.sectionSeeAll}>See all ({activeClubs.length || '6'})</Text>
+          <Text style={styles.sectionSeeAll}>See all{activeClubs.length ? ` (${activeClubs.length})` : ''}</Text>
         </Pressable>
       </View>
       <Pressable
@@ -331,17 +269,17 @@ export function ConnectHomeScreen({
           showsHorizontalScrollIndicator={false}
           contentContainerStyle={styles.horizontalClubsScroll}
         >
-          {activeClubs.slice(0, 6).map((c) => (
+          {activeClubs.slice(0, CLUB_PREVIEW_COUNT).map((c) => (
             <Pressable
               key={c.id}
               accessibilityRole="button"
               accessibilityLabel={`View ${c.name} club details`}
               style={({ pressed }) => [styles.miniClubCard, pressed && styles.cardPressed]}
-              onPress={() => setSelectedClub(c)}
+              onPress={() => setSelectedClubId(c.id)}
             >
               <View style={styles.miniClubTop}>
                 <View style={styles.miniClubIcon}>
-                  <Ionicons name="people" size={16} color={isDark ? '#38BDF8' : Colors.primary.main} />
+                  <Ionicons name="people" size={16} color={isDark ? Colors.primary.cyan : Colors.primary.main} />
                 </View>
                 <View style={styles.miniCategoryBadge}>
                   <Text style={styles.miniCategoryText} numberOfLines={1}>
@@ -402,6 +340,8 @@ export function ConnectHomeScreen({
             return (
               <Pressable
                 key={role}
+                accessibilityRole="button"
+                accessibilityState={{ selected: isActive }}
                 onPress={() => setSelectedRole(role)}
                 style={[
                   styles.roleChip,
@@ -418,7 +358,7 @@ export function ConnectHomeScreen({
                           : 'person-add'
                   }
                   size={16}
-                  color={isActive ? '#FFFFFF' : isDark ? '#94A3B8' : Colors.text.secondary}
+                  color={isActive ? Colors.text.onBrand : Colors.text.secondary}
                   style={{ marginRight: 6 }}
                 />
                 <Text
@@ -438,7 +378,7 @@ export function ConnectHomeScreen({
           })}
         </ScrollView>
 
-        {selectedRole === 'Connections' ? (
+        {isConnections ? (
           <>
             {/* 1. Incoming Requests Section */}
             {incomingRequests.length > 0 && (
@@ -451,22 +391,8 @@ export function ConnectHomeScreen({
                 {incomingRequests.map((req) => (
                   <View key={req.connectionId} style={styles.incomingCard}>
                     <Pressable
-                      onPress={() =>
-                        onViewMemberProfile({
-                          userId: req.requesterUserId,
-                          fullName: req.fullName,
-                          role: req.role,
-                          batch: req.batch,
-                          department: req.department,
-                          initials: req.initials,
-                          photoKey: req.photoKey,
-                          usn: null,
-                          program: req.program,
-                          handle: req.handle,
-                          connectionId: req.connectionId,
-                          connectionStatus: 'INCOMING_REQUEST',
-                        })
-                      }
+                      accessibilityRole="button"
+                      onPress={() => onViewMemberProfile(requestToMember(req))}
                       style={styles.incomingCardTop}>
                       <View style={styles.incomingAvatarWrap}>
                         <Text style={styles.incomingAvatarInitials}>{req.initials}</Text>
@@ -486,16 +412,16 @@ export function ConnectHomeScreen({
                         disabled={respondingId === req.connectionId}
                         style={({ pressed }) => [
                           styles.acceptRequestBtn,
-                          respondingId === req.connectionId && { opacity: 0.8 },
+                          respondingId === req.connectionId && styles.busy,
                           pressed && styles.btnPressed,
                         ]}
                         accessibilityRole="button"
                         accessibilityLabel="Accept connection request">
                         {respondingId === req.connectionId ? (
-                          <ActivityIndicator size="small" color="#080B11" />
+                          <ActivityIndicator size="small" color={Colors.background.canvas} />
                         ) : (
                           <>
-                            <Ionicons name="checkmark" size={15} color="#080B11" />
+                            <Ionicons name="checkmark" size={15} color={Colors.background.canvas} />
                             <Text style={styles.acceptRequestBtnText}>Accept</Text>
                           </>
                         )}
@@ -505,7 +431,7 @@ export function ConnectHomeScreen({
                         disabled={respondingId === req.connectionId}
                         style={({ pressed }) => [
                           styles.declineRequestBtn,
-                          respondingId === req.connectionId && { opacity: 0.8 },
+                          respondingId === req.connectionId && styles.busy,
                           pressed && styles.btnPressed,
                         ]}
                         accessibilityRole="button"
@@ -523,76 +449,12 @@ export function ConnectHomeScreen({
             <View style={styles.resultsHeader}>
               <Text style={styles.resultsTitle}>My Connections</Text>
               <Text style={styles.resultsCount}>
-                {membersLoading
+                {directory.isLoading
                   ? 'Loading...'
-                  : `${filteredConnections.length} ${filteredConnections.length === 1 ? 'connection' : 'connections'}`}
+                  : `${people.length} ${people.length === 1 ? 'connection' : 'connections'}`}
               </Text>
             </View>
 
-            {membersLoading ? (
-              <View style={styles.centerBox}>
-                <ActivityIndicator size="small" color={Colors.primary.main} />
-              </View>
-            ) : filteredConnections.length === 0 && incomingRequests.length === 0 ? (
-              <View style={styles.emptyBox}>
-                <Ionicons
-                  name="people-outline"
-                  size={44}
-                  color={Colors.text.tertiary}
-                  style={{ marginBottom: 10 }}
-                />
-                <Text style={styles.emptyTitle}>No connections yet</Text>
-                <Text style={styles.emptySub}>
-                  Send connection requests to students, alumni, and faculty to build your campus network.
-                </Text>
-              </View>
-            ) : (
-              <View style={styles.membersGrid}>
-                {filteredConnections.map((item) => {
-                  const photoUri = profilePhotoUri(item.photoKey ?? null);
-                  const roleTitleCase = item.role
-                    ? item.role.charAt(0).toUpperCase() + item.role.slice(1).toLowerCase()
-                    : '';
-                  return (
-                    <View
-                      key={item.userId}
-                      style={[styles.memberCard, { width: cardWidth }]}>
-                      <View style={styles.avatarWrap}>
-                        {photoUri ? (
-                          <Image
-                            source={{
-                              uri: photoUri,
-                              headers: {
-                                Authorization: `Bearer ${token}`,
-                                'X-Tenant-Id': tenantId,
-                              },
-                            }}
-                            style={styles.avatarImage}
-                            contentFit="cover"
-                            transition={150}
-                          />
-                        ) : (
-                          <Text style={styles.avatarInitial}>{item.initials}</Text>
-                        )}
-                      </View>
-
-                      <Text style={styles.memberName} numberOfLines={1}>
-                        {item.fullName}
-                      </Text>
-                      <Text style={styles.memberRole}>{roleTitleCase}</Text>
-                      {item.batch ? <Text style={styles.memberBatch}>{item.batch}</Text> : null}
-
-                      <Pressable
-                        accessibilityRole="button"
-                        onPress={() => onViewMemberProfile(item)}
-                        style={({ pressed }) => [styles.viewProfileBtn, pressed && styles.btnPressed]}>
-                        <Text style={styles.viewProfileText}>View profile</Text>
-                      </Pressable>
-                    </View>
-                  );
-                })}
-              </View>
-            )}
           </>
         ) : (
           <>
@@ -607,6 +469,8 @@ export function ConnectHomeScreen({
                 return (
                   <Pressable
                     key={batch}
+                    accessibilityRole="button"
+                    accessibilityState={{ selected: isActive }}
                     onPress={() => setSelectedBatch(batch)}
                     style={[
                       styles.batchChip,
@@ -628,98 +492,99 @@ export function ConnectHomeScreen({
             <View style={styles.resultsHeader}>
               <Text style={styles.resultsTitle}>Discover {selectedRole.toLowerCase()}</Text>
               <Text style={styles.resultsCount}>
-                {membersLoading
+                {directory.isLoading
                   ? 'Searching...'
-                  : `${members.length} ${members.length === 1 ? 'person' : 'people'}`}
+                  : `${people.length} ${people.length === 1 ? 'person' : 'people'}`}
               </Text>
             </View>
 
-            {/* Member Cards list */}
-            {membersLoading ? (
-              <View style={styles.centerBox}>
-                <ActivityIndicator size="small" color={Colors.primary.main} />
-              </View>
-            ) : members.length === 0 ? (
-              <View style={styles.emptyBox}>
-                <Ionicons
-                  name="people-outline"
-                  size={44}
-                  color={Colors.text.tertiary}
-                  style={{ marginBottom: 10 }}
-                />
-                <Text style={styles.emptyTitle}>No {selectedRole.toLowerCase()} found</Text>
-                <Text style={styles.emptySub}>Try adjusting your search query or batch filter.</Text>
-              </View>
-            ) : (
-              <View style={styles.membersGrid}>
-                {members.map((item) => {
-                  const photoUri = profilePhotoUri(item.photoKey ?? null);
-                  const roleTitleCase = item.role
-                    ? item.role.charAt(0).toUpperCase() + item.role.slice(1).toLowerCase()
-                    : '';
-                  return (
-                    <View
-                      key={item.userId}
-                      style={[styles.memberCard, { width: cardWidth }]}>
-                      <View style={styles.avatarWrap}>
-                        {photoUri ? (
-                          <Image
-                            source={{
-                              uri: photoUri,
-                              headers: {
-                                Authorization: `Bearer ${token}`,
-                                'X-Tenant-Id': tenantId,
-                              },
-                            }}
-                            style={styles.avatarImage}
-                            contentFit="cover"
-                            transition={150}
-                          />
-                        ) : (
-                          <Text style={styles.avatarInitial}>{item.initials}</Text>
-                        )}
-                      </View>
-
-                      <Text style={styles.memberName} numberOfLines={1}>
-                        {item.fullName}
-                      </Text>
-                      <Text style={styles.memberRole}>{roleTitleCase}</Text>
-                      {item.batch ? <Text style={styles.memberBatch}>{item.batch}</Text> : null}
-
-                      <Pressable
-                        accessibilityRole="button"
-                        onPress={() => onViewMemberProfile(item)}
-                        style={({ pressed }) => [styles.viewProfileBtn, pressed && styles.btnPressed]}>
-                        <Text style={styles.viewProfileText}>View profile</Text>
-                      </Pressable>
-                    </View>
-                  );
-                })}
-              </View>
-            )}
           </>
         )}
       </View>
+    </>
+  );
 
-      <ClubProfileModal
-        visible={Boolean(selectedClub)}
-        club={selectedClub}
-        token={token}
-        tenantId={tenantId}
-        onClose={() => setSelectedClub(null)}
-        onClubUpdated={(updated) => {
-          setActiveClubs((prev) =>
-            prev.map((c) => (c.id === updated.id ? { ...c, ...updated } : c)),
-          );
-          setSelectedClub((curr) => (curr?.id === updated.id ? { ...curr, ...updated } : curr));
-        }}
+  const emptyIcon = (
+    <Ionicons name="people-outline" size={44} color={Colors.text.tertiary} style={styles.emptyIcon} />
+  );
+  const listEmpty = directory.isLoading ? (
+    <View style={styles.centerBox}>
+      <ActivityIndicator size="small" color={Colors.primary.main} />
+    </View>
+  ) : directory.error ? (
+    <View style={styles.emptyBox}>
+      {emptyIcon}
+      <Text style={styles.emptyTitle}>Could not load people</Text>
+      <Text style={styles.emptySub}>{directory.error}</Text>
+      <Pressable accessibilityRole="button" onPress={refreshAll} hitSlop={8}>
+        <Text style={styles.sectionSeeAll}>Try again</Text>
+      </Pressable>
+    </View>
+  ) : isConnections ? (
+    incomingRequests.length === 0 ? (
+      <View style={styles.emptyBox}>
+        {emptyIcon}
+        <Text style={styles.emptyTitle}>No connections yet</Text>
+        <Text style={styles.emptySub}>
+          Send connection requests to students, alumni, and faculty to build your campus network.
+        </Text>
+      </View>
+    ) : undefined
+  ) : (
+    <View style={styles.emptyBox}>
+      {emptyIcon}
+      <Text style={styles.emptyTitle}>No {selectedRole.toLowerCase()} found</Text>
+      <Text style={styles.emptySub}>Try adjusting your search query or batch filter.</Text>
+    </View>
+  );
+
+  return (
+    <View style={[styles.container, { paddingTop: insets.top + 6 }]}>
+      <FlatList
+        data={people}
+        keyExtractor={(member) => member.userId}
+        numColumns={GRID_COLUMNS}
+        columnWrapperStyle={styles.gridRow}
+        renderItem={({ item }) => (
+          <MemberCard member={item} onViewProfile={onViewMemberProfile} style={{ width: cardWidth }} />
+        )}
+        ListHeaderComponent={listHeader}
+        ListEmptyComponent={listEmpty}
+        contentContainerStyle={styles.contentContainer}
+        showsVerticalScrollIndicator={false}
+        keyboardShouldPersistTaps="handled"
+        refreshControl={
+          <RefreshControl refreshing={directory.isRefreshing} onRefresh={refreshAll} tintColor={Colors.primary.main} />
+        }
       />
-    </ScrollView>
+
+      {selectedClub && (
+        <ClubProfileModal
+          club={selectedClub}
+          onClose={() => setSelectedClubId(null)}
+          onClubUpdated={handleClubUpdated}
+        />
+      )}
+    </View>
   );
 }
 
 function createStyles(Colors: ColorTokens, isDark: boolean) {
   return StyleSheet.create({
+    gridRow: {
+      gap: GRID_GAP,
+      marginBottom: GRID_GAP,
+    },
+    emptyIcon: {
+      marginBottom: 10,
+    },
+    busy: {
+      opacity: 0.8,
+    },
+    btnPressed: {
+      opacity: 0.85,
+      transform: [{ scale: 0.97 }],
+    },
     container: {
       flex: 1,
       backgroundColor: Colors.background.canvas,
@@ -1142,87 +1007,6 @@ function createStyles(Colors: ColorTokens, isDark: boolean) {
       marginTop: 3,
     },
 
-    membersGrid: {
-      flexDirection: 'row',
-      flexWrap: 'wrap',
-      gap: 12,
-      paddingBottom: 24,
-    },
-    memberCard: {
-      backgroundColor: Colors.background.surface,
-      borderRadius: 22,
-      padding: 16,
-      alignItems: 'center',
-      borderWidth: 1,
-      borderColor: Colors.border.subtle,
-      shadowColor: '#0F172A',
-      shadowOffset: { width: 0, height: 3 },
-      shadowOpacity: isDark ? 0 : 0.06,
-      shadowRadius: 8,
-      elevation: isDark ? 0 : 2,
-    },
-    avatarWrap: {
-      width: 58,
-      height: 58,
-      borderRadius: 29,
-      backgroundColor: isDark ? 'rgba(99, 102, 241, 0.22)' : Colors.primary.main,
-      alignItems: 'center',
-      justifyContent: 'center',
-      marginBottom: 10,
-      overflow: 'hidden',
-    },
-    avatarImage: {
-      width: '100%',
-      height: '100%',
-      borderRadius: 29,
-    },
-    avatarInitial: {
-      fontFamily: Typography.bold,
-      fontSize: 22,
-      color: Colors.text.onBrand,
-    },
-    memberName: {
-      fontFamily: Typography.bold,
-      fontSize: 15.5,
-      color: Colors.text.primary,
-      marginBottom: 2,
-      textAlign: 'center',
-    },
-    memberRole: {
-      fontFamily: Typography.regular,
-      fontSize: 12,
-      color: Colors.text.secondary,
-      marginBottom: 2,
-      textAlign: 'center',
-    },
-    memberBatch: {
-      fontFamily: Typography.semiBold,
-      fontSize: 12.5,
-      color: Colors.text.primary,
-      marginBottom: 12,
-      textAlign: 'center',
-    },
-    viewProfileBtn: {
-      backgroundColor: Colors.primary.main,
-      borderRadius: 20,
-      paddingHorizontal: 10,
-      height: 38,
-      width: '100%',
-      alignItems: 'center',
-      justifyContent: 'center',
-      borderWidth: 1.2,
-      borderColor: isDark ? 'rgba(129, 140, 248, 0.35)' : 'rgba(49, 52, 145, 0.2)',
-      shadowColor: Colors.primary.main,
-      shadowOffset: { width: 0, height: 2 },
-      shadowOpacity: isDark ? 0.35 : 0.16,
-      shadowRadius: 6,
-      elevation: 3,
-    },
-    viewProfileText: {
-      fontFamily: Typography.bold,
-      fontSize: 13,
-      color: Colors.text.onBrand,
-    },
 
     // Incoming Requests
     incomingSection: {
@@ -1363,10 +1147,6 @@ function createStyles(Colors: ColorTokens, isDark: boolean) {
     cardPressed: {
       opacity: 0.82,
       transform: [{ scale: 0.98 }],
-    },
-    btnPressed: {
-      opacity: 0.85,
-      transform: [{ scale: 0.97 }],
     },
   });
 }

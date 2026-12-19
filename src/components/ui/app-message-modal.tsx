@@ -8,12 +8,13 @@ import {
   View,
 } from 'react-native';
 
+import type { ColorTokens } from '@/constants/colors';
 import { Typography } from '@/constants/fonts';
 import { useColors } from '@/theme/app-theme';
 
 export type AppMessageType = 'error' | 'success' | 'warning' | 'info';
 
-export interface AppMessageModalProps {
+export type AppMessageModalProps = {
   visible: boolean;
   type?: AppMessageType;
   title: string;
@@ -23,7 +24,7 @@ export interface AppMessageModalProps {
   secondaryButtonText?: string;
   onSecondaryPress?: () => void;
   onClose?: () => void;
-}
+};
 
 export function AppMessageModal({
   visible,
@@ -144,7 +145,7 @@ export function AppMessageModal({
   );
 }
 
-function createStyles(Colors: any, type: AppMessageType) {
+function createStyles(Colors: ColorTokens, type: AppMessageType) {
   return StyleSheet.create({
     overlay: {
       flex: 1,

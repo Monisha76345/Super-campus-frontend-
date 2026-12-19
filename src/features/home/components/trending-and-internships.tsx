@@ -1,10 +1,10 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
-import React, { useMemo, useState } from 'react';
-import { Alert, Pressable, StyleSheet, Text, View } from 'react-native';
+import { useMemo, useState } from 'react';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 
-import { Card } from '@/components/ui';
-import { ColorTokens } from '@/constants/colors';
+import { Card, useAppAlert } from '@/components/ui';
+import type { ColorTokens } from '@/constants/colors';
 import { useColors } from '@/theme/app-theme';
 import { Typography } from '@/constants/fonts';
 
@@ -12,7 +12,7 @@ export function TrendingAndInternships() {
   const Colors = useColors();
   const styles = useMemo(() => createStyles(Colors), [Colors]);
   const router = useRouter();
-  const campusName = 'NMIT';
+  const { showAlert } = useAppAlert();
   const [likesCount, setLikesCount] = useState(38);
   const [hasLiked, setHasLiked] = useState(false);
 
@@ -69,7 +69,7 @@ export function TrendingAndInternships() {
               </Text>
             </Pressable>
             <Pressable
-              onPress={() => Alert.alert('Comments', '14 campus comments loaded.')}
+              onPress={() => showAlert('Comments', '14 campus comments loaded.', 'info')}
               style={styles.statButton}>
               <Ionicons name="chatbubble-outline" size={14} color={Colors.text.secondary} />
               <Text style={styles.statText}>14</Text>

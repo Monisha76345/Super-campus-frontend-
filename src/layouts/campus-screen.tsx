@@ -11,13 +11,13 @@ import type { TabKey } from '@/types/navigation.types';
 
 import { openTab } from '@/lib/navigation/app-navigation';
 
-interface CampusScreenProps {
+type CampusScreenProps = {
   title: string;
   subtitle?: string;
   activeTab: TabKey;
   children: ReactNode;
   refreshControl?: ReactElement<RefreshControlProps>;
-}
+};
 
 export function CampusScreen({ title, subtitle, activeTab, children, refreshControl }: CampusScreenProps) {
   const router = useRouter();

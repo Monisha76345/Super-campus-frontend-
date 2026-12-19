@@ -1,8 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
   ActivityIndicator,
-  Alert,
   KeyboardAvoidingView,
   Modal,
   Platform,
@@ -14,59 +13,58 @@ import {
   View,
 } from 'react-native';
 
+import { useAppAlert } from '@/components/ui';
+import type { ColorTokens } from '@/constants/colors';
 import { Typography } from '@/constants/fonts';
-import { useAuthSession } from '@/features/auth';
+import { errorMessage as toErrorMessage } from '@/lib/api/error-message';
+import { firstIssueMessage } from '@/lib/validation/field-errors';
 import { useColors } from '@/theme/app-theme';
+import { useDirectoryLookup } from '@/features/admin/hooks/use-directory-lookup';
+import { useSetParentPhone } from '@/features/admin/hooks/use-set-parent-phone';
+import { directoryLookupSchema, parentPhoneSchema } from '@/features/admin/schemas/admin.schema';
+import type { DirectoryRecord } from '@/features/admin/types/admin.types';
 
-import { directoryApi, DirectoryRecord } from '@/features/admin/api/directory-api';
-
-interface ParentPhoneEditModalProps {
+type ParentPhoneEditModalProps = {
   visible: boolean;
   onClose: () => void;
-}
+};
 
 export function ParentPhoneEditModal({ visible, onClose }: ParentPhoneEditModalProps) {
   const Colors = useColors();
   const styles = useMemo(() => createStyles(Colors), [Colors]);
-  const { user } = useAuthSession();
+  const { showAlert } = useAppAlert();
+  const lookup = useDirectoryLookup();
+  const saveParentPhone = useSetParentPhone();
 
   const [usn, setUsn] = useState('');
   const [parentPhone, setParentPhone] = useState('');
   const [record, setRecord] = useState<DirectoryRecord | null>(null);
-  const [lookingUp, setLookingUp] = useState(false);
-  const [saving, setSaving] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [wasVisible, setWasVisible] = useState(visible);
+  const lookingUp = lookup.isPending;
+  const saving = saveParentPhone.isPending;
 
-  useEffect(() => {
+  // Start fresh each time the modal is closed.
+  if (visible !== wasVisible) {
+    setWasVisible(visible);
     if (!visible) {
       setUsn('');
       setParentPhone('');
       setRecord(null);
       setErrorMessage(null);
-      setLookingUp(false);
-      setSaving(false);
     }
-  }, [visible]);
-
-  const auth = user?.token
-    ? {
-        token: user.token,
-        tenantId: user.tenantId && user.tenantId !== 'all' ? user.tenantId : 'nmit',
-      }
-    : null;
+  }
 
   const handleLookup = async () => {
-    if (!auth) return;
-    const trimmed = usn.trim();
-    if (!trimmed) {
-      setErrorMessage('Enter a student USN to look up.');
+    const parsed = directoryLookupSchema.safeParse(usn);
+    if (!parsed.success) {
+      setErrorMessage(firstIssueMessage(parsed.error));
       return;
     }
-    setLookingUp(true);
     setErrorMessage(null);
     setRecord(null);
     try {
-      const found = await directoryApi.getByUsn(auth, trimmed);
+      const found = await lookup.mutate(parsed.data);
       if ((found.role || '').toUpperCase() !== 'STUDENT') {
         setErrorMessage('Parent phone can only be set for students.');
         return;
@@ -74,34 +72,30 @@ export function ParentPhoneEditModal({ visible, onClose }: ParentPhoneEditModalP
       setRecord(found);
       setParentPhone(found.parentPhone || '');
       setUsn(found.usn);
-    } catch (err: unknown) {
-      setErrorMessage(err instanceof Error ? err.message : 'Could not find that USN in campus directory.');
-    } finally {
-      setLookingUp(false);
+    } catch (err) {
+      setErrorMessage(toErrorMessage(err, 'Could not find that USN in campus directory.'));
     }
   };
 
   const handleSave = async () => {
-    if (!auth || !record) return;
-    const trimmed = parentPhone.trim();
-    if (!trimmed) {
-      setErrorMessage('Enter a valid parent phone number.');
+    if (!record) return;
+    const parsed = parentPhoneSchema.safeParse(parentPhone);
+    if (!parsed.success) {
+      setErrorMessage(firstIssueMessage(parsed.error));
       return;
     }
-    setSaving(true);
     setErrorMessage(null);
     try {
-      const updated = await directoryApi.setParentPhone(auth, record.usn, trimmed);
+      const updated = await saveParentPhone.mutate(record.usn, parsed.data);
       setRecord(updated);
-      setParentPhone(updated.parentPhone || trimmed);
-      Alert.alert(
+      setParentPhone(updated.parentPhone || parsed.data);
+      showAlert(
         'Parent Phone Updated',
         `${updated.fullName} (${updated.usn}) will use ${updated.parentPhone} for new outpass SMS alerts.`,
+        'success',
       );
-    } catch (err: unknown) {
-      setErrorMessage(err instanceof Error ? err.message : 'Could not update parent phone.');
-    } finally {
-      setSaving(false);
+    } catch (err) {
+      setErrorMessage(toErrorMessage(err, 'Could not update parent phone.'));
     }
   };
 
@@ -109,7 +103,7 @@ export function ParentPhoneEditModal({ visible, onClose }: ParentPhoneEditModalP
     <Modal visible={visible} animationType="slide" onRequestClose={onClose}>
       <KeyboardAvoidingView
         style={styles.modalRoot}
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
         <View style={styles.header}>
           <View style={styles.headerLeft}>
             <View style={styles.shieldIconWrap}>
@@ -214,7 +208,7 @@ export function ParentPhoneEditModal({ visible, onClose }: ParentPhoneEditModalP
   );
 }
 
-function createStyles(Colors: any) {
+function createStyles(Colors: ColorTokens) {
   return StyleSheet.create({
     modalRoot: {
       flex: 1,

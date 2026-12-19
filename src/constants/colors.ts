@@ -53,6 +53,19 @@ export type ColorTokens = {
     apple: string;
     google: string;
   };
+  /** Categorical hues for badges, tags and charts. Pair with `withAlpha` for tinted fills. */
+  accent: {
+    green: string;
+    blue: string;
+    indigo: string;
+    pink: string;
+    amber: string;
+    sky: string;
+    slate: string;
+    red: string;
+    purple: string;
+    orange: string;
+  };
 };
 
 export const darkColors: ColorTokens = {
@@ -103,6 +116,18 @@ export const darkColors: ColorTokens = {
   social: {
     apple: '#FFFFFF',
     google: '#EA4335',
+  },
+  accent: {
+    green: '#10B981',
+    blue: '#3B82F6',
+    indigo: '#818CF8',
+    pink: '#F472B6',
+    amber: '#FBBF24',
+    sky: '#38BDF8',
+    slate: '#94A3B8',
+    red: '#EF4444',
+    purple: '#A855F7',
+    orange: '#F97316',
   },
 };
 
@@ -155,7 +180,33 @@ export const lightColors: ColorTokens = {
     apple: '#0F172A',
     google: '#EA4335',
   },
+  accent: {
+    green: '#059669',
+    blue: '#2563EB',
+    indigo: '#4F46E5',
+    pink: '#DB2777',
+    amber: '#D97706',
+    sky: '#0284C7',
+    slate: '#64748B',
+    red: '#DC2626',
+    purple: '#9333EA',
+    orange: '#EA580C',
+  },
 };
 
 /** Dark palette. Screens should read colors from `useColors()` so the saved theme can switch them. */
 export const Colors = darkColors;
+
+const HEX_COLOR = /^#([0-9a-f]{6})$/i;
+const CHANNEL_MAX = 255;
+
+/** `#RRGGBB` → `rgba(r, g, b, alpha)`. Non-hex colors are returned unchanged. */
+export function withAlpha(color: string, alpha: number): string {
+  const match = HEX_COLOR.exec(color);
+  if (!match) return color;
+  const value = parseInt(match[1], 16);
+  const red = (value >> 16) & CHANNEL_MAX;
+  const green = (value >> 8) & CHANNEL_MAX;
+  const blue = value & CHANNEL_MAX;
+  return `rgba(${red}, ${green}, ${blue}, ${alpha})`;
+}

@@ -1,27 +1,40 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import React, { useMemo } from 'react';
-import { Alert, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import Animated, { FadeInDown } from 'react-native-reanimated';
 
-import { Button, Card, Checkbox, Input } from '@/components/ui';
-import { ColorTokens } from '@/constants/colors';
+import { Button, Card, Checkbox, Input, useAppAlert } from '@/components/ui';
+import type { ColorTokens } from '@/constants/colors';
 import { Typography } from '@/constants/fonts';
+import { ApiError } from '@/lib/api/api-error';
+import { errorMessage } from '@/lib/api/error-message';
+import { firstIssueMessage } from '@/lib/validation/field-errors';
 import { useColors } from '@/theme/app-theme';
 
 import { ReferralInputSection, copyReferralLink } from '@/features/referral';
-import { authApi } from '@/features/auth/api/auth-api';
-import { useLogin } from '@/features/auth/hooks/use-login';
-import { useAuthSession } from '@/features/auth/session/auth-session-provider';
 import { AuthHeader } from '@/features/auth/components/auth-header';
 import { SocialLoginRow } from '@/features/auth/components/social-login-row';
+import { useAlumniActivation } from '@/features/auth/hooks/use-alumni-activation';
+import { useLogin } from '@/features/auth/hooks/use-login';
+import {
+  alumniActivationFormSchema,
+  alumniClaimFormSchema,
+  alumniOtpRequestFormSchema,
+  loginRouteParamsSchema,
+} from '@/features/auth/schemas/auth.schema';
+import { useAuthSession } from '@/features/auth/session/auth-session-provider';
+
+const ALUMNI_REFERRAL_FALLBACK_CODE = 'ALUMNI2026';
 
 export function LoginForm() {
   const Colors = useColors();
   const styles = useMemo(() => createStyles(Colors), [Colors]);
   const router = useRouter();
-  const params = useLocalSearchParams<{ ref?: string; openReferral?: string }>();
+  const { showAlert } = useAppAlert();
+  const params = loginRouteParamsSchema.parse(useLocalSearchParams());
   const { user, isReady, signIn } = useAuthSession();
+  const alumni = useAlumniActivation();
   const [alumniMode, setAlumniMode] = React.useState(false);
   const [alumniSubMode, setAlumniSubMode] = React.useState<'claim' | 'verify'>('claim');
   const [usn, setUsn] = React.useState('');
@@ -30,7 +43,6 @@ export function LoginForm() {
   const [newPassword, setNewPassword] = React.useState('');
   const [otpSent, setOtpSent] = React.useState(false);
   const [claimError, setClaimError] = React.useState<string | null>(null);
-  const [claiming, setClaiming] = React.useState(false);
 
   // If already logged in with an active 7-day session, route directly to home
   React.useEffect(() => {
@@ -60,93 +72,70 @@ export function LoginForm() {
 
   const onClaimPress = async () => {
     setClaimError(null);
-    if (!/^[a-zA-Z0-9]{5,32}$/.test(usn.trim())) {
-      setClaimError('Enter the USN from your college record');
+    const parsed = alumniClaimFormSchema.safeParse({ usn, mobile });
+    if (!parsed.success) {
+      setClaimError(firstIssueMessage(parsed.error));
       return;
     }
-    if (mobile.replace(/\D/g, '').length < 10) {
-      setClaimError('Enter the mobile number an admin should verify');
-      return;
-    }
-    setClaiming(true);
     try {
-      await authApi.claimAlumni(usn, mobile);
-      Alert.alert('Submitted 🎉', 'An admin will verify this USN and mobile number. Once approved, return here to activate your account.');
+      await alumni.claim.mutate(parsed.data);
+      showAlert('Submitted 🎉', 'An admin will verify this USN and mobile number. Once approved, return here to activate your account.', 'success');
       setAlumniSubMode('verify');
-    } catch (err: any) {
-      const msg = err instanceof Error ? err.message : String(err || '');
-      if (msg.includes('already approved')) {
-        Alert.alert('Already Approved! ✨', 'Your alumni account is already approved. Request a code to activate and set your password.');
+    } catch (err) {
+      if (err instanceof ApiError && err.message.includes('already approved')) {
+        showAlert('Already Approved! ✨', 'Your alumni account is already approved. Request a code to activate and set your password.', 'info');
         setAlumniSubMode('verify');
       } else {
-        setClaimError(msg || 'Could not submit the alumni request');
+        setClaimError(errorMessage(err, 'Could not submit the alumni request'));
       }
-    } finally {
-      setClaiming(false);
     }
   };
 
   const onRequestAlumniOtp = async () => {
     setClaimError(null);
-    if (!/^[a-zA-Z0-9]{5,32}$/.test(usn.trim())) {
-      setClaimError('Enter your valid alumni USN');
+    const parsed = alumniOtpRequestFormSchema.safeParse({ usn, mobile });
+    if (!parsed.success) {
+      setClaimError(firstIssueMessage(parsed.error));
       return;
     }
-    if (mobile.replace(/\D/g, '').length < 10) {
-      setClaimError('Enter your verified 10-digit mobile number');
-      return;
-    }
-    setClaiming(true);
     try {
-      const res = await authApi.requestAlumniOtp(usn, mobile);
+      const res = await alumni.requestOtp.mutate(parsed.data);
       setOtpSent(true);
-      if (res?.debugOtp) {
+      if (res.debugOtp) {
         setOtp(res.debugOtp);
-        Alert.alert('Code Sent! 📲', `A verification code has been generated.\n\nCode: ${res.debugOtp}`);
+        showAlert('Code Sent! 📲', `A verification code has been generated.\n\nCode: ${res.debugOtp}`, 'success');
       } else {
-        Alert.alert('Code Sent! 📲', `A verification code has been sent to your registered mobile number ending in ${res?.destination?.slice(-4) || 'phone'}.`);
+        showAlert('Code Sent! 📲', `A verification code has been sent to your registered mobile number ending in ${res.destination?.slice(-4) || 'phone'}.`, 'success');
       }
-    } catch (err: any) {
-      setClaimError(err?.message || 'Could not send verification code. Ensure your claim was approved by admin.');
-    } finally {
-      setClaiming(false);
+    } catch (err) {
+      setClaimError(errorMessage(err, 'Could not send verification code. Ensure your claim was approved by admin.'));
     }
   };
 
   const onVerifyAlumni = async () => {
     setClaimError(null);
-    if (!otp.trim()) {
-      setClaimError('Please enter the 6-digit verification code');
+    const parsed = alumniActivationFormSchema.safeParse({ usn, mobile, otp, password: newPassword });
+    if (!parsed.success) {
+      setClaimError(firstIssueMessage(parsed.error));
       return;
     }
-    if (newPassword.length < 6) {
-      setClaimError('Password must be at least 6 characters');
-      return;
-    }
-    setClaiming(true);
     try {
-      const userSession = await authApi.verifyAlumniAndSetPassword({
-        usn,
-        mobile,
-        otp,
-        password: newPassword,
-      });
+      const userSession = await alumni.activate.mutate(parsed.data);
       await signIn(userSession, true);
-      Alert.alert('Welcome Back! 🎓', 'Your alumni account has been activated.');
+      showAlert('Welcome Back! 🎓', 'Your alumni account has been activated.', 'success');
       router.replace('/home');
-    } catch (err: any) {
-      setClaimError(err?.message || 'Verification failed. Please check the code.');
-    } finally {
-      setClaiming(false);
+    } catch (err) {
+      setClaimError(errorMessage(err, 'Verification failed. Please check the code.'));
     }
   };
 
   const handleCopyAlumniReferral = async () => {
-    const code = usn.trim().toUpperCase() || 'ALUMNI2026';
+    const code = usn.trim().toUpperCase() || ALUMNI_REFERRAL_FALLBACK_CODE;
     const link = await copyReferralLink(code);
-    Alert.alert(
+    showAlert(
       'Referral Link Copied! 📋',
       `Your personal invite link:\n\n${link}\n\nCopied to clipboard! Share it with fellow alumni and students.`,
+      'success',
     );
   };
 
@@ -297,7 +286,7 @@ export function LoginForm() {
           }
           variant="primary"
           size="lg"
-          loading={alumniMode ? claiming : isLoading}
+          loading={alumniMode ? alumni.isPending : isLoading}
           onPress={
             !alumniMode
               ? onLoginPress
@@ -347,8 +336,8 @@ export function LoginForm() {
 
         {/* Social Logins */}
         <SocialLoginRow
-          onGooglePress={() => Alert.alert('Google Sign-In', 'Google authentication initiated.')}
-          onApplePress={() => Alert.alert('Apple Sign-In', 'Apple authentication initiated.')}
+          onGooglePress={() => showAlert('Google Sign-In', 'Google authentication initiated.', 'info')}
+          onApplePress={() => showAlert('Apple Sign-In', 'Apple authentication initiated.', 'info')}
         />
       </Card>
 
@@ -356,7 +345,7 @@ export function LoginForm() {
       <View style={styles.footerRow}>
         <Text style={styles.footerText}>New to Supercampus? </Text>
         <Pressable
-          onPress={() => Alert.alert('Registration', 'Redirecting to Student Registration...')}
+          onPress={() => showAlert('Registration', 'Redirecting to Student Registration...', 'info')}
           hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}>
           <Text style={styles.signUpLink}>Create Account</Text>
         </Pressable>

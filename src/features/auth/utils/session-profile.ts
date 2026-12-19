@@ -1,6 +1,8 @@
-import { AccountRole, LoginApiData, UserSession } from '@/features/auth/types/auth.types';
+import { ACCOUNT_ROLES, THEME_PREFERENCES } from '@/features/auth/constants/auth.constants';
+import type { AccountRole, LoginApiData, ThemePreference, UserSession } from '@/features/auth/types/auth.types';
+import { ApiError } from '@/lib/api/api-error';
 
-const ACCOUNT_ROLES: AccountRole[] = ['student', 'faculty', 'alumni', 'warden', 'superadmin', 'admin'];
+const DEFAULT_THEME: ThemePreference = 'dark';
 
 const ROLE_LABEL: Record<AccountRole, string> = {
   student: 'Student',
@@ -11,25 +13,31 @@ const ROLE_LABEL: Record<AccountRole, string> = {
   superadmin: 'Super Admin',
 };
 
+function isAccountRole(value: string): value is AccountRole {
+  return (ACCOUNT_ROLES as readonly string[]).includes(value);
+}
+
+function isThemePreference(value: string | null | undefined): value is ThemePreference {
+  return (THEME_PREFERENCES as readonly (string | null | undefined)[]).includes(value);
+}
+
 export function toUserSession(data: LoginApiData): UserSession {
-  let role = data.role?.trim().toLowerCase();
-  if (role === 'super_admin') {
-    role = 'superadmin';
-  }
-  if (!ACCOUNT_ROLES.includes(role as AccountRole)) {
-    throw new Error('This account role is not supported');
+  const normalized = data.role.trim().toLowerCase();
+  const role = normalized === 'super_admin' ? 'superadmin' : normalized;
+  if (!isAccountRole(role)) {
+    throw new ApiError('This account role is not supported', 0);
   }
   return {
     id: data.id,
     email: data.email,
     fullName: data.fullName,
-    role: role as AccountRole,
+    role,
     token: data.token,
     tenantId: data.tenantId,
-    campusName: data.campusName,
+    campusName: data.campusName ?? '',
     hostelite: Boolean(data.hostelite),
     changePasswordRequired: Boolean(data.changePasswordRequired),
-    theme: (['light', 'dark', 'system'].includes(data.theme || '') ? data.theme : 'dark') as 'light' | 'dark' | 'system',
+    theme: isThemePreference(data.theme) ? data.theme : DEFAULT_THEME,
   };
 }
 
@@ -51,4 +59,14 @@ export function initials(fullName: string): string {
 
 export function roleLabel(role: AccountRole): string {
   return ROLE_LABEL[role];
+}
+
+const ADMIN_ROLES: readonly AccountRole[] = ['admin', 'superadmin'];
+
+export function hasAnyRole(role: AccountRole | null | undefined, allowed: readonly AccountRole[]): boolean {
+  return role != null && allowed.includes(role);
+}
+
+export function isAdminRole(role: AccountRole | null | undefined): boolean {
+  return hasAnyRole(role, ADMIN_ROLES);
 }

@@ -1,46 +1,20 @@
-export type PostVisibility = 'ONLY_ME' | 'CAMPUS' | 'PUBLIC';
-export type PostStatus = 'PENDING_APPROVAL' | 'APPROVED' | 'REJECTED';
+import type { z } from 'zod';
 
-export interface PostComment {
-  id: string;
-  authorId: string;
-  authorName: string;
-  authorRole: string;
-  authorAvatar: string | null;
-  content: string;
-  createdAt: string;
-}
+import type { FEED_FILTERS, POST_STATUSES } from '@/features/community/constants/community.constants';
+import type {
+  communityPostSchema,
+  createPostFormSchema,
+  likeResultSchema,
+  mySubmissionsSchema,
+  postCommentSchema,
+  postVisibilitySchema,
+} from '@/features/community/schemas/community.schema';
 
-export interface CommunityPost {
-  id: string;
-  campusId: string;
-  authorId: string;
-  authorName: string;
-  authorRole: string;
-  authorHandle: string | null;
-  authorAvatar: string | null;
-  content: string;
-  mediaUrls: string[];
-  visibility: PostVisibility;
-  status: PostStatus;
-  rejectionReason: string | null;
-  likeCount: number;
-  commentCount: number;
-  isLikedByMe: boolean;
-  comments: PostComment[];
-  createdAt: string;
-  updatedAt: string;
-}
-
-export interface MySubmissionsData {
-  pendingCount: number;
-  approvedCount: number;
-  rejectedCount: number;
-  posts: CommunityPost[];
-}
-
-export interface CreatePostPayload {
-  content: string;
-  mediaUrls?: string[];
-  visibility?: PostVisibility;
-}
+export type PostVisibility = z.infer<typeof postVisibilitySchema>;
+export type PostStatus = (typeof POST_STATUSES)[number];
+export type FeedFilter = (typeof FEED_FILTERS)[number];
+export type PostComment = z.infer<typeof postCommentSchema>;
+export type CommunityPost = z.infer<typeof communityPostSchema>;
+export type MySubmissionsData = z.infer<typeof mySubmissionsSchema>;
+export type LikeResult = z.infer<typeof likeResultSchema>;
+export type CreatePostPayload = z.output<typeof createPostFormSchema>;

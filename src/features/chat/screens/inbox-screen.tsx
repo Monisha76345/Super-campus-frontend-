@@ -1,7 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
 import { StatusBar } from 'expo-status-bar';
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
   FlatList,
@@ -14,42 +14,52 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { ColorTokens } from '@/constants/colors';
+import type { ColorTokens } from '@/constants/colors';
 import { Typography } from '@/constants/fonts';
-import { useAuthSession } from '@/features/auth';
+import { useAuthedImageSource, useSessionAuth } from '@/features/auth';
 import { AppBottomTabs } from '@/layouts';
 import { openTab } from '@/lib/navigation/app-navigation';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useAppTheme } from '@/theme/app-theme';
 import { profilePhotoUri } from '@/lib/api/media-upload';
-import { fetchThreadsApi, searchUsersApi, startDirectChatApi } from '@/features/chat/api/chat-api';
+import { useChatActions } from '@/features/chat/hooks/use-chat-actions';
+import { useChatThreads } from '@/features/chat/hooks/use-chat-threads';
+import { useDebouncedUserSearch } from '@/features/chat/hooks/use-debounced-user-search';
+import { useSuggestedUsers } from '@/features/chat/hooks/use-suggested-users';
+import { inboxRouteParamsSchema } from '@/features/chat/schemas/chat.schema';
 import { ChatDetailScreen } from '@/features/chat/screens/chat-detail-screen';
 import { CreateGroupModal } from '@/features/chat/components/create-group-modal';
-import { ChatThread, ParticipantSummary, SearchUser } from '@/features/chat/types/chat.types';
+import type { ChatThread, ParticipantSummary, SearchUser } from '@/features/chat/types/chat.types';
+import { useAppAlert } from '@/components/ui';
+import { errorMessage } from '@/lib/api/error-message';
 
 export function InboxScreen() {
   const router = useRouter();
-  const params = useLocalSearchParams<{
-    threadId?: string;
-    recipientId?: string;
-    recipientName?: string;
-    opportunityTitle?: string;
-    opportunityCompany?: string;
-  }>();
+  const rawParams = useLocalSearchParams();
+  const parsedParams = inboxRouteParamsSchema.safeParse(rawParams);
+  const params = parsedParams.success ? parsedParams.data : {};
   const { scheme, colors: Colors } = useAppTheme();
   const isDark = scheme === 'dark';
   const styles = useMemo(() => createStyles(Colors, isDark), [Colors, isDark]);
+  const imageSource = useAuthedImageSource();
   const insets = useSafeAreaInsets();
-  const { user } = useAuthSession();
+  const session = useSessionAuth();
+  const { showAlert } = useAppAlert();
 
-  const token = user?.token;
-  const tenantId = user?.tenantId || 'nmit';
+  const threadsResource = useChatThreads();
+  const suggestionsResource = useSuggestedUsers();
+  const chatActions = useChatActions();
+  const threads = useMemo(() => threadsResource.data ?? [], [threadsResource.data]);
+  const suggestedUsers = suggestionsResource.data ?? [];
+  const loading = threadsResource.isLoading;
+  const refreshing = threadsResource.isRefreshing;
+  const startDirect = chatActions.startDirect.mutate;
 
   // Active chat state
   const [activeThread, setActiveThread] = useState<{
     id: string;
     recipient: ParticipantSummary;
-    type?: 'DIRECT' | 'GROUP';
+    type?: ChatThread['type'];
     name?: string | null;
     participantsCount?: number;
     initialDraft?: string;
@@ -58,130 +68,43 @@ export function InboxScreen() {
   // Group creation modal state
   const [createGroupModalVisible, setCreateGroupModalVisible] = useState(false);
 
-  // Auto-open chat if navigated with recipientId or opportunity details
+  const { recipientId, recipientName = 'Recruiter', threadId, opportunityTitle, opportunityCompany } = params;
+
+  // Deep link (e.g. "Message recruiter") opens the direct conversation immediately.
   useEffect(() => {
-    if (!params.recipientId) return;
-    const recipientId = params.recipientId;
-    const recipientName = params.recipientName || 'Recruiter';
-    const draftText = params.opportunityTitle
-      ? `Hi, I am interested in the "${params.opportunityTitle}" ${params.opportunityCompany ? `at ${params.opportunityCompany}` : ''} opportunity. Could you share more details?`
+    if (!recipientId) return;
+    const draftText = opportunityTitle
+      ? `Hi, I am interested in the "${opportunityTitle}" ${opportunityCompany ? `at ${opportunityCompany}` : ''} opportunity. Could you share more details?`
       : '';
+    const fallbackRecipient: ParticipantSummary = {
+      userId: recipientId,
+      fullName: recipientName,
+      usn: null,
+      role: 'Recruiter',
+      initials: recipientName.slice(0, 2).toUpperCase(),
+      department: 'Campus Opportunities',
+    };
 
-    (async () => {
-      try {
-        if (token) {
-          const thread = await startDirectChatApi(token, tenantId, recipientId);
-          setActiveThread({
-            id: thread.id,
-            recipient: thread.recipient || {
-              userId: recipientId,
-              fullName: recipientName,
-              usn: null,
-              role: 'Recruiter',
-              initials: recipientName.slice(0, 2).toUpperCase(),
-              department: 'Campus Opportunities',
-            },
-            type: 'DIRECT',
-            initialDraft: draftText,
-          });
-          return;
-        }
-      } catch (err) {
-        console.warn('Failed to auto-open direct chat thread on server:', err);
-      }
-
-      // Fallback: Always open active thread so user can message immediately
-      setActiveThread({
-        id: params.threadId || `direct-${recipientId}`,
-        recipient: {
-          userId: recipientId,
-          fullName: recipientName,
-          usn: null,
-          role: 'Recruiter',
-          initials: recipientName.slice(0, 2).toUpperCase(),
-          department: 'Campus Opportunities',
-        },
-        type: 'DIRECT',
-        initialDraft: draftText,
+    let cancelled = false;
+    startDirect(recipientId)
+      .then((thread) => ({ id: thread.id, recipient: thread.recipient }))
+      .catch(() => ({ id: threadId || `direct-${recipientId}`, recipient: fallbackRecipient }))
+      .then(({ id, recipient }) => {
+        if (!cancelled) setActiveThread({ id, recipient, type: 'DIRECT', initialDraft: draftText });
       });
-    })();
-  }, [
-    params.recipientId,
-    params.recipientName,
-    params.threadId,
-    params.opportunityTitle,
-    params.opportunityCompany,
-    token,
-    tenantId,
-  ]);
-
-  // Thread list state
-  const [threads, setThreads] = useState<ChatThread[]>([]);
-  const [suggestedUsers, setSuggestedUsers] = useState<SearchUser[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [refreshing, setRefreshing] = useState(false);
+    return () => {
+      cancelled = true;
+    };
+  }, [recipientId, recipientName, threadId, opportunityTitle, opportunityCompany, startDirect]);
 
   // Search state
   const [searchQuery, setSearchQuery] = useState('');
-  const [searchResults, setSearchResults] = useState<SearchUser[]>([]);
-  const [searching, setSearching] = useState(false);
+  const { results: searchResults, isSearching: searching } = useDebouncedUserSearch(searchQuery);
   const [startingChatUserId, setStartingChatUserId] = useState<string | null>(null);
 
-  const loadThreadsAndSuggestions = useCallback(async () => {
-    if (!token) {
-      setLoading(false);
-      setRefreshing(false);
-      return;
-    }
-    try {
-      const [threadsData, directoryData] = await Promise.all([
-        fetchThreadsApi(token, tenantId).catch((err) => {
-          console.warn('fetchThreadsApi error:', err);
-          return [] as ChatThread[];
-        }),
-        searchUsersApi(token, tenantId, '').catch((err) => {
-          console.warn('searchUsersApi error:', err);
-          return [] as SearchUser[];
-        }),
-      ]);
-      setThreads(threadsData);
-      setSuggestedUsers(directoryData);
-    } catch (err) {
-      console.warn('Failed to fetch inbox data:', err);
-    } finally {
-      setLoading(false);
-      setRefreshing(false);
-    }
-  }, [token, tenantId]);
-
-  useEffect(() => {
-    loadThreadsAndSuggestions();
-  }, [loadThreadsAndSuggestions]);
-
-  // Live search users by Name or USN
-  useEffect(() => {
-    if (!token || !tenantId) return;
-    const clean = searchQuery.trim();
-    if (!clean) {
-      setSearchResults([]);
-      setSearching(false);
-      return;
-    }
-
-    setSearching(true);
-    const delayDebounce = setTimeout(async () => {
-      try {
-        const results = await searchUsersApi(token, tenantId, clean);
-        setSearchResults(results);
-      } catch (err) {
-        console.warn('Failed to search users:', err);
-      } finally {
-        setSearching(false);
-      }
-    }, 250);
-
-    return () => clearTimeout(delayDebounce);
-  }, [searchQuery, token, tenantId]);
+  const loadThreadsAndSuggestions = async () => {
+    await Promise.all([threadsResource.refetch(), suggestionsResource.refetch()]);
+  };
 
   const activeThreads = useMemo(() => {
     return threads.filter(
@@ -190,12 +113,10 @@ export function InboxScreen() {
   }, [threads]);
 
   const handleStartChatWithUser = async (targetUser: SearchUser) => {
-    if (!token || !tenantId) return;
     setStartingChatUserId(targetUser.userId);
     try {
-      const thread = await startDirectChatApi(token, tenantId, targetUser.userId);
+      const thread = await startDirect(targetUser.userId);
       setSearchQuery('');
-      setSearchResults([]);
       setActiveThread({
         id: thread.id,
         type: 'DIRECT',
@@ -209,9 +130,9 @@ export function InboxScreen() {
           photoKey: targetUser.photoKey,
         },
       });
-      loadThreadsAndSuggestions();
+      void threadsResource.refetch();
     } catch (err) {
-      console.warn('Failed to start chat:', err);
+      showAlert('Could Not Start Chat', errorMessage(err, 'Could not open chat.'), 'error');
     } finally {
       setStartingChatUserId(null);
     }
@@ -227,8 +148,7 @@ export function InboxScreen() {
     });
   };
 
-  // If a chat conversation is currently open, show ChatDetailScreen
-  if (activeThread && token && tenantId) {
+  if (activeThread && session) {
     return (
       <ChatDetailScreen
         threadId={activeThread.id}
@@ -236,22 +156,18 @@ export function InboxScreen() {
         isGroup={activeThread.type === 'GROUP'}
         groupName={activeThread.name}
         participantsCount={activeThread.participantsCount}
-        token={token}
-        tenantId={tenantId}
         initialDraft={activeThread.initialDraft}
         onBack={() => {
           setActiveThread(null);
-          loadThreadsAndSuggestions();
+          void threadsResource.refetch();
         }}
         onUpdateGroup={(updatedName, updatedCount) => {
           setActiveThread((prev) =>
             prev ? { ...prev, name: updatedName, participantsCount: updatedCount } : null,
           );
-          setThreads((prev) =>
-            prev.map((t) =>
-              t.id === activeThread.id
-                ? { ...t, name: updatedName, participantsCount: updatedCount }
-                : t,
+          threadsResource.setData((prev) =>
+            prev?.map((t) =>
+              t.id === activeThread.id ? { ...t, name: updatedName, participantsCount: updatedCount } : t,
             ),
           );
         }}
@@ -278,15 +194,7 @@ export function InboxScreen() {
         <View style={[styles.avatarCircle, isGroup && styles.groupAvatarCircle]}>
           {photoUri ? (
             <Image
-              source={{
-                uri: photoUri,
-                headers: token
-                  ? {
-                      Authorization: `Bearer ${token}`,
-                      'X-Tenant-Id': tenantId || 'nmit',
-                    }
-                  : undefined,
-              }}
+              source={imageSource(photoUri)}
               style={styles.avatarImage}
               contentFit="cover"
               transition={150}
@@ -335,15 +243,7 @@ export function InboxScreen() {
         <View style={[styles.avatarCircle, { backgroundColor: isDark ? '#0E7490' : '#0284C7' }]}>
           {photoUri ? (
             <Image
-              source={{
-                uri: photoUri,
-                headers: token
-                  ? {
-                      Authorization: `Bearer ${token}`,
-                      'X-Tenant-Id': tenantId || 'nmit',
-                    }
-                  : undefined,
-              }}
+              source={imageSource(photoUri)}
               style={styles.avatarImage}
               contentFit="cover"
               transition={150}
@@ -389,10 +289,7 @@ export function InboxScreen() {
           <Pressable
             accessibilityRole="button"
             accessibilityLabel="Refresh messages"
-            onPress={() => {
-              setRefreshing(true);
-              loadThreadsAndSuggestions();
-            }}
+            onPress={() => void loadThreadsAndSuggestions()}
             hitSlop={12}
             style={styles.headerActionBtn}>
             <Ionicons name="refresh" size={22} color={isDark ? '#F8FAFC' : Colors.text.primary} />
@@ -468,7 +365,7 @@ export function InboxScreen() {
                 refreshControl={
                   <RefreshControl
                     refreshing={refreshing}
-                    onRefresh={loadThreadsAndSuggestions}
+                    onRefresh={() => void loadThreadsAndSuggestions()}
                     tintColor={isDark ? '#38BDF8' : Colors.primary.accent}
                     colors={[isDark ? '#38BDF8' : Colors.primary.accent]}
                   />
@@ -486,7 +383,7 @@ export function InboxScreen() {
           refreshControl={
             <RefreshControl
               refreshing={refreshing}
-              onRefresh={loadThreadsAndSuggestions}
+              onRefresh={() => void loadThreadsAndSuggestions()}
               tintColor={isDark ? '#38BDF8' : Colors.primary.accent}
               colors={[isDark ? '#38BDF8' : Colors.primary.accent]}
             />
@@ -495,11 +392,9 @@ export function InboxScreen() {
       )}
 
       {/* Create Group Modal */}
-      {token && tenantId && (
+      {session && createGroupModalVisible && (
         <CreateGroupModal
           visible={createGroupModalVisible}
-          token={token}
-          tenantId={tenantId}
           directoryUsers={suggestedUsers}
           onClose={() => setCreateGroupModalVisible(false)}
           onGroupCreated={(newThread) => {
@@ -511,7 +406,7 @@ export function InboxScreen() {
               name: newThread.name,
               participantsCount: newThread.participantsCount,
             });
-            loadThreadsAndSuggestions();
+            void loadThreadsAndSuggestions();
           }}
         />
       )}

@@ -1,9 +1,8 @@
 import { Ionicons } from '@expo/vector-icons';
 import * as ImagePicker from 'expo-image-picker';
-import React, { useState } from 'react';
+import { useState } from 'react';
 import {
   ActivityIndicator,
-  Alert,
   Image,
   KeyboardAvoidingView,
   Modal,
@@ -17,26 +16,26 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { ColorTokens } from '@/constants/colors';
+import type { ColorTokens } from '@/constants/colors';
 import { Typography } from '@/constants/fonts';
-import { uploadMediaAsset } from '@/lib/api/media-upload';
+import { openGlobalImageCropper, useAppAlert } from '@/components/ui';
+import { EVENT_BANNER_ASPECT } from '@/features/connect/constants/connect.constants';
+import { useConnectActions } from '@/features/connect/hooks/use-connect-actions';
+import { createEventFormSchema } from '@/features/connect/schemas/connect.schema';
+import { errorMessage } from '@/lib/api/error-message';
+import { firstIssueMessage } from '@/lib/validation/field-errors';
 import { useAppTheme } from '@/theme/app-theme';
-import { openGlobalImageCropper } from '@/components/ui';
-import { CreateEventPayload } from '@/features/connect/types/connect.types';
-import { createEventApi } from '@/features/connect/api/connect-api';
 
-interface CreateEventScreenProps {
+const BANNER_QUALITY = 0.9;
+
+type CreateEventScreenProps = {
   campusName: string;
-  token: string;
-  tenantId: string;
   onBack: () => void;
   onEventCreated: () => void;
-}
+};
 
 export function CreateEventScreen({
   campusName,
-  token,
-  tenantId,
   onBack,
   onEventCreated,
 }: CreateEventScreenProps) {
@@ -52,7 +51,10 @@ export function CreateEventScreen({
   const [endsAt, setEndsAt] = useState('');
   const [capacity, setCapacity] = useState('');
   const [bannerUri, setBannerUri] = useState<string | null>(null);
-  const [loading, setLoading] = useState(false);
+  const [formError, setFormError] = useState<string | null>(null);
+  const { showAlert } = useAppAlert();
+  const { createEvent } = useConnectActions();
+  const loading = createEvent.isPending;
 
   // Calendar / Date-Time Picker Modal State
   const [activeDatePicker, setActiveDatePicker] = useState<'starts' | 'ends' | null>(null);
@@ -98,21 +100,21 @@ export function CreateEventScreen({
   const handlePickBanner = async () => {
     const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
     if (!perm.granted) {
-      Alert.alert('Permission Needed', 'Allow gallery access to choose an event poster.');
+      showAlert('Permission Needed', 'Allow gallery access to choose an event poster.', 'warning');
       return;
     }
 
     const result = await ImagePicker.launchImageLibraryAsync({
       mediaTypes: ['images'],
       allowsEditing: false,
-      quality: 0.9,
+      quality: BANNER_QUALITY,
     });
 
     if (!result.canceled && result.assets && result.assets[0]) {
       const pickedAsset = result.assets[0];
       openGlobalImageCropper({
         uri: pickedAsset.uri,
-        aspect: [16, 9],
+        aspect: EVENT_BANNER_ASPECT,
         title: 'Crop Event Poster',
         onCrop: (croppedUri) => {
           setBannerUri(croppedUri);
@@ -122,70 +124,24 @@ export function CreateEventScreen({
   };
 
   const handlePublish = async () => {
-    if (!title.trim()) {
-      Alert.alert('Required Field', 'Please enter an event title.');
+    const parsed = createEventFormSchema.safeParse({ title, description, venue, startsAt, endsAt, capacity });
+    if (!parsed.success) {
+      setFormError(firstIssueMessage(parsed.error));
       return;
     }
-    if (!description.trim()) {
-      Alert.alert('Required Field', 'Please enter event description and participation details.');
-      return;
-    }
-    if (!venue.trim()) {
-      Alert.alert('Required Field', 'Please enter the venue.');
-      return;
-    }
-    if (!startsAt.trim()) {
-      Alert.alert('Required Field', 'Please select event start date & time.');
-      return;
-    }
-    if (!endsAt.trim()) {
-      Alert.alert('Required Field', 'Please select event end date & time.');
-      return;
-    }
-
-    setLoading(true);
+    setFormError(null);
     try {
-      let bannerKey: string | undefined;
-      if (bannerUri) {
-        const uploaded = await uploadMediaAsset(
-          bannerUri,
-          token,
-          tenantId,
-          'image/jpeg',
-          'connect',
-          'event-banner',
-        );
-        bannerKey = uploaded.key;
-      }
-
-      const payload: CreateEventPayload = {
-        title: title.trim(),
-        description: description.trim(),
-        venue: venue.trim(),
-        startsAt: startsAt.trim(),
-        endsAt: endsAt.trim(),
-        capacity: capacity.trim() ? parseInt(capacity.trim(), 10) : undefined,
-        bannerKey,
-      };
-
-      await createEventApi(token, tenantId, payload);
-      Alert.alert('Success', 'Campus event published successfully!', [
-        {
-          text: 'OK',
-          onPress: onEventCreated,
-        },
-      ]);
-    } catch (err: any) {
-      Alert.alert('Publish Error', err?.message || 'Could not publish event. Please check details.');
-    } finally {
-      setLoading(false);
+      await createEvent.mutate({ ...parsed.data, bannerUri });
+      showAlert('Success', 'Campus event published successfully!', 'success', [{ text: 'OK', onPress: onEventCreated }]);
+    } catch (err) {
+      showAlert('Publish Error', errorMessage(err, 'Could not publish event. Please check details.'), 'error');
     }
   };
 
   return (
     <KeyboardAvoidingView
       style={[styles.container, { paddingTop: insets.top + 6 }]}
-      behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+      behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
       {/* 1. Header */}
       <View style={styles.header}>
         <Pressable
@@ -313,6 +269,7 @@ export function CreateEventScreen({
         </View>
 
         {/* Publish Button */}
+        {formError ? <Text style={styles.formError}>{formError}</Text> : null}
         <Pressable
           accessibilityRole="button"
           disabled={loading}
@@ -432,6 +389,13 @@ export function CreateEventScreen({
 
 function createStyles(Colors: ColorTokens, isDark: boolean) {
   return StyleSheet.create({
+    formError: {
+      fontFamily: Typography.medium,
+      fontSize: 12.5,
+      color: Colors.status.error,
+      marginBottom: 10,
+      textAlign: 'center',
+    },
     container: {
       flex: 1,
       backgroundColor: Colors.background.canvas,

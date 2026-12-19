@@ -1,9 +1,8 @@
 import { Ionicons } from '@expo/vector-icons';
 import * as ImagePicker from 'expo-image-picker';
-import React, { useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import {
   ActivityIndicator,
-  Alert,
   Image,
   KeyboardAvoidingView,
   Platform,
@@ -15,38 +14,33 @@ import {
   View,
 } from 'react-native';
 
-import { ColorTokens } from '@/constants/colors';
+import type { ColorTokens } from '@/constants/colors';
 import { Typography } from '@/constants/fonts';
-import { AppMessageModal, AppMessageType, LogoLoader, openGlobalImageCropper } from '@/components/ui';
+import { LogoLoader, openGlobalImageCropper, useAppAlert } from '@/components/ui';
+import { errorMessage } from '@/lib/api/error-message';
+import { firstIssueMessage } from '@/lib/validation/field-errors';
 import { useColors } from '@/theme/app-theme';
 import {
+  MARKETPLACE_CATEGORIES,
+  MARKETPLACE_CONDITIONS,
+} from '@/features/marketplace/constants/marketplace.constants';
+import { createListingFormSchema, MAX_LISTING_PHOTOS } from '@/features/marketplace/schemas/marketplace.schema';
+import type {
   CreateMarketplaceItemPayload,
   MarketplaceCategory,
   MarketplaceCondition,
+  MarketplaceListingType,
 } from '@/features/marketplace/types/marketplace.types';
 
-interface CreateListingModalProps {
+type CreateListingModalProps = {
   visible: boolean;
   onClose: () => void;
   onSubmit: (payload: CreateMarketplaceItemPayload) => Promise<void>;
   isAdmin: boolean;
-}
+};
 
-const CONDITIONS: MarketplaceCondition[] = ['new', 'like new', 'good', 'fair', 'poor'];
-
-const CATEGORIES: MarketplaceCategory[] = [
-  'Uncategorized',
-  'Bags & Luggage',
-  'Bicycles',
-  'Books & Study Material',
-  'Clothing & Accessories',
-  'Electronics',
-  'Furniture',
-  'Instruments & Equipment',
-  'Other',
-  'Sports & Fitness',
-  'Stationery',
-];
+const LISTING_PHOTO_QUALITY = 0.8;
+const LISTING_CATEGORIES = MARKETPLACE_CATEGORIES.filter((category) => category !== 'All');
 
 export function CreateListingModal({
   visible,
@@ -57,6 +51,7 @@ export function CreateListingModal({
   const Colors = useColors();
   const styles = useMemo(() => createStyles(Colors), [Colors]);
 
+  const { showAlert } = useAppAlert();
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
   const [price, setPrice] = useState('');
@@ -64,55 +59,29 @@ export function CreateListingModal({
   const [category, setCategory] = useState<MarketplaceCategory>('Uncategorized');
   const [contactPhone, setContactPhone] = useState('');
   const [contactEmail, setContactEmail] = useState('');
-  const [listingType, setListingType] = useState<'CAMPUS_STORE' | 'BUY_SELL'>(isAdmin ? 'CAMPUS_STORE' : 'BUY_SELL');
+  const listingType: MarketplaceListingType = isAdmin ? 'CAMPUS_STORE' : 'BUY_SELL';
   const [photos, setPhotos] = useState<string[]>([]);
   const [submitting, setSubmitting] = useState(false);
-
-  const [modalConfig, setModalConfig] = useState<{
-    visible: boolean;
-    type: AppMessageType;
-    title: string;
-    message: string;
-    onOk?: () => void;
-  }>({
-    visible: false,
-    type: 'info',
-    title: '',
-    message: '',
-  });
-
-  const showModal = (
-    title: string,
-    message: string,
-    type: AppMessageType = 'info',
-    onOk?: () => void,
-  ) => {
-    setModalConfig({ visible: true, title, message, type, onOk });
-  };
 
   if (!visible) return null;
 
   const handlePickPhotos = async () => {
-    if (photos.length >= 4) {
-      showModal('Photo Limit', 'You can upload a maximum of 4 photos.', 'warning');
+    if (photos.length >= MAX_LISTING_PHOTOS) {
+      showAlert('Photo Limit', `You can upload a maximum of ${MAX_LISTING_PHOTOS} photos.`, 'warning');
       return;
     }
 
     const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
     if (status !== 'granted') {
-      showModal(
-        'Permission Denied',
-        'Camera roll permissions are required to select photos.',
-        'error',
-      );
+      showAlert('Permission Denied', 'Camera roll permissions are required to select photos.', 'error');
       return;
     }
 
     const result = await ImagePicker.launchImageLibraryAsync({
       mediaTypes: ['images'],
       allowsMultipleSelection: true,
-      selectionLimit: 4 - photos.length,
-      quality: 0.8,
+      selectionLimit: MAX_LISTING_PHOTOS - photos.length,
+      quality: LISTING_PHOTO_QUALITY,
     });
 
     if (!result.canceled && result.assets) {
@@ -120,7 +89,7 @@ export function CreateListingModal({
       // Crop each selected image sequentially before adding to photos list
       const cropNext = (index: number, cropped: string[]) => {
         if (index >= pickedUris.length) {
-          setPhotos((prev) => [...prev, ...cropped].slice(0, 4));
+          setPhotos((prev) => [...prev, ...cropped].slice(0, MAX_LISTING_PHOTOS));
           return;
         }
         openGlobalImageCropper({
@@ -130,7 +99,7 @@ export function CreateListingModal({
             cropNext(index + 1, [...cropped, croppedUri]);
           },
           onCancel: () => {
-            // User skipped crop for this image — add original
+            // Skipping the crop keeps the original photo.
             cropNext(index + 1, [...cropped, pickedUris[index]]);
           },
         });
@@ -144,30 +113,25 @@ export function CreateListingModal({
   };
 
   const handlePublish = async () => {
-    if (!title.trim()) {
-      showModal('Missing Field', 'Please enter a title for your listing.', 'warning');
-      return;
-    }
-    const parsedPrice = parseFloat(price.trim());
-    if (isNaN(parsedPrice) || parsedPrice < 0) {
-      showModal('Invalid Price', 'Please enter a valid price in ₹.', 'warning');
+    const parsed = createListingFormSchema.safeParse({
+      title,
+      description,
+      price,
+      condition,
+      category,
+      listingType,
+      contactPhone,
+      contactEmail,
+      images: photos,
+    });
+    if (!parsed.success) {
+      showAlert('Check Your Listing', firstIssueMessage(parsed.error), 'warning');
       return;
     }
 
     try {
       setSubmitting(true);
-      await onSubmit({
-        title: title.trim(),
-        description: description.trim() || 'No description provided',
-        price: parsedPrice,
-        condition,
-        category,
-        listingType,
-        contactPhone: contactPhone.trim() || undefined,
-        contactEmail: contactEmail.trim() || undefined,
-        images: photos,
-      });
-      // reset form
+      await onSubmit(parsed.data);
       setTitle('');
       setDescription('');
       setPrice('');
@@ -177,12 +141,8 @@ export function CreateListingModal({
       setContactEmail('');
       setPhotos([]);
       onClose();
-    } catch (err: any) {
-      showModal(
-        'Submission Error',
-        err?.message || 'Could not create listing. Please try again.',
-        'error',
-      );
+    } catch (err) {
+      showAlert('Submission Error', errorMessage(err, 'Could not create listing. Please try again.'), 'error');
     } finally {
       setSubmitting(false);
     }
@@ -191,7 +151,7 @@ export function CreateListingModal({
   return (
     <KeyboardAvoidingView
       style={styles.container}
-      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+      behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
     >
       {/* Top Header */}
       <View style={styles.header}>
@@ -248,7 +208,7 @@ export function CreateListingModal({
         {/* Condition Section */}
         <Text style={styles.sectionLabel}>Condition</Text>
         <View style={styles.pillsRow}>
-          {CONDITIONS.map((c) => {
+          {MARKETPLACE_CONDITIONS.map((c) => {
             const isSelected = condition === c;
             return (
               <Pressable
@@ -275,7 +235,7 @@ export function CreateListingModal({
         {/* Category Section */}
         <Text style={styles.sectionLabel}>Category</Text>
         <View style={styles.pillsRow}>
-          {CATEGORIES.map((cat) => {
+          {LISTING_CATEGORIES.map((cat) => {
             const isSelected = category === cat;
             return (
               <Pressable
@@ -394,17 +354,6 @@ export function CreateListingModal({
 
         <View style={{ height: 40 }} />
       </ScrollView>
-
-      <AppMessageModal
-        visible={modalConfig.visible}
-        type={modalConfig.type}
-        title={modalConfig.title}
-        message={modalConfig.message}
-        onClose={() => {
-          setModalConfig((prev) => ({ ...prev, visible: false }));
-          modalConfig.onOk?.();
-        }}
-      />
 
       {submitting && <LogoLoader overlay text="Publishing listing..." />}
     </KeyboardAvoidingView>

@@ -5,9 +5,9 @@ import { StyleSheet, View } from 'react-native';
 import { Button } from '@/components/ui';
 import { useColors } from '@/theme/app-theme';
 
-interface LandingActionsProps {
+type LandingActionsProps = {
   onSignIn: () => void;
-}
+};
 
 export function LandingActions({ onSignIn }: LandingActionsProps) {
   const Colors = useColors();

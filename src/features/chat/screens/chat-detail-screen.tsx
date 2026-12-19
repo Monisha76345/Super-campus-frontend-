@@ -1,14 +1,10 @@
-import * as ImagePicker from 'expo-image-picker';
-import { uploadMediaToServer } from '@/lib/api/media-upload';
-import { useAuthSession } from '@/features/auth';
-import { PostVideoPlayer } from '@/components/ui';
 import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
+import * as ImagePicker from 'expo-image-picker';
 import { StatusBar } from 'expo-status-bar';
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
-  Alert,
   FlatList,
   KeyboardAvoidingView,
   Modal,
@@ -22,32 +18,39 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { ColorTokens } from '@/constants/colors';
+import type { ColorTokens } from '@/constants/colors';
 import { Typography } from '@/constants/fonts';
-import { profilePhotoUri } from '@/lib/api/media-upload';
+import { PostVideoPlayer, useAppAlert } from '@/components/ui';
+import { useAuthSession, useAuthedImageSource } from '@/features/auth';
+import { useMediaUpload } from '@/hooks/use-media-upload';
+import { errorMessage } from '@/lib/api/error-message';
+import { isVideoUri, profilePhotoUri } from '@/lib/api/media-upload';
 import { useAppTheme } from '@/theme/app-theme';
-import {
-  fetchMessagesApi,
-  fetchThreadDetailsApi,
-  searchUsersApi,
-  sendMessageApi,
-  startDirectChatApi,
-  updateGroupChatApi,
-} from '@/features/chat/api/chat-api';
-import { ChatMessage, ChatThread, ParticipantSummary, SearchUser } from '@/features/chat/types/chat.types';
+import { MAX_MESSAGE_LENGTH, MIN_GROUP_PARTICIPANTS } from '@/features/chat/constants/chat.constants';
+import { useChatActions } from '@/features/chat/hooks/use-chat-actions';
+import { isLocalThreadId, useThreadMessages } from '@/features/chat/hooks/use-thread-messages';
+import { useUserSearch } from '@/features/chat/hooks/use-user-search';
+import type {
+  ChatMediaType,
+  ChatMessage,
+  ChatThread,
+  ParticipantSummary,
+  SearchUser,
+} from '@/features/chat/types/chat.types';
 
-interface ChatDetailScreenProps {
+const CHAT_MEDIA_QUALITY = 0.8;
+const SCROLL_TO_END_DELAY_MS = 100;
+
+type ChatDetailScreenProps = {
   threadId: string;
   recipient: ParticipantSummary;
   isGroup?: boolean;
   groupName?: string | null;
   participantsCount?: number;
-  token: string;
-  tenantId: string;
   initialDraft?: string;
   onBack: () => void;
   onUpdateGroup?: (updatedName: string, updatedCount: number) => void;
-}
+};
 
 export function ChatDetailScreen({
   threadId: initialThreadId,
@@ -55,8 +58,6 @@ export function ChatDetailScreen({
   isGroup = false,
   groupName,
   participantsCount,
-  token,
-  tenantId,
   initialDraft,
   onBack,
   onUpdateGroup,
@@ -64,23 +65,34 @@ export function ChatDetailScreen({
   const { scheme, colors: Colors } = useAppTheme();
   const isDark = scheme === 'dark';
   const styles = useMemo(() => createStyles(Colors, isDark), [Colors, isDark]);
+  const imageSource = useAuthedImageSource();
   const insets = useSafeAreaInsets();
   const { user } = useAuthSession();
+  const { showAlert } = useAppAlert();
+  const chatActions = useChatActions();
+  const memberSearch = useUserSearch();
+  const mediaUpload = useMediaUpload();
+  const groupDetails = chatActions.loadThread;
 
   const [threadId, setThreadId] = useState(initialThreadId);
-  const [messages, setMessages] = useState<ChatMessage[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [refreshing, setRefreshing] = useState(false);
+  const messagesResource = useThreadMessages(threadId);
+  const [optimisticMessages, setOptimisticMessages] = useState<ChatMessage[]>([]);
+  const messages = useMemo(
+    () => [...(messagesResource.data ?? []), ...optimisticMessages],
+    [messagesResource.data, optimisticMessages],
+  );
+  const loading = messagesResource.isLoading;
+  const refreshing = messagesResource.isRefreshing;
   const [draft, setDraft] = useState(initialDraft || '');
   const [sending, setSending] = useState(false);
-  const [selectedMedia, setSelectedMedia] = useState<{ uri: string; type: 'IMAGE' | 'VIDEO' } | null>(null);
-  const [uploadingMedia, setUploadingMedia] = useState(false);
+  const [selectedMedia, setSelectedMedia] = useState<{ uri: string; type: ChatMediaType } | null>(null);
+  const uploadingMedia = mediaUpload.upload.isPending;
   const flatListRef = useRef<FlatList>(null);
 
   // Group Info Modal & Edit states
   const [groupInfoVisible, setGroupInfoVisible] = useState(false);
   const [threadDetails, setThreadDetails] = useState<ChatThread | null>(null);
-  const [loadingDetails, setLoadingDetails] = useState(false);
+  const loadingDetails = groupDetails.isPending;
 
   // Editing Group Name
   const [currentGroupName, setCurrentGroupName] = useState<string>(
@@ -93,7 +105,7 @@ export function ChatDetailScreen({
   // Add Members Modal
   const [addMembersModalVisible, setAddMembersModalVisible] = useState(false);
   const [directoryUsers, setDirectoryUsers] = useState<SearchUser[]>([]);
-  const [searchingMembers, setSearchingMembers] = useState(false);
+  const searchingMembers = memberSearch.isPending;
   const [memberSearchQuery, setMemberSearchQuery] = useState('');
   const [selectedUserIdsToAdd, setSelectedUserIdsToAdd] = useState<string[]>([]);
   const [addingMembers, setAddingMembers] = useState(false);
@@ -102,103 +114,59 @@ export function ChatDetailScreen({
   const photoUri = !isGroup ? profilePhotoUri(recipient.photoKey ?? null) : null;
   const displayName = isGroup ? currentGroupName : recipient.fullName;
 
-  const loadMessages = useCallback(
-    async (isManualRefresh = false) => {
-      if (threadId.startsWith('direct-')) {
-        setLoading(false);
-        setRefreshing(false);
-        return;
-      }
-      if (isManualRefresh) setRefreshing(true);
-      try {
-        const list = await fetchMessagesApi(token, tenantId, threadId);
-        setMessages(list);
-      } catch (err) {
-        console.warn('Could not load chat messages:', err);
-      } finally {
-        setLoading(false);
-        setRefreshing(false);
-      }
-    },
-    [token, tenantId, threadId],
-  );
+  const loadMessages = (isManualRefresh = false) =>
+    isManualRefresh ? messagesResource.refetch() : messagesResource.revalidate();
 
-  useEffect(() => {
-    loadMessages();
-  }, [loadMessages]);
-
-  // Real-time auto polling every 3 seconds
-  useEffect(() => {
-    const timer = setInterval(() => {
-      loadMessages();
-    }, 3000);
-    return () => clearInterval(timer);
-  }, [loadMessages]);
+  const participantCount = (thread: ChatThread) => thread.participantsCount || thread.participants?.length || 0;
 
   const handleOpenGroupInfo = async () => {
     if (!isGroup) return;
     setGroupInfoVisible(true);
-    setLoadingDetails(true);
     try {
-      const details = await fetchThreadDetailsApi(token, tenantId, threadId);
+      const details = await groupDetails.mutate(threadId);
       setThreadDetails(details);
       if (details.name) {
         setCurrentGroupName(details.name);
         setEditNameText(details.name);
       }
-    } catch (err) {
-      console.warn('Failed to load group details:', err);
-    } finally {
-      setLoadingDetails(false);
+    } catch {
+      // Group info sheet still shows the members we already know about.
     }
   };
 
   const handleSaveGroupName = async () => {
     const trimmed = editNameText.trim();
     if (!trimmed) {
-      Alert.alert('Invalid Name', 'Group name cannot be empty');
+      showAlert('Invalid Name', 'Group name cannot be empty', 'warning');
       return;
     }
     setSavingName(true);
     try {
-      const updated = await updateGroupChatApi(token, tenantId, threadId, { name: trimmed });
+      const updated = await chatActions.updateGroup.mutate(threadId, { name: trimmed });
       setCurrentGroupName(trimmed);
       setThreadDetails(updated);
       setIsEditingName(false);
-      onUpdateGroup?.(trimmed, updated.participantsCount || updated.participants?.length || 0);
-    } catch (err: any) {
-      Alert.alert('Error', err?.message || 'Failed to update group name');
+      onUpdateGroup?.(trimmed, participantCount(updated));
+    } catch (err) {
+      showAlert('Error', errorMessage(err, 'Failed to update group name'), 'error');
     } finally {
       setSavingName(false);
+    }
+  };
+
+  const handleSearchUsers = async (query: string) => {
+    setMemberSearchQuery(query);
+    try {
+      setDirectoryUsers(await memberSearch.mutate(query));
+    } catch {
+      setDirectoryUsers([]);
     }
   };
 
   const handleOpenAddMembers = async () => {
     setAddMembersModalVisible(true);
     setSelectedUserIdsToAdd([]);
-    setMemberSearchQuery('');
-    setSearchingMembers(true);
-    try {
-      const results = await searchUsersApi(token, tenantId, '');
-      setDirectoryUsers(results);
-    } catch (err) {
-      console.warn('Could not load users for adding to group:', err);
-    } finally {
-      setSearchingMembers(false);
-    }
-  };
-
-  const handleSearchUsers = async (query: string) => {
-    setMemberSearchQuery(query);
-    setSearchingMembers(true);
-    try {
-      const results = await searchUsersApi(token, tenantId, query);
-      setDirectoryUsers(results);
-    } catch (err) {
-      console.warn('Could not search users:', err);
-    } finally {
-      setSearchingMembers(false);
-    }
+    await handleSearchUsers('');
   };
 
   const toggleSelectUserToAdd = (userId: string) => {
@@ -211,132 +179,103 @@ export function ChatDetailScreen({
     if (selectedUserIdsToAdd.length === 0) return;
     setAddingMembers(true);
     try {
-      const updated = await updateGroupChatApi(token, tenantId, threadId, {
-        addMemberUserIds: selectedUserIdsToAdd,
-      });
+      const updated = await chatActions.updateGroup.mutate(threadId, { addMemberUserIds: selectedUserIdsToAdd });
       setThreadDetails(updated);
       setAddMembersModalVisible(false);
       setSelectedUserIdsToAdd([]);
-      onUpdateGroup?.(
-        updated.name || currentGroupName,
-        updated.participantsCount || updated.participants?.length || 0,
-      );
-      Alert.alert('Success', 'Selected members have been added to the group!');
-    } catch (err: any) {
-      Alert.alert('Error', err?.message || 'Failed to add members');
+      onUpdateGroup?.(updated.name || currentGroupName, participantCount(updated));
+      showAlert('Success', 'Selected members have been added to the group!', 'success');
+    } catch (err) {
+      showAlert('Error', errorMessage(err, 'Failed to add members'), 'error');
     } finally {
       setAddingMembers(false);
     }
   };
 
   const handleRemoveMember = (member: ParticipantSummary) => {
-    if ((threadDetails?.participants?.length || 0) <= 2) {
-      Alert.alert('Cannot Remove', 'A group must have at least 2 participants.');
+    if ((threadDetails?.participants?.length || 0) <= MIN_GROUP_PARTICIPANTS) {
+      showAlert('Cannot Remove', `A group must have at least ${MIN_GROUP_PARTICIPANTS} participants.`, 'warning');
       return;
     }
-    Alert.alert(
-      'Remove Member',
-      `Are you sure you want to remove ${member.fullName} from this group?`,
-      [
-        { text: 'Cancel', style: 'cancel' },
-        {
-          text: 'Remove',
-          style: 'destructive',
-          onPress: async () => {
-            setRemovingUserId(member.userId);
-            try {
-              const updated = await updateGroupChatApi(token, tenantId, threadId, {
-                removeUserId: member.userId,
-              });
-              setThreadDetails(updated);
-              onUpdateGroup?.(
-                updated.name || currentGroupName,
-                updated.participantsCount || updated.participants?.length || 0,
-              );
-            } catch (err: any) {
-              Alert.alert('Error', err?.message || 'Failed to remove member');
-            } finally {
-              setRemovingUserId(null);
-            }
-          },
+    showAlert('Remove Member', `Are you sure you want to remove ${member.fullName} from this group?`, 'warning', [
+      { text: 'Cancel', style: 'cancel' },
+      {
+        text: 'Remove',
+        style: 'destructive',
+        onPress: async () => {
+          setRemovingUserId(member.userId);
+          try {
+            const updated = await chatActions.updateGroup.mutate(threadId, { removeUserId: member.userId });
+            setThreadDetails(updated);
+            onUpdateGroup?.(updated.name || currentGroupName, participantCount(updated));
+          } catch (err) {
+            showAlert('Error', errorMessage(err, 'Failed to remove member'), 'error');
+          } finally {
+            setRemovingUserId(null);
+          }
         },
-      ],
-    );
+      },
+    ]);
   };
 
   const handlePickMedia = async () => {
     try {
       const result = await ImagePicker.launchImageLibraryAsync({
-        mediaTypes: ImagePicker.MediaTypeOptions.All,
+        mediaTypes: ['images', 'videos'],
         allowsEditing: true,
-        quality: 0.8,
+        quality: CHAT_MEDIA_QUALITY,
       });
 
-      if (!result.canceled && result.assets[0]?.uri) {
-        const asset = result.assets[0];
-        const isVideo = asset.type === 'video' || asset.uri.endsWith('.mp4') || asset.uri.endsWith('.mov');
+      const asset = result.assets?.[0];
+      if (!result.canceled && asset?.uri) {
         setSelectedMedia({
           uri: asset.uri,
-          type: isVideo ? 'VIDEO' : 'IMAGE',
+          type: asset.type === 'video' || isVideoUri(asset.uri, asset.mimeType) ? 'VIDEO' : 'IMAGE',
         });
       }
-    } catch (e: any) {
-      Alert.alert('Media Error', e?.message || 'Failed to select media');
+    } catch (err) {
+      showAlert('Media Error', errorMessage(err, 'Failed to select media'), 'error');
     }
   };
 
   const handleUpdateGroupPhoto = async () => {
     try {
       const result = await ImagePicker.launchImageLibraryAsync({
-        mediaTypes: ImagePicker.MediaTypeOptions.Images,
+        mediaTypes: ['images'],
         allowsEditing: true,
         aspect: [1, 1],
-        quality: 0.8,
+        quality: CHAT_MEDIA_QUALITY,
       });
 
-      if (!result.canceled && result.assets[0]?.uri) {
-        const uploadedUrl = await uploadMediaToServer(
-          result.assets[0].uri,
-          token,
-          tenantId,
-          'image/jpeg',
-          'chat_group',
-        );
-        const updated = await updateGroupChatApi(token, tenantId, threadId, {
-          photoKey: uploadedUrl,
-        });
+      const asset = result.assets?.[0];
+      if (!result.canceled && asset?.uri) {
+        const uploaded = await mediaUpload.upload.mutate({ uri: asset.uri, entityType: 'chat_group' });
+        const updated = await chatActions.updateGroup.mutate(threadId, { photoKey: uploaded.url });
         setThreadDetails(updated);
-        Alert.alert('Success', 'Group profile photo updated!');
+        showAlert('Success', 'Group profile photo updated!', 'success');
       }
-    } catch (e: any) {
-      Alert.alert('Error', e?.message || 'Failed to update group photo');
+    } catch (err) {
+      showAlert('Error', errorMessage(err, 'Failed to update group photo'), 'error');
     }
   };
 
   const handleSend = async () => {
     const text = draft.trim();
-    if ((!text && !selectedMedia) || sending) return;
-
-    if (text.length > 2000) {
-      return;
-    }
+    if ((!text && !selectedMedia) || sending || text.length > MAX_MESSAGE_LENGTH) return;
 
     setSending(true);
-    let uploadedMediaUrl: string | undefined;
-    const mediaType = selectedMedia?.type;
+    const media = selectedMedia;
 
     try {
-      if (selectedMedia) {
-        setUploadingMedia(true);
-        const mime = selectedMedia.type === 'VIDEO' ? 'video/mp4' : 'image/jpeg';
-        uploadedMediaUrl = await uploadMediaToServer(
-          selectedMedia.uri,
-          token,
-          tenantId,
-          mime,
-          'chat_attachment',
-        );
-      }
+      const uploadedMediaUrl = media
+        ? (
+            await mediaUpload.upload.mutate({
+              uri: media.uri,
+              mimeType: media.type === 'VIDEO' ? 'video/mp4' : 'image/jpeg',
+              entityType: 'chat_attachment',
+            })
+          ).url
+        : undefined;
 
       const tempId = `temp-${Date.now()}`;
       const optimisticMsg: ChatMessage = {
@@ -346,52 +285,50 @@ export function ChatDetailScreen({
         senderName: user?.fullName || 'Me',
         senderUsn: null,
         content: text,
-        mediaUrl: uploadedMediaUrl || selectedMedia?.uri || null,
-        mediaType: mediaType || null,
+        mediaUrl: uploadedMediaUrl || media?.uri || null,
+        mediaType: media?.type ?? null,
         status: 'SENT',
         isMine: true,
         createdAt: new Date().toISOString(),
         formattedTime: new Date()
-          .toLocaleTimeString('en-US', {
-            hour: 'numeric',
-            minute: '2-digit',
-            hour12: true,
-          })
+          .toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', hour12: true })
           .toLowerCase(),
       };
 
-      setMessages((prev) => [...prev, optimisticMsg]);
+      setOptimisticMessages((prev) => [...prev, optimisticMsg]);
       setDraft('');
       setSelectedMedia(null);
 
       let effectiveThreadId = threadId;
-      if (threadId.startsWith('direct-')) {
+      if (isLocalThreadId(threadId)) {
         try {
-          const newThread = await startDirectChatApi(token, tenantId, recipient.userId);
+          const newThread = await chatActions.startDirect.mutate(recipient.userId);
           effectiveThreadId = newThread.id;
           setThreadId(newThread.id);
-        } catch (e) {
-          console.warn('Could not initialize direct chat on server, sending with local fallback:', e);
+        } catch {
+          // Keep the local thread; the message stays visible as unsent.
         }
       }
 
       try {
-        const saved = await sendMessageApi(token, tenantId, effectiveThreadId, text, uploadedMediaUrl, mediaType);
-        setMessages((prev) => prev.map((m) => (m.id === tempId ? saved : m)));
-      } catch (sendErr: any) {
-        console.warn('Backend send message notice:', sendErr);
-        // Retain optimistic message in thread so user does not lose their typed message
+        const saved = await chatActions.sendMessage.mutate(effectiveThreadId, {
+          content: text,
+          mediaUrl: uploadedMediaUrl,
+          mediaType: media?.type,
+        });
+        setOptimisticMessages((prev) => prev.filter((m) => m.id !== tempId));
+        messagesResource.setData((prev) => [...(prev ?? []), saved]);
+      } catch {
+        // Keep the optimistic message so the user doesn't lose what they typed.
       }
 
       setTimeout(() => {
         flatListRef.current?.scrollToEnd({ animated: true });
-      }, 100);
-    } catch (err: any) {
-      console.warn('Failed to send message:', err);
-      Alert.alert('Send Failed', err?.message || 'Could not send message.');
+      }, SCROLL_TO_END_DELAY_MS);
+    } catch (err) {
+      showAlert('Send Failed', errorMessage(err, 'Could not send message.'), 'error');
     } finally {
       setSending(false);
-      setUploadingMedia(false);
     }
   };
 
@@ -495,15 +432,7 @@ export function ChatDetailScreen({
               <Ionicons name="people" size={18} color="#FFFFFF" />
             ) : photoUri ? (
               <Image
-                source={{
-                  uri: photoUri,
-                  headers: token
-                    ? {
-                        Authorization: `Bearer ${token}`,
-                        'X-Tenant-Id': tenantId || 'nmit',
-                      }
-                    : undefined,
-                }}
+                source={imageSource(photoUri)}
                 style={styles.headerAvatarImage}
                 contentFit="cover"
                 transition={150}
@@ -548,15 +477,7 @@ export function ChatDetailScreen({
           <View style={styles.emptyAvatar}>
             {photoUri ? (
               <Image
-                source={{
-                  uri: photoUri,
-                  headers: token
-                    ? {
-                        Authorization: `Bearer ${token}`,
-                        'X-Tenant-Id': tenantId || 'nmit',
-                      }
-                    : undefined,
-                }}
+                source={imageSource(photoUri)}
                 style={styles.emptyAvatarImage}
                 contentFit="cover"
                 transition={150}

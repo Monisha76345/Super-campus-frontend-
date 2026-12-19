@@ -1,84 +1,71 @@
 import { useState } from 'react';
 
 import { authApi } from '@/features/auth/api/auth-api';
-import { validateLoginForm, ValidationErrors } from '@/features/auth/schemas/auth.schema';
+import { isSuperAdminEmail, loginFormSchema } from '@/features/auth/schemas/auth.schema';
 import { useAuthSession } from '@/features/auth/session/auth-session-provider';
-import { LoginCredentials, UserSession } from '@/features/auth/types/auth.types';
+import type { LoginFormErrors, UserSession } from '@/features/auth/types/auth.types';
+import { useMutation } from '@/hooks/use-mutation';
+import { fieldErrors } from '@/lib/validation/field-errors';
 
-interface UseLoginReturn {
+type UseLoginReturn = {
   email: string;
-  setEmail: (val: string) => void;
+  setEmail: (value: string) => void;
   password: string;
-  setPassword: (val: string) => void;
+  setPassword: (value: string) => void;
   rememberMe: boolean;
-  setRememberMe: (val: boolean) => void;
-  errors: ValidationErrors;
+  setRememberMe: (value: boolean) => void;
+  errors: LoginFormErrors;
   serverError: string | null;
   isLoading: boolean;
-  handleSubmit: (
-    onSuccess?: (user: UserSession) => void,
-    isSuperAdmin?: boolean,
-  ) => Promise<void>;
-}
+  handleSubmit: (onSuccess?: (user: UserSession) => void, isSuperAdmin?: boolean) => Promise<void>;
+};
 
 export function useLogin(): UseLoginReturn {
   const { signIn } = useAuthSession();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [rememberMe, setRememberMe] = useState(false);
-  const [errors, setErrors] = useState<ValidationErrors>({});
-  const [serverError, setServerError] = useState<string | null>(null);
-  const [isLoading, setIsLoading] = useState(false);
+  const [errors, setErrors] = useState<LoginFormErrors>({});
+  const login = useMutation(authApi.login, 'An unexpected error occurred');
 
-  const handleSubmit = async (
-    onSuccess?: (user: UserSession) => void,
-    isSuperAdmin?: boolean,
-  ) => {
-    setServerError(null);
-
-    const cleanEmail = email.trim().toLowerCase();
-    const isSuperAdminAccount =
-      Boolean(isSuperAdmin) ||
-      cleanEmail.includes('superadmin') ||
-      cleanEmail.endsWith('@supercampus.io');
-
-    const formErrors = validateLoginForm(email, password, isSuperAdminAccount);
-    setErrors(formErrors);
-
-    if (Object.keys(formErrors).length > 0) {
+  const handleSubmit = async (onSuccess?: (user: UserSession) => void, isSuperAdmin?: boolean) => {
+    const parsed = loginFormSchema.safeParse({
+      email,
+      password,
+      rememberMe,
+      isSuperAdmin: Boolean(isSuperAdmin) || isSuperAdminEmail(email),
+    });
+    if (!parsed.success) {
+      setErrors(fieldErrors(parsed.error));
       return;
     }
+    setErrors({});
 
-    setIsLoading(true);
     try {
-      const credentials: LoginCredentials = { email, password, rememberMe };
-      const user = await authApi.login(credentials, isSuperAdminAccount);
+      const user = await login.mutate(parsed.data);
       await signIn(user, rememberMe);
       onSuccess?.(user);
-    } catch (err) {
-      const message = err instanceof Error ? err.message : 'An unexpected error occurred';
-      setServerError(message);
-    } finally {
-      setIsLoading(false);
+    } catch {
+      // `login.error` carries the message shown above the form.
     }
   };
 
   return {
     email,
-    setEmail: (val) => {
-      setEmail(val);
+    setEmail: (value) => {
+      setEmail(value);
       if (errors.email) setErrors((prev) => ({ ...prev, email: undefined }));
     },
     password,
-    setPassword: (val) => {
-      setPassword(val);
+    setPassword: (value) => {
+      setPassword(value);
       if (errors.password) setErrors((prev) => ({ ...prev, password: undefined }));
     },
     rememberMe,
     setRememberMe,
     errors,
-    serverError,
-    isLoading,
+    serverError: login.error,
+    isLoading: login.isPending,
     handleSubmit,
   };
 }

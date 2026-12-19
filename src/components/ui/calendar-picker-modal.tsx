@@ -2,17 +2,18 @@ import { Ionicons } from '@expo/vector-icons';
 import React, { useMemo, useState } from 'react';
 import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 
+import type { ColorTokens } from '@/constants/colors';
 import { Typography } from '@/constants/fonts';
 import { useColors } from '@/theme/app-theme';
 
-interface CalendarPickerModalProps {
+type CalendarPickerModalProps = {
   visible: boolean;
   value?: string | null; // Format: "YYYY-MM-DD"
   title?: string;
   onSelect: (dateStr: string) => void;
   onClear?: () => void;
   onClose: () => void;
-}
+};
 
 const DAYS_OF_WEEK = ['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'];
 const MONTHS = [
@@ -56,20 +57,14 @@ export function CalendarPickerModal({
     value ? initialDate.getDate() : null,
   );
 
-  // When value changes, sync year/month
-  React.useEffect(() => {
-    if (value && /^\d{4}-\d{2}-\d{2}$/.test(value)) {
-      const [y, m, d] = value.split('-').map(Number);
-      setCurrentYear(y);
-      setCurrentMonth(m - 1);
-      setSelectedDay(d);
-    } else {
-      const now = new Date();
-      setCurrentYear(now.getFullYear());
-      setCurrentMonth(now.getMonth());
-      setSelectedDay(null);
-    }
-  }, [value, visible]);
+  const syncKey = `${value ?? ''}|${visible}`;
+  const [syncedKey, setSyncedKey] = useState(syncKey);
+  if (syncedKey !== syncKey) {
+    setSyncedKey(syncKey);
+    setCurrentYear(initialDate.getFullYear());
+    setCurrentMonth(initialDate.getMonth());
+    setSelectedDay(value ? initialDate.getDate() : null);
+  }
 
   const prevMonth = () => {
     if (currentMonth === 0) {
@@ -235,7 +230,7 @@ export function CalendarPickerModal({
   );
 }
 
-function createStyles(Colors: any) {
+function createStyles(Colors: ColorTokens) {
   return StyleSheet.create({
     overlay: {
       flex: 1,

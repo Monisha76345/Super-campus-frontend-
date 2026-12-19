@@ -1,9 +1,10 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
-import React, { useMemo } from 'react';
-import { Alert, Pressable, StyleSheet, Text, View } from 'react-native';
+import { useMemo } from 'react';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 
-import { ColorTokens } from '@/constants/colors';
+import { useAppAlert } from '@/components/ui';
+import type { ColorTokens } from '@/constants/colors';
 import { Typography } from '@/constants/fonts';
 import { useColors } from '@/theme/app-theme';
 
@@ -11,17 +12,20 @@ export function LiveBentoWidgets() {
   const Colors = useColors();
   const styles = useMemo(() => createStyles(Colors), [Colors]);
   const router = useRouter();
+  const { showAlert } = useAppAlert();
   const handleSchedulePress = () => {
-    Alert.alert(
+    showAlert(
       'Class Schedule',
-      'Course: Cloud Architecture & DevOps (CS501)\nProfessor: Dr. V. Rao\nRoom: LH-302, Academic Block B\nToday: 10:30 AM - 11:20 AM'
+      'Course: Cloud Architecture & DevOps (CS501)\nProfessor: Dr. V. Rao\nRoom: LH-302, Academic Block B\nToday: 10:30 AM - 11:20 AM',
+      'info',
     );
   };
 
   const handleAttendancePress = () => {
-    Alert.alert(
+    showAlert(
       'Attendance Summary',
-      'Overall Attendance: 92.4%\n• CS501 (Cloud): 96%\n• CS502 (Algorithms): 89%\n• CS503 (Networks): 92%\n\nYou are safely above the 75% university eligibility requirement.'
+      'Overall Attendance: 92.4%\n• CS501 (Cloud): 96%\n• CS502 (Algorithms): 89%\n• CS503 (Networks): 92%\n\nYou are safely above the 75% university eligibility requirement.',
+      'info',
     );
   };
 

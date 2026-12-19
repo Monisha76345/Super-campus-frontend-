@@ -7,7 +7,7 @@ import {
   ConnectMember,
   CreateEventPayload,
   IncomingConnectionRequest,
-} from '../types/connect-types';
+} from '@/features/connect/types/connect.types';
 
 function withEventBannerUrl(event: CampusEvent): CampusEvent {
   if (event.bannerUrl) return event;
@@ -53,7 +53,7 @@ export async function fetchClubsApi(token: string, tenantId: string): Promise<Ca
 export async function createClubApi(
   token: string,
   tenantId: string,
-  payload: import('../types/connect-types').CreateClubPayload,
+  payload: import('@/features/connect/types/connect.types').CreateClubPayload,
 ): Promise<CampusClub> {
   return apiRequest<CampusClub>('/connect/clubs', {
     method: 'POST',
@@ -103,7 +103,7 @@ export async function fetchOpportunitiesApi(
 export async function createOpportunityApi(
   token: string,
   tenantId: string,
-  payload: import('../types/connect-types').CreateOpportunityPayload,
+  payload: import('@/features/connect/types/connect.types').CreateOpportunityPayload,
 ): Promise<CampusOpportunity> {
   return apiRequest<CampusOpportunity>('/connect/opportunities', {
     method: 'POST',

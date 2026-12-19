@@ -2,10 +2,8 @@ import { createContext, ReactNode, useCallback, useContext, useEffect, useMemo, 
 import { Appearance, ColorSchemeName, StyleSheet, type ImageStyle, type TextStyle, type ViewStyle } from 'react-native';
 
 import { ColorTokens, darkColors, lightColors } from '@/constants/colors';
-import { AuthSessionContext } from '@/features/auth/session/AuthSessionProvider';
-import { profileApi } from '@/features/profile/api/profile-api';
-import { AppTheme } from '@/features/profile/enums';
-import { themePreference } from '@/features/profile/theme-preference';
+import { AppTheme, DEFAULT_APP_THEME, isAppTheme } from '@/theme/theme-preference.constants';
+import { themePreference } from '@/theme/theme-preference';
 
 type NamedStyles<T> = { [P in keyof T]: ViewStyle | TextStyle | ImageStyle };
 
@@ -16,9 +14,19 @@ type AppThemeContextValue = {
   setPreference: (theme: AppTheme) => void;
 };
 
+type AppThemeProviderProps = {
+  children: ReactNode;
+  /** Signed-in user id; `null` before login, which forces the dark theme. */
+  userId: string | null;
+  /** Theme stored on the user's account, if the backend returned one. */
+  accountTheme?: string | null;
+  /** Called after the user picks a theme so the owner can persist it remotely. */
+  onPreferenceChange?: (theme: AppTheme) => void;
+};
+
 const AppThemeContext = createContext<AppThemeContextValue | null>(null);
 
-function resolveScheme(preference: AppTheme, system: ColorSchemeName): 'light' | 'dark' {
+function resolveScheme(preference: AppTheme, system: ColorSchemeName | null): 'light' | 'dark' {
   if (preference === AppTheme.Light) {
     return 'light';
   }
@@ -28,51 +36,41 @@ function resolveScheme(preference: AppTheme, system: ColorSchemeName): 'light' |
   return 'dark';
 }
 
-export function AppThemeProvider({ children }: { children: ReactNode }) {
-  const auth = useContext(AuthSessionContext);
-  const user = auth?.user ?? null;
-  const userId = user?.id || user?.email || null;
+type ChosenTheme = { userId: string; theme: AppTheme };
 
-  const [preference, setPreferenceState] = useState<AppTheme>(AppTheme.Dark);
-  const [systemScheme, setSystemScheme] = useState<ColorSchemeName>(Appearance.getColorScheme() ?? 'dark');
+export function AppThemeProvider({ children, userId, accountTheme, onPreferenceChange }: AppThemeProviderProps) {
+  // Theme picked by the user or restored from device storage, scoped to the user it belongs to.
+  const [chosen, setChosen] = useState<ChosenTheme | null>(null);
+  const [systemScheme, setSystemScheme] = useState<ColorSchemeName | null>(Appearance.getColorScheme() ?? 'dark');
 
-  // When user logs in, load their saved theme from database or storage.
-  // When user logs out, reset to default Dark theme.
   useEffect(() => {
-    if (!userId) {
-      setPreferenceState(AppTheme.Dark);
+    if (!userId) return;
+
+    if (isAppTheme(accountTheme)) {
+      themePreference.write(accountTheme, userId).catch(() => undefined);
       return;
     }
 
-    // 1. If backend login response already returned user.theme from database, use it immediately
-    if (
-      user?.theme &&
-      (user.theme === AppTheme.Light || user.theme === AppTheme.Dark || user.theme === AppTheme.System)
-    ) {
-      setPreferenceState(user.theme as AppTheme);
-      themePreference.write(user.theme as AppTheme, userId).catch(() => undefined);
-      return;
-    }
-
-    // 2. Otherwise read from local secure cache
     let active = true;
     themePreference
       .read(userId)
       .then((saved) => {
-        if (active) {
-          setPreferenceState(saved);
-        }
+        if (active) setChosen({ userId, theme: saved });
       })
-      .catch(() => {
-        if (active) {
-          setPreferenceState(AppTheme.Dark);
-        }
-      });
+      .catch(() => undefined);
 
     return () => {
       active = false;
     };
-  }, [userId, user?.theme]);
+  }, [userId, accountTheme]);
+
+  const preference: AppTheme = !userId
+    ? DEFAULT_APP_THEME
+    : chosen?.userId === userId
+      ? chosen.theme
+      : isAppTheme(accountTheme)
+        ? accountTheme
+        : DEFAULT_APP_THEME;
 
   useEffect(() => {
     const subscription = Appearance.addChangeListener(({ colorScheme }) => {
@@ -83,24 +81,15 @@ export function AppThemeProvider({ children }: { children: ReactNode }) {
 
   const setPreference = useCallback(
     (theme: AppTheme) => {
-      setPreferenceState(theme);
-      if (userId) {
-        // Save to local device storage
-        themePreference.write(theme, userId).catch(() => undefined);
-        // Persist to user table in MySQL backend
-        if (user?.token && user?.tenantId) {
-          profileApi.updateTheme({ token: user.token, tenantId: user.tenantId }, theme).catch((err) => {
-            console.warn('Could not sync theme to database:', err);
-          });
-        }
-      }
+      if (!userId) return;
+      setChosen({ userId, theme });
+      themePreference.write(theme, userId).catch(() => undefined);
+      onPreferenceChange?.(theme);
     },
-    [userId, user?.token, user?.tenantId],
+    [userId, onPreferenceChange],
   );
 
-  // CRITICAL RULE: Before login (no userId), NEVER use light theme.
-  // Always enforce Dark mode on pre-login screens (Login, Landing, Forgot Password).
-  // Once logged in, apply the theme selected by the user.
+  // Pre-login screens (landing, login, forgot password) are designed for dark mode only.
   const scheme: 'light' | 'dark' = useMemo(() => {
     if (!userId) {
       return 'dark';

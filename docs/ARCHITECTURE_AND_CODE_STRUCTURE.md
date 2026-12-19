@@ -32,21 +32,36 @@ The codebase is organized into three strictly separated tiers to ensure **mainta
 ```
 src/
 ├── components/          ← TIER 1: Shared UI Primitives (Write once, reuse everywhere)
-│   └── ui/              ← Buttons, Inputs, Cards, Loaders, Badges
-├── layouts/             ← TIER 2: Shell Layouts & Screen Wrappers (Safe areas, keyboard)
+│   └── ui/              ← Button, Input, Card, CampusCard, Banner, Note, LogoLoader, VideoPlayer…
+├── layouts/             ← TIER 2: Screen shells — ScreenContainer, CampusScreen, AppBottomTabs
 ├── app/                 ← TIER 2: Expo Router Navigation Tree (Thin screen routes)
-│   ├── _layout.tsx      ← Root theme & auth provider wrapper
-│   ├── (auth)/          ← Public / Guest screens (login, register)
-│   └── (tabs)/          ← Authenticated dashboard screens
+│   ├── _layout.tsx      ← Root providers (auth → profile theme → alerts) and auth gating
+│   └── (auth)/          ← Public / Guest screens (login, forgot password, privacy policy)
 ├── features/            ← TIER 3: Domain Features (Self-contained business modules)
-│   ├── auth/            ← Authentication module
-│   ├── feed/            ← Campus feed module
-│   └── profile/         ← User profile module
+│   ├── auth/            ← Session, login, forgot password, privacy policy
+│   ├── admin/           ← Alumni approvals, directory CSV import, parent phone edit
+│   ├── chat/            ← Inbox, chat detail, group chats
+│   ├── community/       ← Discover feed, posts, comments, polls
+│   ├── connect/         ← Clubs, events, opportunities, member directory
+│   ├── food/            ← Campus dining (ChangePay + Razorpay)
+│   ├── home/            ← Home dashboard widgets
+│   ├── landing/         ← Pre-login landing screen
+│   ├── marketplace/     ← Campus store + student buy & sell
+│   ├── notifications/   ← Notification inbox, unread count, push registration
+│   ├── outpass/         ← Hostel outpass requests and approvals
+│   ├── profile/         ← Profile, delete account, account theme sync
+│   ├── projects/        ← Student projects
+│   ├── referral/        ← Referral codes
+│   ├── services/        ← Campus services hub, scan screen
+│   └── sports/          ← Court booking, passes, find players
 ├── constants/           ← Design tokens, colors, layout metrics
-├── hooks/               ← Global cross-feature custom hooks
-├── lib/                 ← Core infrastructure (API client, storage, formatters)
-└── types/               ← Shared global types
+├── theme/               ← AppThemeProvider, useAppTheme / useColors / useThemedStyles, theme preference storage
+├── hooks/               ← Generic app-wide hooks (e.g. use-async-resource)
+├── lib/                 ← Infrastructure: api/ (client, errors, media), config/ (env), storage/, navigation/
+└── types/               ← Types used by 2+ features (navigation tabs, session auth)
 ```
+
+**Dependency direction:** `app → features → (components/ui, layouts, hooks, lib, theme, constants, types)`. Shared tiers never import from `features/`; features import each other only through `@/features/<name>` (the feature's `index.ts`). ESLint (`eslint.config.js`) enforces feature boundaries, absolute imports, and env access.
 
 ---
 
@@ -87,29 +102,38 @@ src/
 Every business capability is an isolated, self-contained feature slice following the **IEBA canonical pattern**:
 
 ```text
-src/features/auth/
-├── api/            ← Pure API functions (Axios / Fetch)
-│   └── authApi.ts
-├── components/     ← Feature-specific UI components
-│   ├── LoginForm.tsx
-│   ├── SocialLoginRow.tsx
-│   └── AuthHeader.tsx
-├── hooks/          ← Custom React hooks / TanStack Query hooks
-│   └── useLogin.ts
-├── schemas.ts      ← Form validation rules (Zod / custom validator)
-├── types.ts        ← Data models (LoginRequest, AuthUser, Session)
-└── index.ts        ← Clean public barrel export
+src/features/notifications/          ← reference implementation
+├── api/            ← apiRequest calls; every response parsed with a Zod schema. No React
+│   └── notification-api.ts
+├── hooks/          ← use-*.ts; own loading / error / data state (built on @/hooks/use-async-resource)
+│   ├── use-notifications.ts
+│   ├── use-mark-notifications-read.ts
+│   ├── use-unread-notification-count.ts
+│   └── use-push-notifications.ts
+├── screens/        ← Full screens rendered by src/app routes
+│   └── notifications-screen.tsx
+├── components/     ← Feature-only components and modals
+│   └── notification-row.tsx
+├── schemas/        ← *.schema.ts (Zod) for API responses and forms
+│   └── notification.schema.ts
+├── types/          ← z.infer<> types + feature-local types
+│   └── notification.types.ts
+├── constants/      ← *.constants.ts
+├── utils/          ← Pure helpers (no network, no React)
+└── index.ts        ← The ONLY public entry point for other features and routes
 ```
+
+File names are kebab-case (`notification-row.tsx` exports `NotificationRow`). Signed-in API credentials come from `useSessionAuth()` (`@/features/auth`), which falls back to `EXPO_PUBLIC_TENANT_ID`.
 
 #### The Golden Data Flow Rule:
 ```
-Screen Component (Route)
+Route (src/app/notifications.tsx)
   ↓
-Feature Component (e.g. LoginForm)
+Feature Screen (NotificationsScreen)
   ↓
-Feature Hook (e.g. useLogin)
+Feature Hook (useNotifications)
   ↓
-Feature API (e.g. authApi.login)
+Feature API (notificationApi.list → Zod parse)
   ↓
 Backend Service
 ```

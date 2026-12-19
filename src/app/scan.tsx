@@ -1,6 +1,6 @@
 import React from 'react';
 
-import { ScanScreen } from '@/features/campus/screens';
+import { ScanScreen } from '@/features/services';
 import { ScreenContainer } from '@/layouts';
 
 export default function ScanRoute() {

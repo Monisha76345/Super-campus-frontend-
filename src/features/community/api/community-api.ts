@@ -3,7 +3,7 @@ import {
   CommunityPost,
   CreatePostPayload,
   MySubmissionsData,
-} from '../types/community-types';
+} from '@/features/community/types/community.types';
 
 export async function fetchCommunityFeedApi(
   token?: string,

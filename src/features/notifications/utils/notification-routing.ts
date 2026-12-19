@@ -1,6 +1,6 @@
 import { useRouter } from 'expo-router';
 
-import { openService } from '@/features/campus/navigation';
+import { openService } from '@/lib/navigation/app-navigation';
 
 type AppRouter = ReturnType<typeof useRouter>;
 
@@ -15,19 +15,19 @@ export function routeFromNotificationData(
       router.push('/inbox');
       return;
     case 'outpass':
-      openService(router as any, 'outpass');
+      openService(router, 'outpass');
       return;
     case 'sports':
-      openService(router as any, 'sports');
+      openService(router, 'sports');
       return;
     case 'marketplace':
-      openService(router as any, 'marketplace');
+      openService(router, 'marketplace');
       return;
     case 'projects':
-      openService(router as any, 'projects');
+      openService(router, 'projects');
       return;
     case 'connect':
-      openService(router as any, 'connect');
+      openService(router, 'connect');
       return;
     default:
       router.push('/notifications');

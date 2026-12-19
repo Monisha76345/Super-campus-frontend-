@@ -1,7 +1,7 @@
-import { authEvents } from '@/features/auth/session/auth-events';
 import { publicEnv } from '@/lib/config/public-env';
 import { sessionStorage } from '@/lib/storage/session-storage';
-import { ApiError } from './api-error';
+import { ApiError } from '@/lib/api/api-error';
+import { authEvents } from '@/lib/api/auth-events';
 
 interface ApiSuccessBody<T> {
   success: boolean;

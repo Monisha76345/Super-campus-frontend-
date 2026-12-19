@@ -5,17 +5,17 @@ import {
     Outfit_900Black,
     useFonts,
 } from '@expo-google-fonts/outfit';
-import { DarkTheme, DefaultTheme, ThemeProvider } from 'expo-router';
-import { Stack, usePathname, useRouter } from 'expo-router';
+import { DarkTheme, DefaultTheme, Stack, ThemeProvider, usePathname, useRouter } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useMemo } from 'react';
 import { BackHandler, Platform } from 'react-native';
 
-import { AuthSessionProvider, useAuthSession } from '@/features/auth';
-import { usePushNotifications } from '@/features/notifications/hooks/usePushNotifications';
-import { AppThemeProvider, useAppTheme } from '@/theme/app-theme';
 import { AlertModalProvider } from '@/components/ui';
+import { AuthSessionProvider, useAuthSession } from '@/features/auth';
+import { usePushNotifications } from '@/features/notifications';
+import { ProfileThemeProvider } from '@/features/profile';
+import { useAppTheme } from '@/theme/app-theme';
 
 SplashScreen.hideAsync().catch(() => {});
 
@@ -35,11 +35,11 @@ export default function RootLayout() {
 
   return (
     <AuthSessionProvider>
-      <AppThemeProvider>
+      <ProfileThemeProvider>
         <AlertModalProvider>
           <RootNavigator />
         </AlertModalProvider>
-      </AppThemeProvider>
+      </ProfileThemeProvider>
     </AuthSessionProvider>
   );
 }
@@ -149,7 +149,6 @@ function RootNavigator() {
         <Stack.Screen name="(auth)/privacy-policy" options={{ headerShown: false }} />
         <Stack.Screen name="home" options={{ headerShown: false }} />
         <Stack.Screen name="discover" options={{ headerShown: false }} />
-        <Stack.Screen name="explore" options={{ headerShown: false }} />
         <Stack.Screen name="connect" options={{ headerShown: false }} />
         <Stack.Screen name="inbox" options={{ headerShown: false }} />
         <Stack.Screen name="profile" options={{ headerShown: false }} />

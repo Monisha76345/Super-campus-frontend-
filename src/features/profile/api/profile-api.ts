@@ -3,7 +3,7 @@ import { File, UploadType } from 'expo-file-system';
 import { apiRequest } from '@/lib/api/api-client';
 import { publicEnv } from '@/lib/config/public-env';
 
-import { CampusProfile, EducationInput, ExperienceInput, ProfileUpdate } from '../types';
+import { CampusProfile, EducationInput, ExperienceInput, ProfileUpdate } from '@/features/profile/types/profile.types';
 
 interface SessionAuth {
   token: string;
@@ -12,13 +12,6 @@ interface SessionAuth {
 
 function authHeaders(auth: SessionAuth): { token: string; tenantId: string } {
   return { token: auth.token, tenantId: auth.tenantId };
-}
-
-export function profilePhotoUri(photoKey: string | null): string | null {
-  if (!photoKey) {
-    return null;
-  }
-  return `${publicEnv.apiUrl}/document-uploader/preview?key=${encodeURIComponent(photoKey)}`;
 }
 
 export type AccountDeletionReason =

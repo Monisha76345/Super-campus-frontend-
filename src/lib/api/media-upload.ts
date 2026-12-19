@@ -15,11 +15,15 @@ import { publicEnv } from '@/lib/config/public-env';
 
 /**
  * Returns a displayable preview URL for a MinIO storage key.
- * Works the same way as profilePhotoUri() in profile-api.ts.
  */
 export function mediaPreviewUrl(key: string, isVideo: boolean = false): string {
   const extra = isVideo ? "&type=video&ext=.mp4" : "";
   return `${publicEnv.apiUrl}/document-uploader/preview?key=${encodeURIComponent(key)}${extra}`;
+}
+
+/** Preview URL for a user's profile photo key, or `null` when the user has no photo. */
+export function profilePhotoUri(photoKey: string | null): string | null {
+  return photoKey ? mediaPreviewUrl(photoKey) : null;
 }
 
 /**

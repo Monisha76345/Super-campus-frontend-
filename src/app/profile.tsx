@@ -1,6 +1,6 @@
 import React from 'react';
 
-import { ProfileScreen } from '@/features/campus/screens';
+import { ProfileScreen } from '@/features/profile';
 import { ScreenContainer } from '@/layouts';
 
 export default function ProfileRoute() {

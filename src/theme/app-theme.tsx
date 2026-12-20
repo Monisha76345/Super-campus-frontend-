@@ -1,7 +1,7 @@
 import { createContext, ReactNode, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { Appearance, ColorSchemeName, StyleSheet, type ImageStyle, type TextStyle, type ViewStyle } from 'react-native';
 
-import { ColorTokens, darkColors, lightColors } from '@/constants/colors';
+import { ColorTokens, darkColors, darkGlassColors, lightColors, lightGlassColors } from '@/constants/colors';
 import { AppTheme, DEFAULT_APP_THEME, isAppTheme } from '@/theme/theme-preference.constants';
 import { themePreference } from '@/theme/theme-preference';
 
@@ -113,6 +113,16 @@ export function useAppTheme(): AppThemeContextValue {
     throw new Error('useAppTheme must be used within AppThemeProvider');
   }
   return value;
+}
+
+/** Gives everything inside it the glass palette (transparent canvas, frosted surfaces). */
+export function GlassColorScope({ children }: { children: ReactNode }) {
+  const parent = useAppTheme();
+  const value = useMemo(
+    () => ({ ...parent, colors: parent.scheme === 'light' ? lightGlassColors : darkGlassColors }),
+    [parent],
+  );
+  return <AppThemeContext.Provider value={value}>{children}</AppThemeContext.Provider>;
 }
 
 export function useColors(): ColorTokens {

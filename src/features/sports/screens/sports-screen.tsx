@@ -363,7 +363,7 @@ function createStyles(Colors: ColorTokens, isDark: boolean) {
   return StyleSheet.create({
     screen: {
       flex: 1,
-      backgroundColor: Colors.background.canvas,
+      backgroundColor: 'transparent',
     },
     topNav: {
       height: 50,

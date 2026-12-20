@@ -1,9 +1,12 @@
 import { Ionicons } from '@expo/vector-icons';
+import { BlurView } from 'expo-blur';
 import { Image } from 'expo-image';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
+  BackHandler,
   FlatList,
   Pressable,
   RefreshControl,
@@ -14,24 +17,27 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { GlowBackground, useAppAlert } from '@/components/ui';
 import type { ColorTokens } from '@/constants/colors';
 import { Typography } from '@/constants/fonts';
+import { FloatingTabBar } from '@/constants/theme';
 import { useAuthedImageSource, useSessionAuth } from '@/features/auth';
-import { AppBottomTabs } from '@/layouts';
-import { openTab } from '@/lib/navigation/app-navigation';
-import { useLocalSearchParams, useRouter } from 'expo-router';
-import { useAppTheme } from '@/theme/app-theme';
-import { profilePhotoUri } from '@/lib/api/media-upload';
+import { CreateGroupModal } from '@/features/chat/components/create-group-modal';
+import { MovingGlassBorder } from '@/features/chat/components/moving-glass-border';
+import { INBOX_GLASS } from '@/features/chat/constants/inbox-glass.constants';
 import { useChatActions } from '@/features/chat/hooks/use-chat-actions';
 import { useChatThreads } from '@/features/chat/hooks/use-chat-threads';
 import { useDebouncedUserSearch } from '@/features/chat/hooks/use-debounced-user-search';
 import { useSuggestedUsers } from '@/features/chat/hooks/use-suggested-users';
 import { inboxRouteParamsSchema } from '@/features/chat/schemas/chat.schema';
 import { ChatDetailScreen } from '@/features/chat/screens/chat-detail-screen';
-import { CreateGroupModal } from '@/features/chat/components/create-group-modal';
 import type { ChatThread, ParticipantSummary, SearchUser } from '@/features/chat/types/chat.types';
-import { useAppAlert } from '@/components/ui';
+import { glassBlurIntensity } from '@/features/chat/utils/glass-blur';
+import { AppBottomTabs } from '@/layouts';
 import { errorMessage } from '@/lib/api/error-message';
+import { profilePhotoUri } from '@/lib/api/media-upload';
+import { openTab } from '@/lib/navigation/app-navigation';
+import { useAppTheme } from '@/theme/app-theme';
 
 export function InboxScreen() {
   const router = useRouter();
@@ -40,9 +46,16 @@ export function InboxScreen() {
   const params = parsedParams.success ? parsedParams.data : {};
   const { scheme, colors: Colors } = useAppTheme();
   const isDark = scheme === 'dark';
-  const styles = useMemo(() => createStyles(Colors, isDark), [Colors, isDark]);
+  const glass = Colors.chatGlass;
+  const styles = useMemo(() => createStyles(Colors), [Colors]);
   const imageSource = useAuthedImageSource();
   const insets = useSafeAreaInsets();
+  /** Clear the floating tab capsule + its offset + a gap so the sheet's bottom corners stay visible. */
+  const glassSheetBottom =
+    Math.max(insets.bottom, FloatingTabBar.minBottomInset) +
+    FloatingTabBar.bottomGap +
+    FloatingTabBar.height +
+    INBOX_GLASS.sheetTabBarGap;
   const session = useSessionAuth();
   const { showAlert } = useAppAlert();
 
@@ -54,6 +67,7 @@ export function InboxScreen() {
   const loading = threadsResource.isLoading;
   const refreshing = threadsResource.isRefreshing;
   const startDirect = chatActions.startDirect.mutate;
+  const refetchThreads = threadsResource.refetch;
 
   // Active chat state
   const [activeThread, setActiveThread] = useState<{
@@ -97,13 +111,25 @@ export function InboxScreen() {
     };
   }, [recipientId, recipientName, threadId, opportunityTitle, opportunityCompany, startDirect]);
 
+  // Hardware back inside an open chat must return to the inbox list — not Home.
+  useEffect(() => {
+    if (!activeThread) return;
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      setActiveThread(null);
+      void refetchThreads();
+      return true;
+    });
+    return () => sub.remove();
+  }, [activeThread, refetchThreads]);
+
   // Search state
   const [searchQuery, setSearchQuery] = useState('');
   const { results: searchResults, isSearching: searching } = useDebouncedUserSearch(searchQuery);
   const [startingChatUserId, setStartingChatUserId] = useState<string | null>(null);
 
   const loadThreadsAndSuggestions = async () => {
-    await Promise.all([threadsResource.refetch(), suggestionsResource.refetch()]);
+    await threadsResource.refetch();
+    await suggestionsResource.refetch();
   };
 
   const activeThreads = useMemo(() => {
@@ -175,58 +201,51 @@ export function InboxScreen() {
     );
   }
 
+  const blurIntensity = glassBlurIntensity();
+
   const renderThreadCard = ({ item }: { item: ChatThread }) => {
     const isGroup = item.type === 'GROUP';
     const subtitle = item.lastMessageText
       ? item.lastMessageText
       : isGroup
-      ? 'Group created · Tap to say hello'
-      : 'No messages yet';
-    const photoUri = isGroup ? (item.photoKey || null) : profilePhotoUri(item.recipient.photoKey ?? null);
-    const threadTitle = isGroup ? (item.name || item.recipient.fullName) : item.recipient.fullName;
+        ? 'Group created · Tap to say hello'
+        : 'No messages yet';
+    const photoUri = isGroup ? item.photoKey || null : profilePhotoUri(item.recipient.photoKey ?? null);
+    const threadTitle = isGroup ? item.name || item.recipient.fullName : item.recipient.fullName;
 
     return (
       <Pressable
         accessibilityRole="button"
+        accessibilityLabel={`Open chat with ${threadTitle}`}
         onPress={() => handleOpenThread(item)}
         style={({ pressed }) => [styles.threadCard, pressed && styles.threadCardPressed]}>
-        {/* Left circular avatar with image, group icon, or initial */}
         <View style={[styles.avatarCircle, isGroup && styles.groupAvatarCircle]}>
           {photoUri ? (
-            <Image
-              source={imageSource(photoUri)}
-              style={styles.avatarImage}
-              contentFit="cover"
-              transition={150}
-            />
+            <Image source={imageSource(photoUri)} style={styles.avatarImage} contentFit="cover" transition={150} />
           ) : isGroup ? (
-            <Ionicons name="people" size={22} color="#FFFFFF" />
+            <Ionicons name="people" size={22} color={Colors.text.onBrand} />
           ) : (
             <Text style={styles.avatarText}>{item.recipient.initials}</Text>
           )}
         </View>
 
-        {/* Center Name & Last message snippet */}
         <View style={styles.threadInfo}>
-          <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+          <View style={styles.threadTitleRow}>
             <Text style={styles.recipientName} numberOfLines={1}>
               {threadTitle}
             </Text>
-            {isGroup && (
+            {isGroup ? (
               <View style={styles.groupBadge}>
                 <Text style={styles.groupBadgeText}>Group</Text>
               </View>
-            )}
+            ) : null}
           </View>
           <Text style={styles.lastMessageText} numberOfLines={1}>
             {subtitle}
           </Text>
         </View>
 
-        {/* Right date timestamp */}
-        {item.formattedDate ? (
-          <Text style={styles.dateText}>{item.formattedDate}</Text>
-        ) : null}
+        {item.formattedDate ? <Text style={styles.dateText}>{item.formattedDate}</Text> : null}
       </Pressable>
     );
   };
@@ -238,16 +257,12 @@ export function InboxScreen() {
     return (
       <Pressable
         accessibilityRole="button"
+        accessibilityLabel={`Chat with ${item.fullName}`}
         onPress={() => handleStartChatWithUser(item)}
         style={({ pressed }) => [styles.searchResultCard, pressed && styles.threadCardPressed]}>
-        <View style={[styles.avatarCircle, { backgroundColor: isDark ? '#0E7490' : '#0284C7' }]}>
+        <View style={styles.avatarCircle}>
           {photoUri ? (
-            <Image
-              source={imageSource(photoUri)}
-              style={styles.avatarImage}
-              contentFit="cover"
-              transition={150}
-            />
+            <Image source={imageSource(photoUri)} style={styles.avatarImage} contentFit="cover" transition={150} />
           ) : (
             <Text style={styles.avatarText}>{item.initials}</Text>
           )}
@@ -257,142 +272,167 @@ export function InboxScreen() {
             {item.fullName}
           </Text>
           <Text style={styles.searchUserMeta} numberOfLines={1}>
-            {item.usn ? `${item.usn} · ` : ''}{item.department || item.role}
+            {item.usn ? `${item.usn} · ` : ''}
+            {item.department || item.role}
           </Text>
         </View>
         <View style={styles.chatActionBtn}>
           {isStarting ? (
-            <ActivityIndicator size="small" color={isDark ? '#38BDF8' : Colors.primary.accent} />
+            <ActivityIndicator size="small" color={glass.accent} />
           ) : (
-            <Ionicons name="chatbubble-ellipses" size={20} color={isDark ? '#38BDF8' : Colors.primary.accent} />
+            <Ionicons name="chatbubble-ellipses" size={20} color={glass.accent} />
           )}
         </View>
       </Pressable>
     );
   };
 
+  const listRefreshControl = (
+    <RefreshControl
+      refreshing={refreshing}
+      onRefresh={() => void loadThreadsAndSuggestions()}
+      tintColor={glass.accent}
+      colors={[glass.accent]}
+    />
+  );
+
   return (
-    <View style={[styles.screen, { paddingTop: insets.top }]}>
+    <View style={styles.screen}>
       <StatusBar style={isDark ? 'light' : 'dark'} />
-      {/* Top Header: "Messages" with New Group and Refresh buttons */}
-      <View style={styles.header}>
-        <Text style={styles.headerTitle}>Messages</Text>
-        <View style={styles.headerRightActions}>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Create new group"
-            onPress={() => setCreateGroupModalVisible(true)}
-            style={styles.newGroupBtn}>
-            <Ionicons name="people" size={16} color="#FFFFFF" style={{ marginRight: 6 }} />
-            <Text style={styles.newGroupBtnText}>New Group</Text>
-          </Pressable>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Refresh messages"
-            onPress={() => void loadThreadsAndSuggestions()}
-            hitSlop={12}
-            style={styles.headerActionBtn}>
-            <Ionicons name="refresh" size={22} color={isDark ? '#F8FAFC' : Colors.text.primary} />
-          </Pressable>
-        </View>
-      </View>
 
-      {/* Campus Directory Search Bar (Search by Name or USN to chat with anyone) */}
-      <View style={styles.searchBarWrapper}>
-        <View style={styles.searchBar}>
-          <Ionicons name="search" size={19} color={isDark ? '#64748B' : Colors.text.secondary} style={{ marginRight: 8 }} />
-          <TextInput
-            value={searchQuery}
-            onChangeText={setSearchQuery}
-            placeholder="Search by Name or USN to chat..."
-            placeholderTextColor={isDark ? '#64748B' : Colors.text.secondary}
-            autoCorrect={false}
-            style={styles.searchInput}
-          />
-          {searchQuery ? (
-            <Pressable onPress={() => setSearchQuery('')} hitSlop={8}>
-              <Ionicons name="close-circle" size={18} color={isDark ? '#94A3B8' : Colors.text.secondary} />
+      {/* Atmospheric navy → cobalt background */}
+      <GlowBackground />
+
+      <View style={[styles.content, { paddingTop: insets.top }]}>
+        <View style={styles.header}>
+          <View style={styles.headerTextBlock}>
+            <Text style={styles.headerTitle} accessibilityRole="header">
+              Messages
+            </Text>
+            <Text style={styles.headerSubtitle} numberOfLines={1}>
+              Chat with campus members
+            </Text>
+          </View>
+          <View style={styles.headerRightActions}>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Create new group"
+              onPress={() => setCreateGroupModalVisible(true)}
+              hitSlop={12}
+              style={({ pressed }) => [styles.headerCircleBtn, pressed && styles.pressedOpacity]}>
+              <Ionicons name="people" size={20} color={glass.textPrimary} />
             </Pressable>
-          ) : null}
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Refresh messages"
+              onPress={() => void loadThreadsAndSuggestions()}
+              hitSlop={12}
+              style={({ pressed }) => [styles.headerCircleBtn, pressed && styles.pressedOpacity]}>
+              <Ionicons name="refresh" size={20} color={glass.textPrimary} />
+            </Pressable>
+          </View>
         </View>
-      </View>
 
-      {/* Main Content: Search Results or Conversation Threads List */}
-      {searchQuery.trim().length > 0 ? (
-        <View style={styles.searchSection}>
-          <Text style={styles.sectionHeaderLabel}>
-            {searching ? 'Searching campus members...' : `Campus members (${searchResults.length})`}
-          </Text>
-          {searching ? (
-            <View style={styles.centerBox}>
-              <ActivityIndicator size="small" color={isDark ? '#38BDF8' : Colors.primary.accent} />
+        {/* Glass sheet sits fully above the floating bottom tab bar */}
+        <MovingGlassBorder
+          style={[styles.glassSheet, { marginBottom: glassSheetBottom }]}
+          contentStyle={styles.glassSheetInner}
+          radius={INBOX_GLASS.sheetRadius}>
+          <BlurView intensity={blurIntensity} tint={scheme} style={StyleSheet.absoluteFill} />
+          <View style={styles.glassSheetFill} pointerEvents="none" />
+          <View style={styles.glassSheetRim} pointerEvents="none" />
+
+          <View style={styles.searchBarWrapper}>
+            <View style={styles.searchBar}>
+              <BlurView
+                intensity={glassBlurIntensity(INBOX_GLASS.searchBlurRatio)}
+                tint={scheme}
+                style={StyleSheet.absoluteFill}
+              />
+              <View style={styles.searchBarFill} pointerEvents="none" />
+              <Ionicons name="search" size={19} color={glass.textMuted} style={styles.searchIcon} />
+              <TextInput
+                value={searchQuery}
+                onChangeText={setSearchQuery}
+                placeholder="Search by Name or USN to chat..."
+                placeholderTextColor={glass.textMuted}
+                autoCorrect={false}
+                style={styles.searchInput}
+              />
+              {searchQuery ? (
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="Clear search"
+                  onPress={() => setSearchQuery('')}
+                  hitSlop={8}>
+                  <Ionicons name="close-circle" size={18} color={glass.textSecondary} />
+                </Pressable>
+              ) : null}
             </View>
-          ) : searchResults.length === 0 ? (
+          </View>
+
+          {searchQuery.trim().length > 0 ? (
+            <View style={styles.searchSection}>
+              <Text style={styles.sectionHeaderLabel}>
+                {searching ? 'Searching campus members...' : `Campus members (${searchResults.length})`}
+              </Text>
+              {searching ? (
+                <View style={styles.centerBox}>
+                  <ActivityIndicator size="small" color={glass.accent} />
+                </View>
+              ) : searchResults.length === 0 ? (
+                <View style={styles.centerBox}>
+                  <Text style={styles.emptyText}>No student or staff found for “{searchQuery}”.</Text>
+                </View>
+              ) : (
+                <FlatList
+                  data={searchResults}
+                  keyExtractor={(item) => item.userId}
+                  renderItem={renderSearchResultItem}
+                  contentContainerStyle={styles.listContent}
+                  keyboardShouldPersistTaps="handled"
+                />
+              )}
+            </View>
+          ) : loading ? (
             <View style={styles.centerBox}>
-              <Text style={styles.emptyText}>No student or staff found for “{searchQuery}”.</Text>
+              <ActivityIndicator size="large" color={glass.accent} />
+            </View>
+          ) : activeThreads.length === 0 ? (
+            <View style={styles.searchSection}>
+              <View style={styles.emptyHeaderBox}>
+                <Ionicons name="chatbubbles-outline" size={48} color={glass.textMuted} style={styles.emptyIcon} />
+                <Text style={styles.emptyTitle}>No messages yet</Text>
+                <Text style={styles.emptySubtitle}>
+                  Tap any campus member below or search above by Name or USN to start chatting!
+                </Text>
+              </View>
+              {suggestedUsers.length > 0 ? (
+                <>
+                  <Text style={styles.sectionHeaderLabel}>Campus members ({suggestedUsers.length})</Text>
+                  <FlatList
+                    data={suggestedUsers}
+                    keyExtractor={(item) => item.userId}
+                    renderItem={renderSearchResultItem}
+                    contentContainerStyle={styles.listContent}
+                    refreshControl={listRefreshControl}
+                  />
+                </>
+              ) : null}
             </View>
           ) : (
             <FlatList
-              data={searchResults}
-              keyExtractor={(item) => item.userId}
-              renderItem={renderSearchResultItem}
+              data={activeThreads}
+              keyExtractor={(item) => item.id}
+              renderItem={renderThreadCard}
               contentContainerStyle={styles.listContent}
-              keyboardShouldPersistTaps="handled"
+              refreshControl={listRefreshControl}
             />
           )}
-        </View>
-      ) : loading ? (
-        <View style={styles.centerBox}>
-          <ActivityIndicator size="large" color={isDark ? '#38BDF8' : Colors.primary.accent} />
-        </View>
-      ) : activeThreads.length === 0 ? (
-        <View style={{ flex: 1 }}>
-          <View style={styles.emptyHeaderBox}>
-            <Ionicons name="chatbubbles-outline" size={48} color={isDark ? '#334155' : '#94A3B8'} style={{ marginBottom: 10 }} />
-            <Text style={styles.emptyTitle}>No messages yet</Text>
-            <Text style={styles.emptySubtitle}>
-              Tap any campus member below or search above by Name or USN to start chatting!
-            </Text>
-          </View>
-          {suggestedUsers.length > 0 && (
-            <>
-              <Text style={styles.sectionHeaderLabel}>Campus members ({suggestedUsers.length})</Text>
-              <FlatList
-                data={suggestedUsers}
-                keyExtractor={(item) => item.userId}
-                renderItem={renderSearchResultItem}
-                contentContainerStyle={[styles.listContent, { paddingBottom: 110 }]}
-                refreshControl={
-                  <RefreshControl
-                    refreshing={refreshing}
-                    onRefresh={() => void loadThreadsAndSuggestions()}
-                    tintColor={isDark ? '#38BDF8' : Colors.primary.accent}
-                    colors={[isDark ? '#38BDF8' : Colors.primary.accent]}
-                  />
-                }
-              />
-            </>
-          )}
-        </View>
-      ) : (
-        <FlatList
-          data={activeThreads}
-          keyExtractor={(item) => item.id}
-          renderItem={renderThreadCard}
-          contentContainerStyle={[styles.listContent, { paddingBottom: 110 }]}
-          refreshControl={
-            <RefreshControl
-              refreshing={refreshing}
-              onRefresh={() => void loadThreadsAndSuggestions()}
-              tintColor={isDark ? '#38BDF8' : Colors.primary.accent}
-              colors={[isDark ? '#38BDF8' : Colors.primary.accent]}
-            />
-          }
-        />
-      )}
+        </MovingGlassBorder>
+      </View>
 
-      {/* Create Group Modal */}
-      {session && createGroupModalVisible && (
+      {session && createGroupModalVisible ? (
         <CreateGroupModal
           visible={createGroupModalVisible}
           directoryUsers={suggestedUsers}
@@ -409,104 +449,124 @@ export function InboxScreen() {
             void loadThreadsAndSuggestions();
           }}
         />
-      )}
+      ) : null}
 
-      {/* Floating Frosted Bottom Navigation Bar with 'Inbox' Active */}
-      <AppBottomTabs
-        activeTab="community"
-        onTabChange={(tab) => openTab(router, tab)}
-      />
+      <AppBottomTabs activeTab="community" onTabChange={(tab) => openTab(router, tab)} />
     </View>
   );
 }
 
-function createStyles(Colors: ColorTokens, isDark: boolean) {
+function createStyles(Colors: ColorTokens) {
+  const glass = Colors.chatGlass;
   return StyleSheet.create({
     screen: {
       flex: 1,
-      backgroundColor: Colors.background.canvas,
+      backgroundColor: glass.canvas,
+    },
+    content: {
+      flex: 1,
     },
     header: {
-      height: 56,
       flexDirection: 'row',
-      alignItems: 'center',
+      alignItems: 'flex-start',
       justifyContent: 'space-between',
       paddingHorizontal: 20,
-      marginTop: 4,
+      paddingTop: 12,
+      paddingBottom: 16,
+      gap: 12,
+    },
+    headerTextBlock: {
+      flex: 1,
+      paddingRight: 8,
     },
     headerTitle: {
       fontFamily: Typography.bold,
-      fontSize: 26,
-      fontWeight: '800',
-      color: Colors.text.primary,
+      fontSize: 30,
+      color: glass.textPrimary,
+      letterSpacing: -0.4,
     },
-    headerActionBtn: {
-      padding: 6,
+    headerSubtitle: {
+      fontFamily: Typography.regular,
+      fontSize: 13,
+      color: glass.textSecondary,
+      marginTop: 4,
+      lineHeight: 18,
     },
     headerRightActions: {
       flexDirection: 'row',
       alignItems: 'center',
-      gap: 8,
+      gap: 10,
+      paddingTop: 4,
+      flexShrink: 0,
     },
-    newGroupBtn: {
-      flexDirection: 'row',
+    headerCircleBtn: {
+      width: INBOX_GLASS.circleBtnSize,
+      height: INBOX_GLASS.circleBtnSize,
+      borderRadius: INBOX_GLASS.circleBtnSize / 2,
+      backgroundColor: glass.circle,
+      borderWidth: 1,
+      borderColor: glass.borderSoft,
       alignItems: 'center',
-      backgroundColor: '#2563EB',
-      paddingHorizontal: 12,
-      paddingVertical: 7,
-      borderRadius: 18,
-      shadowColor: '#2563EB',
-      shadowOffset: { width: 0, height: 2 },
-      shadowOpacity: 0.3,
-      shadowRadius: 4,
-      elevation: 3,
+      justifyContent: 'center',
     },
-    newGroupBtnText: {
-      fontFamily: Typography.semiBold,
-      fontSize: 13,
-      color: '#FFFFFF',
-    },
-    groupAvatarCircle: {
-      backgroundColor: '#2563EB',
-    },
-    groupBadge: {
-      backgroundColor: isDark ? 'rgba(56, 189, 248, 0.18)' : 'rgba(37, 99, 235, 0.1)',
-      borderRadius: 6,
-      paddingHorizontal: 6,
-      paddingVertical: 2,
-      marginLeft: 6,
-    },
-    groupBadgeText: {
-      fontFamily: Typography.semiBold,
-      fontSize: 10,
-      color: isDark ? '#38BDF8' : Colors.primary.main,
+    pressedOpacity: {
+      opacity: 0.82,
     },
 
-    // Search bar
+    glassSheet: {
+      flex: 1,
+      marginHorizontal: 14,
+      borderRadius: INBOX_GLASS.sheetRadius,
+      shadowColor: glass.shadow,
+      shadowOffset: { width: 0, height: 12 },
+      shadowOpacity: 0.35,
+      shadowRadius: 24,
+      elevation: 8,
+    },
+    glassSheetInner: {
+      flex: 1,
+    },
+    glassSheetFill: {
+      ...StyleSheet.absoluteFill,
+      backgroundColor: glass.fillStrong,
+    },
+    glassSheetRim: {
+      ...StyleSheet.absoluteFill,
+      borderRadius: INBOX_GLASS.sheetRadius,
+      borderWidth: StyleSheet.hairlineWidth,
+      borderColor: glass.borderHighlight,
+      borderBottomColor: glass.rimLow,
+      borderRightColor: glass.rimSide,
+    },
+
     searchBarWrapper: {
-      paddingHorizontal: 16,
-      paddingVertical: 10,
+      paddingHorizontal: 14,
+      paddingTop: 14,
+      paddingBottom: 8,
     },
     searchBar: {
       flexDirection: 'row',
       alignItems: 'center',
-      backgroundColor: isDark ? '#111827' : '#FFFFFF',
-      borderRadius: 18,
-      borderWidth: 1.2,
-      borderColor: isDark ? '#1E293B' : 'rgba(15, 23, 42, 0.08)',
+      borderRadius: INBOX_GLASS.searchRadius,
+      borderWidth: 1,
+      borderColor: glass.border,
       paddingHorizontal: 14,
       height: 48,
-      shadowColor: isDark ? '#000000' : 'rgba(0,0,0,0.04)',
-      shadowOffset: { width: 0, height: 1 },
-      shadowOpacity: isDark ? 0 : 0.06,
-      shadowRadius: 3,
-      elevation: isDark ? 0 : 1,
+      overflow: 'hidden',
+      backgroundColor: 'transparent',
+    },
+    searchBarFill: {
+      ...StyleSheet.absoluteFill,
+      backgroundColor: glass.fillChip,
+    },
+    searchIcon: {
+      marginRight: 8,
     },
     searchInput: {
       flex: 1,
       fontFamily: Typography.regular,
       fontSize: 14.5,
-      color: Colors.text.primary,
+      color: glass.textPrimary,
     },
     searchSection: {
       flex: 1,
@@ -514,46 +574,46 @@ function createStyles(Colors: ColorTokens, isDark: boolean) {
     sectionHeaderLabel: {
       fontFamily: Typography.semiBold,
       fontSize: 13,
-      color: Colors.text.secondary,
+      color: glass.textSecondary,
       marginHorizontal: 18,
       marginBottom: 8,
       marginTop: 4,
     },
 
-    // List & cards
     listContent: {
-      paddingHorizontal: 16,
+      paddingHorizontal: 14,
       paddingTop: 6,
-      gap: 12,
+      paddingBottom: 16,
+      gap: 10,
     },
     threadCard: {
       flexDirection: 'row',
       alignItems: 'center',
-      backgroundColor: isDark ? '#0F172A' : '#FFFFFF',
-      borderRadius: 22,
-      paddingHorizontal: 16,
-      paddingVertical: 16,
+      backgroundColor: glass.fillChip,
+      borderRadius: INBOX_GLASS.chipRadius,
+      paddingHorizontal: 14,
+      paddingVertical: 14,
       borderWidth: 1,
-      borderColor: isDark ? '#1E293B' : 'rgba(15, 23, 42, 0.08)',
-      shadowColor: isDark ? '#000000' : 'rgba(0,0,0,0.05)',
-      shadowOffset: { width: 0, height: 2 },
-      shadowOpacity: isDark ? 0 : 0.07,
-      shadowRadius: 6,
-      elevation: isDark ? 0 : 2,
+      borderColor: glass.border,
     },
     threadCardPressed: {
-      opacity: 0.82,
-      backgroundColor: isDark ? '#1E293B' : '#F1F5F9',
+      opacity: 0.88,
+      backgroundColor: glass.fillChipPressed,
     },
     avatarCircle: {
       width: 52,
       height: 52,
       borderRadius: 26,
-      backgroundColor: isDark ? '#155E75' : '#0284C7',
+      backgroundColor: glass.avatar,
       alignItems: 'center',
       justifyContent: 'center',
       marginRight: 14,
       overflow: 'hidden',
+      borderWidth: 1,
+      borderColor: glass.borderSoft,
+    },
+    groupAvatarCircle: {
+      backgroundColor: glass.avatarGroup,
     },
     avatarImage: {
       width: '100%',
@@ -563,64 +623,76 @@ function createStyles(Colors: ColorTokens, isDark: boolean) {
     avatarText: {
       fontFamily: Typography.bold,
       fontSize: 18,
-      color: '#FFFFFF',
+      color: Colors.text.onBrand,
     },
     threadInfo: {
       flex: 1,
       justifyContent: 'center',
     },
+    threadTitleRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+    },
     recipientName: {
       fontFamily: Typography.bold,
-      fontSize: 17,
-      color: Colors.text.primary,
+      fontSize: 16,
+      color: glass.textPrimary,
       marginBottom: 3,
+      flexShrink: 1,
     },
     lastMessageText: {
       fontFamily: Typography.regular,
       fontSize: 13.5,
-      color: Colors.text.secondary,
+      color: glass.textSecondary,
     },
     dateText: {
       fontFamily: Typography.medium,
       fontSize: 12.5,
-      color: Colors.text.tertiary,
+      color: glass.textMuted,
       marginLeft: 8,
     },
+    groupBadge: {
+      backgroundColor: glass.badgeFill,
+      borderRadius: 8,
+      paddingHorizontal: 7,
+      paddingVertical: 2,
+      marginLeft: 6,
+      borderWidth: 1,
+      borderColor: glass.borderSoft,
+    },
+    groupBadgeText: {
+      fontFamily: Typography.semiBold,
+      fontSize: 10,
+      color: glass.textPrimary,
+    },
 
-    // Search Results Card
     searchResultCard: {
       flexDirection: 'row',
       alignItems: 'center',
-      backgroundColor: isDark ? '#0F172A' : '#FFFFFF',
-      borderRadius: 20,
-      paddingHorizontal: 16,
-      paddingVertical: 14,
+      backgroundColor: glass.fillChip,
+      borderRadius: INBOX_GLASS.chipRadius,
+      paddingHorizontal: 14,
+      paddingVertical: 12,
       borderWidth: 1,
-      borderColor: isDark ? '#1E293B' : 'rgba(15, 23, 42, 0.08)',
-      marginBottom: 10,
-      shadowColor: isDark ? '#000000' : 'rgba(0,0,0,0.05)',
-      shadowOffset: { width: 0, height: 2 },
-      shadowOpacity: isDark ? 0 : 0.07,
-      shadowRadius: 6,
-      elevation: isDark ? 0 : 2,
+      borderColor: glass.border,
+      marginBottom: 8,
     },
     searchUserMeta: {
       fontFamily: Typography.regular,
       fontSize: 12.5,
-      color: isDark ? '#38BDF8' : Colors.primary.main,
+      color: glass.accent,
       marginTop: 2,
     },
     chatActionBtn: {
       padding: 6,
     },
 
-    // Empty state
     centerBox: {
       flex: 1,
       alignItems: 'center',
       justifyContent: 'center',
       paddingHorizontal: 32,
-      marginTop: 60,
+      marginTop: 40,
     },
     emptyHeaderBox: {
       alignItems: 'center',
@@ -628,23 +700,27 @@ function createStyles(Colors: ColorTokens, isDark: boolean) {
       paddingHorizontal: 28,
       paddingVertical: 20,
     },
+    emptyIcon: {
+      marginBottom: 10,
+    },
     emptyTitle: {
       fontFamily: Typography.bold,
       fontSize: 19,
-      color: Colors.text.primary,
+      color: glass.textPrimary,
       marginBottom: 6,
     },
     emptySubtitle: {
       fontFamily: Typography.regular,
       fontSize: 13.5,
-      color: Colors.text.secondary,
+      color: glass.textSecondary,
       textAlign: 'center',
       lineHeight: 20,
     },
     emptyText: {
       fontFamily: Typography.medium,
       fontSize: 14,
-      color: Colors.text.tertiary,
+      color: glass.textMuted,
+      textAlign: 'center',
     },
   });
 }

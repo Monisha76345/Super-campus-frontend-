@@ -39,3 +39,6 @@ export const ALL_BATCHES = 'All batches';
 export const DIRECTORY_BATCHES = [ALL_BATCHES, '2024', '2023', '2022', '2021', '2020', '2019', '2018', '1996'] as const;
 /** Placement & Career Cell inbox, used when an opportunity has no human poster. */
 export const CAREER_CELL_USER_ID = '22222222-2222-4222-8222-222222222224';
+
+/** Horizontal padding of the Connect feed screen; the glass sheet offsets against it. */
+export const FEED_SCREEN_PADDING = 16;

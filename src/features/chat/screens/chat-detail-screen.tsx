@@ -1,8 +1,10 @@
 import { Ionicons } from '@expo/vector-icons';
+import { BlurView } from 'expo-blur';
 import { Image } from 'expo-image';
 import * as ImagePicker from 'expo-image-picker';
+import { LinearGradient } from 'expo-linear-gradient';
 import { StatusBar } from 'expo-status-bar';
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   FlatList,
@@ -18,16 +20,27 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { GlowBackground, PostVideoPlayer, useAppAlert } from '@/components/ui';
 import type { ColorTokens } from '@/constants/colors';
 import { Typography } from '@/constants/fonts';
-import { PostVideoPlayer, useAppAlert } from '@/components/ui';
 import { useAuthSession, useAuthedImageSource } from '@/features/auth';
-import { useMediaUpload } from '@/hooks/use-media-upload';
-import { errorMessage } from '@/lib/api/error-message';
-import { isVideoUri, profilePhotoUri } from '@/lib/api/media-upload';
-import { useAppTheme } from '@/theme/app-theme';
-import { MAX_MESSAGE_LENGTH, MIN_GROUP_PARTICIPANTS } from '@/features/chat/constants/chat.constants';
+import { ChatContactInfoModal } from '@/features/chat/components/chat-contact-info-modal';
+import { MessageBubbleCaption } from '@/features/chat/components/message-bubble-caption';
+import { MovingGlassBorder } from '@/features/chat/components/moving-glass-border';
+import {
+  CHAT_MEDIA_QUALITY,
+  MAX_MESSAGE_LENGTH,
+  MIN_GROUP_PARTICIPANTS,
+  SCROLL_TO_END_DELAY_MS,
+} from '@/features/chat/constants/chat.constants';
+import {
+  CHAT_COMPOSER,
+  GROUP_NAME_MAX_LENGTH,
+  INBOX_GLASS,
+  INBOX_GRADIENT_LOCATIONS,
+} from '@/features/chat/constants/inbox-glass.constants';
 import { useChatActions } from '@/features/chat/hooks/use-chat-actions';
+import { useKeyboardDockHeight } from '@/features/chat/hooks/use-keyboard-dock-height';
 import { isLocalThreadId, useThreadMessages } from '@/features/chat/hooks/use-thread-messages';
 import { useUserSearch } from '@/features/chat/hooks/use-user-search';
 import type {
@@ -37,9 +50,11 @@ import type {
   ParticipantSummary,
   SearchUser,
 } from '@/features/chat/types/chat.types';
-
-const CHAT_MEDIA_QUALITY = 0.8;
-const SCROLL_TO_END_DELAY_MS = 100;
+import { glassBlurIntensity } from '@/features/chat/utils/glass-blur';
+import { useMediaUpload } from '@/hooks/use-media-upload';
+import { errorMessage } from '@/lib/api/error-message';
+import { isVideoUri, profilePhotoUri } from '@/lib/api/media-upload';
+import { useAppTheme } from '@/theme/app-theme';
 
 type ChatDetailScreenProps = {
   threadId: string;
@@ -64,7 +79,8 @@ export function ChatDetailScreen({
 }: ChatDetailScreenProps) {
   const { scheme, colors: Colors } = useAppTheme();
   const isDark = scheme === 'dark';
-  const styles = useMemo(() => createStyles(Colors, isDark), [Colors, isDark]);
+  const glass = Colors.chatGlass;
+  const styles = useMemo(() => createStyles(Colors), [Colors]);
   const imageSource = useAuthedImageSource();
   const insets = useSafeAreaInsets();
   const { user } = useAuthSession();
@@ -93,6 +109,7 @@ export function ChatDetailScreen({
   const [groupInfoVisible, setGroupInfoVisible] = useState(false);
   const [threadDetails, setThreadDetails] = useState<ChatThread | null>(null);
   const loadingDetails = groupDetails.isPending;
+  const [contactInfoMember, setContactInfoMember] = useState<ParticipantSummary | null>(null);
 
   // Editing Group Name
   const [currentGroupName, setCurrentGroupName] = useState<string>(
@@ -111,16 +128,37 @@ export function ChatDetailScreen({
   const [addingMembers, setAddingMembers] = useState(false);
   const [removingUserId, setRemovingUserId] = useState<string | null>(null);
 
+  const { dockHeight: keyboardDockHeight, visible: keyboardOpen } = useKeyboardDockHeight();
+  const [composerDockHeight, setComposerDockHeight] = useState<number>(CHAT_COMPOSER.initialDockHeight);
+  /** Space the list must leave so the absolute Android composer (+ keyboard) does not cover messages. */
+  const androidComposerPad = Platform.OS === 'android' ? composerDockHeight + keyboardDockHeight : 0;
+  const composerBottomPadding = keyboardOpen
+    ? CHAT_COMPOSER.openKeyboardBottomPadding
+    : Math.max(insets.bottom, CHAT_COMPOSER.openKeyboardBottomPadding);
+
   const photoUri = !isGroup ? profilePhotoUri(recipient.photoKey ?? null) : null;
   const displayName = isGroup ? currentGroupName : recipient.fullName;
+  const hasDraftContent = draft.trim().length > 0 || Boolean(selectedMedia);
+  const blurIntensity = glassBlurIntensity();
+
+  useEffect(() => {
+    if (!keyboardOpen) return;
+    const frame = requestAnimationFrame(() => {
+      flatListRef.current?.scrollToEnd({ animated: true });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [keyboardOpen, keyboardDockHeight]);
 
   const loadMessages = (isManualRefresh = false) =>
     isManualRefresh ? messagesResource.refetch() : messagesResource.revalidate();
 
   const participantCount = (thread: ChatThread) => thread.participantsCount || thread.participants?.length || 0;
 
-  const handleOpenGroupInfo = async () => {
-    if (!isGroup) return;
+  const handleOpenHeaderInfo = async () => {
+    if (!isGroup) {
+      setContactInfoMember(recipient);
+      return;
+    }
     setGroupInfoVisible(true);
     try {
       const details = await groupDetails.mutate(threadId);
@@ -333,18 +371,13 @@ export function ChatDetailScreen({
   };
 
   const renderMessageItem = ({ item }: { item: ChatMessage }) => {
-    const isMine = Boolean(
-      item.senderId === 'me' || (user?.id ? item.senderId === user.id : item.isMine),
-    );
+    const isMine = Boolean(item.senderId === 'me' || (user?.id ? item.senderId === user.id : item.isMine));
     const senderPhoto = profilePhotoUri(item.senderPhotoKey ?? null);
+    const mediaUrl = item.mediaUrl;
 
     return (
-      <View
-        style={[
-          styles.messageRow,
-          isMine ? styles.messageRowMine : styles.messageRowTheirs,
-        ]}>
-        {!isMine && (
+      <View style={[styles.messageRow, isMine ? styles.messageRowMine : styles.messageRowTheirs]}>
+        {!isMine ? (
           <View style={styles.senderAvatarContainer}>
             {senderPhoto ? (
               <Image source={{ uri: senderPhoto }} style={styles.senderAvatarImg} contentFit="cover" />
@@ -356,39 +389,30 @@ export function ChatDetailScreen({
               </View>
             )}
           </View>
-        )}
-        <View
-          style={[
-            styles.bubble,
-            isMine ? styles.bubbleMine : styles.bubbleTheirs,
-          ]}>
-          {!isMine && isGroup && (
-            <Text style={styles.groupSenderName}>{item.senderName}</Text>
-          )}
+        ) : null}
+        <View style={[styles.bubble, isMine ? styles.bubbleMine : styles.bubbleTheirs]}>
+          {!isMine && isGroup ? <Text style={styles.groupSenderName}>{item.senderName}</Text> : null}
 
-          {/* Media Attachments: Image or Video */}
-          {Boolean(item.mediaUrl) && (
+          {mediaUrl ? (
             <View style={styles.messageMediaBox}>
-              {item.mediaType === 'VIDEO' || item.mediaUrl?.includes('type=video') ? (
-                <PostVideoPlayer uri={item.mediaUrl!} />
+              {item.mediaType === 'VIDEO' || mediaUrl.includes('type=video') ? (
+                <PostVideoPlayer uri={mediaUrl} />
               ) : (
-                <Image
-                  source={{ uri: item.mediaUrl! }}
-                  style={styles.messageMediaImage}
-                  contentFit="cover"
-                />
+                <Image source={{ uri: mediaUrl }} style={styles.messageMediaImage} contentFit="cover" />
               )}
             </View>
-          )}
+          ) : null}
 
-          {Boolean(item.content) && (
-            <Text style={[styles.bubbleText, isMine ? styles.bubbleTextMine : styles.bubbleTextTheirs]}>
-              {item.content}
-            </Text>
+          {item.content ? (
+            <MessageBubbleCaption
+              content={item.content}
+              time={item.formattedTime}
+              textStyle={styles.bubbleText}
+              timeStyle={styles.bubbleTime}
+            />
+          ) : (
+            <Text style={[styles.bubbleTimeStandalone, styles.bubbleTime]}>{item.formattedTime}</Text>
           )}
-          <Text style={[styles.bubbleTime, isMine ? styles.bubbleTimeMine : styles.bubbleTimeTheirs]}>
-            {item.formattedTime}
-          </Text>
         </View>
       </View>
     );
@@ -404,180 +428,232 @@ export function ChatDetailScreen({
     [directoryUsers, existingParticipantIds, user?.id],
   );
 
+  // iOS: KeyboardAvoidingView padding. Android (pan): dock composer with bottom: keyboardHeight.
   return (
     <KeyboardAvoidingView
-      style={[styles.screen, { paddingTop: insets.top }]}
+      style={styles.screen}
       behavior={Platform.OS === 'ios' ? 'padding' : undefined}
       keyboardVerticalOffset={0}>
       <StatusBar style={isDark ? 'light' : 'dark'} />
-      {/* Top Header Bar */}
-      <View style={styles.header}>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Back to messages"
-          onPress={onBack}
-          hitSlop={12}
-          style={styles.headerBackBtn}>
-          <Ionicons name="arrow-back" size={24} color={Colors.text.primary} />
-        </Pressable>
+      <GlowBackground />
 
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={isGroup ? 'Group information' : recipient.fullName}
-          disabled={!isGroup}
-          onPress={handleOpenGroupInfo}
-          style={styles.headerRecipientRow}>
-          <View style={[styles.headerAvatarCircle, isGroup && styles.headerGroupAvatarCircle]}>
-            {isGroup ? (
-              <Ionicons name="people" size={18} color="#FFFFFF" />
-            ) : photoUri ? (
-              <Image
-                source={imageSource(photoUri)}
-                style={styles.headerAvatarImage}
-                contentFit="cover"
-                transition={150}
-              />
-            ) : (
-              <Text style={styles.headerAvatarText}>{recipient.initials}</Text>
-            )}
-          </View>
-          <View style={styles.headerTextBox}>
-            <Text style={styles.headerTitle} numberOfLines={1}>
-              {displayName}
-            </Text>
-            {isGroup ? (
-              <Text style={styles.headerGroupSubtitle} numberOfLines={1}>
-                {participantsCount ? `${participantsCount} members · Tap for info & edit` : 'Tap for info & edit'}
-              </Text>
-            ) : null}
-          </View>
-        </Pressable>
+      <View style={[styles.headerFixed, { paddingTop: insets.top }]}>
+        <View style={styles.header}>
+          <BlurView intensity={blurIntensity} tint={scheme} style={StyleSheet.absoluteFill} />
+          <View style={styles.headerFill} pointerEvents="none" />
 
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Refresh chat"
-          onPress={() => loadMessages(true)}
-          hitSlop={12}
-          style={styles.headerActionBtn}>
-          {refreshing ? (
-            <ActivityIndicator size="small" color="#38BDF8" />
-          ) : (
-            <Ionicons name="refresh" size={22} color={Colors.text.primary} />
-          )}
-        </Pressable>
-      </View>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Back to messages"
+            onPress={onBack}
+            hitSlop={12}
+            style={styles.headerCircleBtn}>
+            <Ionicons name="arrow-back" size={22} color={glass.textPrimary} />
+          </Pressable>
 
-      {/* Messages List Area */}
-      {loading ? (
-        <View style={styles.centerBox}>
-          <ActivityIndicator size="large" color="#2563EB" />
-        </View>
-      ) : messages.length === 0 ? (
-        <View style={styles.centerBox}>
-          <View style={styles.emptyAvatar}>
-            {photoUri ? (
-              <Image
-                source={imageSource(photoUri)}
-                style={styles.emptyAvatarImage}
-                contentFit="cover"
-                transition={150}
-              />
-            ) : (
-              <Text style={styles.emptyAvatarText}>
-                {isGroup ? <Ionicons name="people" size={36} color="#FFFFFF" /> : recipient.initials}
-              </Text>
-            )}
-          </View>
-          <Text style={styles.emptyTitle}>{displayName}</Text>
-          {isGroup ? (
-            <Text style={styles.emptySub}>
-              {participantsCount ? `${participantsCount} members in this group` : 'Group Conversation'}
-            </Text>
-          ) : recipient.usn ? (
-            <Text style={styles.emptySub}>
-              {recipient.usn} · {recipient.department || recipient.role}
-            </Text>
-          ) : null}
-          <Text style={styles.emptyHint}>Say hello to start the conversation!</Text>
-        </View>
-      ) : (
-        <FlatList
-          ref={flatListRef}
-          data={messages}
-          keyExtractor={(item) => item.id}
-          renderItem={renderMessageItem}
-          contentContainerStyle={styles.messageListContent}
-          onContentSizeChange={() => flatListRef.current?.scrollToEnd({ animated: false })}
-          onLayout={() => flatListRef.current?.scrollToEnd({ animated: false })}
-        />
-      )}
-
-      {/* Bottom Composer Container */}
-      <View style={[styles.composerContainer, { paddingBottom: Math.max(insets.bottom, 12) }]}>
-        {/* Pending Attachment Preview */}
-        {selectedMedia && (
-          <View style={styles.mediaPreviewBar}>
-            <View style={styles.mediaPreviewThumb}>
-              {selectedMedia.type === 'VIDEO' ? (
-                <View style={styles.videoThumbBox}>
-                  <Ionicons name="videocam" size={20} color="#FFFFFF" />
-                  <Text style={styles.videoThumbLabel}>Video</Text>
-                </View>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={isGroup ? 'Group information' : `${recipient.fullName} details`}
+            onPress={handleOpenHeaderInfo}
+            style={styles.headerRecipientRow}>
+            <View style={[styles.headerAvatarCircle, isGroup && styles.headerGroupAvatarCircle]}>
+              {isGroup ? (
+                <Ionicons name="people" size={18} color={Colors.text.onBrand} />
+              ) : photoUri ? (
+                <Image
+                  source={imageSource(photoUri)}
+                  style={styles.headerAvatarImage}
+                  contentFit="cover"
+                  transition={150}
+                />
               ) : (
-                <Image source={{ uri: selectedMedia.uri }} style={styles.previewImg} contentFit="cover" />
+                <Text style={styles.headerAvatarText}>{recipient.initials}</Text>
               )}
             </View>
-            <Text style={styles.mediaPreviewText} numberOfLines={1}>
-              {selectedMedia.type === 'VIDEO' ? 'Attached Video (Ready to send)' : 'Attached Photo (Ready to send)'}
-            </Text>
-            <Pressable onPress={() => setSelectedMedia(null)} style={styles.mediaRemoveBtn} hitSlop={10}>
-              <Ionicons name="close-circle" size={20} color="#EF4444" />
-            </Pressable>
-          </View>
-        )}
-
-        <View style={styles.inputWrapper}>
-          {/* Media Picker Button */}
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Attach photo or video"
-            onPress={handlePickMedia}
-            style={styles.attachBtn}
-            hitSlop={8}>
-            <Ionicons name="image-outline" size={22} color={isDark ? '#38BDF8' : Colors.primary.main} />
+            <View style={styles.headerTextBox}>
+              <Text style={styles.headerTitle} numberOfLines={1} accessibilityRole="header">
+                {displayName}
+              </Text>
+              {isGroup ? (
+                <Text style={styles.headerGroupSubtitle} numberOfLines={1}>
+                  {participantsCount ? `${participantsCount} members · Tap for info` : 'Tap for info & edit'}
+                </Text>
+              ) : (
+                <Text style={styles.headerGroupSubtitle} numberOfLines={1}>
+                  {recipient.department || recipient.role || 'Campus chat'}
+                  {' · Tap for info'}
+                </Text>
+              )}
+            </View>
           </Pressable>
 
-          <TextInput
-            value={draft}
-            onChangeText={setDraft}
-            placeholder={selectedMedia ? 'Add a caption...' : 'Write a message...'}
-            placeholderTextColor={isDark ? '#64748B' : Colors.text.secondary}
-            multiline
-            maxLength={2000}
-            style={styles.inputField}
-          />
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel="Send message"
-            disabled={(!draft.trim() && !selectedMedia) || sending}
-            onPress={handleSend}
-            style={[
-              styles.sendCircleBtn,
-              (draft.trim().length > 0 || Boolean(selectedMedia)) && styles.sendCircleBtnActive,
-            ]}>
-            {sending || uploadingMedia ? (
-              <ActivityIndicator size="small" color="#FFFFFF" />
+            accessibilityLabel="Refresh chat"
+            onPress={() => void loadMessages(true)}
+            hitSlop={12}
+            style={styles.headerCircleBtn}>
+            {refreshing ? (
+              <ActivityIndicator size="small" color={glass.accent} />
             ) : (
-              <Ionicons name="send" size={18} color="#FFFFFF" style={{ marginLeft: 2 }} />
+              <Ionicons name="refresh" size={20} color={glass.textPrimary} />
             )}
           </Pressable>
         </View>
+      </View>
 
-        <Text style={styles.charCounter}>{draft.length}/2000</Text>
+      <View style={[styles.messagesPane, Platform.OS === 'android' && { paddingBottom: androidComposerPad }]}>
+        {loading ? (
+          <View style={styles.centerBox}>
+            <ActivityIndicator size="large" color={glass.accent} />
+          </View>
+        ) : messages.length === 0 ? (
+          <View style={styles.centerBox}>
+            <View style={styles.emptyCard}>
+              <BlurView
+                intensity={glassBlurIntensity(INBOX_GLASS.emptyCardBlurRatio)}
+                tint={scheme}
+                style={StyleSheet.absoluteFill}
+              />
+              <View style={styles.emptyCardFill} pointerEvents="none" />
+              <View style={styles.emptyAvatar}>
+                {photoUri ? (
+                  <Image
+                    source={imageSource(photoUri)}
+                    style={styles.emptyAvatarImage}
+                    contentFit="cover"
+                    transition={150}
+                  />
+                ) : isGroup ? (
+                  <Ionicons name="people" size={36} color={Colors.text.onBrand} />
+                ) : (
+                  <Text style={styles.emptyAvatarText}>{recipient.initials}</Text>
+                )}
+              </View>
+              <Text style={styles.emptyTitle}>{displayName}</Text>
+              {isGroup ? (
+                <Text style={styles.emptySub}>
+                  {participantsCount ? `${participantsCount} members in this group` : 'Group Conversation'}
+                </Text>
+              ) : recipient.usn ? (
+                <Text style={styles.emptySub}>
+                  {recipient.usn} · {recipient.department || recipient.role}
+                </Text>
+              ) : null}
+              <Text style={styles.emptyHint}>Say hello to start the conversation!</Text>
+            </View>
+          </View>
+        ) : (
+          <FlatList
+            ref={flatListRef}
+            data={messages}
+            keyExtractor={(item) => item.id}
+            renderItem={renderMessageItem}
+            style={styles.messageList}
+            contentContainerStyle={styles.messageListContent}
+            keyboardShouldPersistTaps="handled"
+            keyboardDismissMode="on-drag"
+            onContentSizeChange={() => flatListRef.current?.scrollToEnd({ animated: false })}
+            onLayout={() => flatListRef.current?.scrollToEnd({ animated: false })}
+          />
+        )}
+      </View>
+
+      {/*
+        Android: absolute dock sitting on the keyboard top.
+        iOS: normal column flow; KeyboardAvoidingView handles the lift.
+      */}
+      <View
+        onLayout={(event) => {
+          const next = Math.ceil(event.nativeEvent.layout.height);
+          if (next > 0 && next !== composerDockHeight) {
+            setComposerDockHeight(next);
+          }
+        }}
+        style={[
+          styles.composerDock,
+          { paddingBottom: composerBottomPadding },
+          Platform.OS === 'android' && [styles.composerDockAndroid, { bottom: keyboardDockHeight }],
+        ]}>
+        <MovingGlassBorder
+          style={styles.composerOuter}
+          contentStyle={styles.composerInner}
+          borderWidth={CHAT_COMPOSER.rimWidth}>
+          <BlurView intensity={blurIntensity} tint={scheme} style={StyleSheet.absoluteFill} />
+          <View style={styles.composerFill} pointerEvents="none" />
+
+          <View style={styles.composerBody}>
+            {selectedMedia ? (
+              <View style={styles.mediaPreviewBar}>
+                <View style={styles.mediaPreviewThumb}>
+                  {selectedMedia.type === 'VIDEO' ? (
+                    <View style={styles.videoThumbBox}>
+                      <Ionicons name="videocam" size={20} color={Colors.text.onBrand} />
+                      <Text style={styles.videoThumbLabel}>Video</Text>
+                    </View>
+                  ) : (
+                    <Image source={{ uri: selectedMedia.uri }} style={styles.previewImg} contentFit="cover" />
+                  )}
+                </View>
+                <Text style={styles.mediaPreviewText} numberOfLines={1}>
+                  {selectedMedia.type === 'VIDEO' ? 'Attached Video (Ready to send)' : 'Attached Photo (Ready to send)'}
+                </Text>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="Remove attachment"
+                  onPress={() => setSelectedMedia(null)}
+                  style={styles.mediaRemoveBtn}
+                  hitSlop={10}>
+                  <Ionicons name="close-circle" size={20} color={glass.danger} />
+                </Pressable>
+              </View>
+            ) : null}
+
+            <View style={styles.inputWrapper}>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Attach photo or video"
+                onPress={handlePickMedia}
+                style={styles.attachBtn}
+                hitSlop={8}>
+                <Ionicons name="image-outline" size={22} color={glass.accent} />
+              </Pressable>
+
+              <View style={styles.inputFieldShell}>
+                <TextInput
+                  value={draft}
+                  onChangeText={setDraft}
+                  placeholder={selectedMedia ? 'Add a caption...' : 'Write a message...'}
+                  placeholderTextColor={glass.textMuted}
+                  multiline
+                  maxLength={MAX_MESSAGE_LENGTH}
+                  style={styles.inputField}
+                />
+              </View>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Send message"
+                disabled={!hasDraftContent || sending}
+                onPress={handleSend}
+                style={[styles.sendCircleBtn, hasDraftContent && styles.sendCircleBtnActive]}>
+                {sending || uploadingMedia ? (
+                  <ActivityIndicator size="small" color={hasDraftContent ? glass.textOnPill : glass.textPrimary} />
+                ) : (
+                  <Ionicons
+                    name="send"
+                    size={18}
+                    color={hasDraftContent ? glass.textOnPill : glass.textPrimary}
+                    style={styles.sendIcon}
+                  />
+                )}
+              </Pressable>
+            </View>
+          </View>
+        </MovingGlassBorder>
       </View>
 
       {/* Group Info & Edit Modal */}
-      {isGroup && (
+      {isGroup ? (
         <Modal
           visible={groupInfoVisible}
           animationType="slide"
@@ -589,6 +665,12 @@ export function ChatDetailScreen({
           }}>
           <StatusBar style={isDark ? 'light' : 'dark'} />
           <View style={[styles.modalScreen, { paddingTop: insets.top }]}>
+            <LinearGradient
+              colors={glass.gradient}
+              locations={INBOX_GRADIENT_LOCATIONS}
+              style={StyleSheet.absoluteFill}
+              pointerEvents="none"
+            />
             <View style={styles.modalHeader}>
               <Pressable
                 accessibilityRole="button"
@@ -596,57 +678,72 @@ export function ChatDetailScreen({
                 onPress={() => setGroupInfoVisible(false)}
                 hitSlop={12}
                 style={styles.modalBackBtn}>
-                <Ionicons name="arrow-back" size={24} color={Colors.text.primary} />
+                <Ionicons name="arrow-back" size={24} color={glass.textPrimary} />
               </Pressable>
-              <Text style={styles.modalHeaderTitle}>Group Details</Text>
-              <View style={{ width: 40 }} />
+              <Text style={styles.modalHeaderTitle} accessibilityRole="header">
+                Group Details
+              </Text>
+              <View style={styles.modalHeaderSpacer} />
             </View>
 
             <ScrollView contentContainerStyle={styles.modalContent}>
-              {/* Group Hero Card */}
               <View style={styles.groupInfoHero}>
-                <Pressable onPress={handleUpdateGroupPhoto} style={styles.groupHeroAvatar} hitSlop={10}>
+                <BlurView intensity={blurIntensity} tint={scheme} style={StyleSheet.absoluteFill} />
+                <View style={styles.groupInfoHeroFill} pointerEvents="none" />
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="Change group photo"
+                  onPress={handleUpdateGroupPhoto}
+                  style={styles.groupHeroAvatar}
+                  hitSlop={10}>
                   {threadDetails?.photoKey ? (
-                    <Image source={{ uri: threadDetails.photoKey }} style={styles.groupHeroAvatarImg} contentFit="cover" />
+                    <Image
+                      source={{ uri: threadDetails.photoKey }}
+                      style={styles.groupHeroAvatarImg}
+                      contentFit="cover"
+                    />
                   ) : (
-                    <Ionicons name="people" size={44} color="#FFFFFF" />
+                    <Ionicons name="people" size={44} color={Colors.text.onBrand} />
                   )}
                   <View style={styles.groupHeroCameraBadge}>
-                    <Ionicons name="camera" size={14} color="#FFFFFF" />
+                    <Ionicons name="camera" size={14} color={Colors.text.onBrand} />
                   </View>
                 </Pressable>
 
-                {/* Edit Group Name Section */}
                 {isEditingName ? (
                   <View style={styles.editNameContainer}>
                     <TextInput
                       value={editNameText}
                       onChangeText={setEditNameText}
                       placeholder="Enter group name"
-                      placeholderTextColor="#64748B"
-                      maxLength={100}
+                      placeholderTextColor={Colors.text.tertiary}
+                      maxLength={GROUP_NAME_MAX_LENGTH}
                       autoFocus
                       style={styles.editNameInput}
                     />
                     <View style={styles.editNameActionsRow}>
                       <Pressable
+                        accessibilityRole="button"
+                        accessibilityLabel="Cancel editing group name"
                         onPress={() => {
                           setIsEditingName(false);
                           setEditNameText(currentGroupName);
                         }}
                         style={styles.editNameCancelBtn}>
-                        <Ionicons name="close" size={20} color="#94A3B8" />
+                        <Ionicons name="close" size={20} color={Colors.text.secondary} />
                         <Text style={styles.editNameCancelText}>Cancel</Text>
                       </Pressable>
                       <Pressable
+                        accessibilityRole="button"
+                        accessibilityLabel="Save group name"
                         disabled={savingName || !editNameText.trim()}
                         onPress={handleSaveGroupName}
                         style={styles.editNameSaveBtn}>
                         {savingName ? (
-                          <ActivityIndicator size="small" color="#FFFFFF" />
+                          <ActivityIndicator size="small" color={Colors.text.onBrand} />
                         ) : (
                           <>
-                            <Ionicons name="checkmark" size={20} color="#FFFFFF" />
+                            <Ionicons name="checkmark" size={20} color={Colors.text.onBrand} />
                             <Text style={styles.editNameSaveText}>Save</Text>
                           </>
                         )}
@@ -665,7 +762,7 @@ export function ChatDetailScreen({
                       }}
                       hitSlop={8}
                       style={styles.editNamePencilBtn}>
-                      <Ionicons name="pencil-outline" size={18} color="#38BDF8" />
+                      <Ionicons name="pencil-outline" size={18} color={Colors.primary.accent} />
                     </Pressable>
                   </View>
                 )}
@@ -675,10 +772,9 @@ export function ChatDetailScreen({
                 </Text>
               </View>
 
-              {/* Participants Card */}
               <View style={styles.membersListCard}>
                 <View style={styles.membersCardHeaderRow}>
-                  <Text style={styles.membersListTitle}>
+                  <Text style={styles.membersListTitle} accessibilityRole="header">
                     PARTICIPANTS ({threadDetails?.participants?.length || participantsCount || 0})
                   </Text>
                   <Pressable
@@ -686,14 +782,14 @@ export function ChatDetailScreen({
                     accessibilityLabel="Add members to group"
                     onPress={handleOpenAddMembers}
                     style={styles.addMembersPillBtn}>
-                    <Ionicons name="person-add-outline" size={15} color="#38BDF8" />
+                    <Ionicons name="person-add-outline" size={15} color={Colors.primary.accent} />
                     <Text style={styles.addMembersPillText}>+ Add Members</Text>
                   </Pressable>
                 </View>
 
                 {loadingDetails ? (
-                  <View style={{ padding: 28, alignItems: 'center' }}>
-                    <ActivityIndicator size="small" color="#2563EB" />
+                  <View style={styles.membersLoading}>
+                    <ActivityIndicator size="small" color={Colors.primary.main} />
                   </View>
                 ) : (
                   (threadDetails?.participants || []).map((member) => {
@@ -701,18 +797,23 @@ export function ChatDetailScreen({
                     const isRemovingThis = removingUserId === member.userId;
 
                     return (
-                      <View key={member.userId} style={styles.modalMemberRow}>
+                      <Pressable
+                        key={member.userId}
+                        accessibilityRole="button"
+                        accessibilityLabel={`View ${member.fullName}`}
+                        onPress={() => setContactInfoMember(member)}
+                        style={({ pressed }) => [styles.modalMemberRow, pressed && styles.modalMemberRowPressed]}>
                         <View style={styles.modalMemberAvatar}>
                           <Text style={styles.modalMemberAvatarText}>{member.initials}</Text>
                         </View>
-                        <View style={{ flex: 1 }}>
-                          <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+                        <View style={styles.flexFill}>
+                          <View style={styles.memberNameRow}>
                             <Text style={styles.modalMemberName}>{member.fullName}</Text>
-                            {isCurrentUser && (
+                            {isCurrentUser ? (
                               <View style={styles.youBadge}>
                                 <Text style={styles.youBadgeText}>You</Text>
                               </View>
-                            )}
+                            ) : null}
                           </View>
                           <Text style={styles.modalMemberSub}>
                             {member.usn ? `${member.usn} · ` : ''}
@@ -720,8 +821,14 @@ export function ChatDetailScreen({
                           </Text>
                         </View>
 
-                        {/* Remove participant button (only for other members) */}
-                        {!isCurrentUser && (
+                        <Ionicons
+                          name="chevron-forward"
+                          size={16}
+                          color={glass.textMuted}
+                          style={styles.memberChevron}
+                        />
+
+                        {!isCurrentUser ? (
                           <Pressable
                             accessibilityRole="button"
                             accessibilityLabel={`Remove ${member.fullName}`}
@@ -730,13 +837,13 @@ export function ChatDetailScreen({
                             hitSlop={10}
                             style={styles.removeMemberBtn}>
                             {isRemovingThis ? (
-                              <ActivityIndicator size="small" color="#EF4444" />
+                              <ActivityIndicator size="small" color={Colors.status.error} />
                             ) : (
-                              <Ionicons name="trash-outline" size={18} color="#EF4444" />
+                              <Ionicons name="trash-outline" size={18} color={Colors.status.error} />
                             )}
                           </Pressable>
-                        )}
-                      </View>
+                        ) : null}
+                      </Pressable>
                     );
                   })
                 )}
@@ -744,7 +851,13 @@ export function ChatDetailScreen({
             </ScrollView>
           </View>
         </Modal>
-      )}
+      ) : null}
+
+      <ChatContactInfoModal
+        visible={Boolean(contactInfoMember)}
+        member={contactInfoMember}
+        onClose={() => setContactInfoMember(null)}
+      />
 
       {/* Add Members Sub-Modal */}
       <Modal
@@ -764,16 +877,17 @@ export function ChatDetailScreen({
               style={styles.modalBackBtn}>
               <Ionicons name="close" size={24} color={Colors.text.primary} />
             </Pressable>
-            <Text style={styles.modalHeaderTitle}>Add Members</Text>
+            <Text style={styles.modalHeaderTitle} accessibilityRole="header">
+              Add Members
+            </Text>
             <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Add selected members"
               disabled={selectedUserIdsToAdd.length === 0 || addingMembers}
               onPress={handleAddMembersSubmit}
-              style={[
-                styles.addSubmitBtn,
-                selectedUserIdsToAdd.length > 0 && styles.addSubmitBtnActive,
-              ]}>
+              style={[styles.addSubmitBtn, selectedUserIdsToAdd.length > 0 && styles.addSubmitBtnActive]}>
               {addingMembers ? (
-                <ActivityIndicator size="small" color="#FFFFFF" />
+                <ActivityIndicator size="small" color={Colors.text.onBrand} />
               ) : (
                 <Text
                   style={[
@@ -786,42 +900,43 @@ export function ChatDetailScreen({
             </Pressable>
           </View>
 
-          {/* Search bar inside Add Members */}
           <View style={styles.searchBarWrapper}>
             <View style={styles.searchBar}>
-              <Ionicons name="search" size={18} color={isDark ? '#64748B' : Colors.text.secondary} style={{ marginRight: 10 }} />
+              <Ionicons name="search" size={18} color={Colors.text.tertiary} style={styles.searchIcon} />
               <TextInput
                 value={memberSearchQuery}
                 onChangeText={handleSearchUsers}
                 placeholder="Search campus members..."
-                placeholderTextColor={isDark ? '#64748B' : Colors.text.secondary}
+                placeholderTextColor={Colors.text.tertiary}
                 style={styles.searchInput}
               />
-              {memberSearchQuery.length > 0 && (
-                <Pressable onPress={() => handleSearchUsers('')} hitSlop={8}>
-                  <Ionicons name="close-circle" size={18} color="#94A3B8" />
+              {memberSearchQuery.length > 0 ? (
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="Clear search"
+                  onPress={() => handleSearchUsers('')}
+                  hitSlop={8}>
+                  <Ionicons name="close-circle" size={18} color={Colors.text.secondary} />
                 </Pressable>
-              )}
+              ) : null}
             </View>
           </View>
 
           {searchingMembers ? (
             <View style={styles.centerBox}>
-              <ActivityIndicator size="large" color="#2563EB" />
+              <ActivityIndicator size="large" color={Colors.primary.main} />
             </View>
           ) : availableUsersToAdd.length === 0 ? (
             <View style={styles.centerBox}>
-              <Ionicons name="people-outline" size={48} color="#64748B" />
+              <Ionicons name="people-outline" size={48} color={Colors.text.tertiary} />
               <Text style={styles.emptyAddTitle}>No new members found</Text>
-              <Text style={styles.emptyAddSub}>
-                All matching campus members are already part of this group.
-              </Text>
+              <Text style={styles.emptyAddSub}>All matching campus members are already part of this group.</Text>
             </View>
           ) : (
             <FlatList
               data={availableUsersToAdd}
               keyExtractor={(item) => item.userId}
-              contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 40 }}
+              contentContainerStyle={styles.addListContent}
               renderItem={({ item }) => {
                 const selected = selectedUserIdsToAdd.includes(item.userId);
                 return (
@@ -833,7 +948,7 @@ export function ChatDetailScreen({
                     <View style={styles.modalMemberAvatar}>
                       <Text style={styles.modalMemberAvatarText}>{item.initials}</Text>
                     </View>
-                    <View style={{ flex: 1 }}>
+                    <View style={styles.flexFill}>
                       <Text style={styles.modalMemberName}>{item.fullName}</Text>
                       <Text style={styles.modalMemberSub}>
                         {item.usn ? `${item.usn} · ` : ''}
@@ -843,7 +958,7 @@ export function ChatDetailScreen({
                     <Ionicons
                       name={selected ? 'checkbox' : 'square-outline'}
                       size={24}
-                      color={selected ? '#2563EB' : '#64748B'}
+                      color={selected ? Colors.primary.main : Colors.text.tertiary}
                     />
                   </Pressable>
                 );
@@ -856,13 +971,11 @@ export function ChatDetailScreen({
   );
 }
 
-function createStyles(Colors: ColorTokens, isDark: boolean) {
+function createStyles(Colors: ColorTokens) {
+  const glass = Colors.chatGlass;
   return StyleSheet.create({
-    attachBtn: {
-      paddingHorizontal: 8,
-      paddingVertical: 6,
-      alignItems: 'center',
-      justifyContent: 'center',
+    flexFill: {
+      flex: 1,
     },
     senderAvatarContainer: {
       marginRight: 8,
@@ -872,14 +985,14 @@ function createStyles(Colors: ColorTokens, isDark: boolean) {
       width: 32,
       height: 32,
       borderRadius: 16,
-      backgroundColor: '#0284C7',
+      backgroundColor: glass.videoThumb,
     },
     messageMediaBox: {
       width: 240,
       borderRadius: 12,
       overflow: 'hidden',
       marginBottom: 6,
-      backgroundColor: '#000000',
+      backgroundColor: glass.mediaBackdrop,
     },
     messageMediaImage: {
       width: '100%',
@@ -889,10 +1002,12 @@ function createStyles(Colors: ColorTokens, isDark: boolean) {
     mediaPreviewBar: {
       flexDirection: 'row',
       alignItems: 'center',
-      backgroundColor: isDark ? '#1E293B' : '#F1F5F9',
+      backgroundColor: glass.fillChip,
+      borderWidth: StyleSheet.hairlineWidth,
+      borderColor: glass.borderSoft,
       padding: 8,
-      borderRadius: 12,
-      marginBottom: 8,
+      borderRadius: 14,
+      marginBottom: 10,
       gap: 10,
     },
     mediaPreviewThumb: {
@@ -900,7 +1015,7 @@ function createStyles(Colors: ColorTokens, isDark: boolean) {
       height: 44,
       borderRadius: 8,
       overflow: 'hidden',
-      backgroundColor: '#000000',
+      backgroundColor: glass.mediaBackdrop,
     },
     previewImg: {
       width: '100%',
@@ -909,20 +1024,20 @@ function createStyles(Colors: ColorTokens, isDark: boolean) {
     videoThumbBox: {
       width: '100%',
       height: '100%',
-      backgroundColor: '#0284C7',
+      backgroundColor: glass.videoThumb,
       alignItems: 'center',
       justifyContent: 'center',
     },
     videoThumbLabel: {
       fontSize: 9,
-      fontWeight: '700',
-      color: '#FFFFFF',
+      fontFamily: Typography.bold,
+      color: Colors.text.onBrand,
     },
     mediaPreviewText: {
       flex: 1,
       fontSize: 12,
-      fontWeight: '600',
-      color: Colors.text.primary,
+      fontFamily: Typography.semiBold,
+      color: glass.textPrimary,
     },
     mediaRemoveBtn: {
       padding: 4,
@@ -936,51 +1051,90 @@ function createStyles(Colors: ColorTokens, isDark: boolean) {
       position: 'absolute',
       bottom: 2,
       right: 2,
-      backgroundColor: '#10B981',
+      backgroundColor: Colors.status.success,
       width: 26,
       height: 26,
       borderRadius: 13,
       alignItems: 'center',
       justifyContent: 'center',
       borderWidth: 2,
-      borderColor: '#FFFFFF',
+      borderColor: Colors.text.inverse,
     },
     screen: {
       flex: 1,
-      backgroundColor: Colors.background.canvas,
+      backgroundColor: glass.canvasDeep,
+    },
+    headerFixed: {
+      zIndex: 10,
+      paddingBottom: 6,
+    },
+    messagesPane: {
+      flex: 1,
+      minHeight: 0,
+    },
+    messageList: {
+      flex: 1,
+    },
+    composerDock: {
+      width: '100%',
+      paddingHorizontal: 12,
+      paddingTop: 4,
+      backgroundColor: 'transparent',
+    },
+    composerDockAndroid: {
+      position: 'absolute',
+      left: 0,
+      right: 0,
+      zIndex: 20,
+      elevation: 20,
     },
     header: {
-      height: 56,
+      minHeight: 64,
       flexDirection: 'row',
       alignItems: 'center',
       justifyContent: 'space-between',
-      paddingHorizontal: 16,
-      borderBottomWidth: 1,
-      borderBottomColor: isDark ? '#1E293B' : 'rgba(15, 23, 42, 0.08)',
-      backgroundColor: Colors.background.canvas,
+      paddingHorizontal: 12,
+      paddingVertical: 10,
+      marginHorizontal: 12,
+      borderRadius: 22,
+      overflow: 'hidden',
+      borderWidth: 1,
+      borderColor: glass.borderBlue,
     },
-    headerBackBtn: {
-      padding: 4,
+    headerFill: {
+      ...StyleSheet.absoluteFill,
+      backgroundColor: glass.fill,
+    },
+    headerCircleBtn: {
+      width: 40,
+      height: 40,
+      borderRadius: 20,
+      alignItems: 'center',
+      justifyContent: 'center',
+      backgroundColor: glass.circle,
+      borderWidth: StyleSheet.hairlineWidth,
+      borderColor: glass.borderSoft,
     },
     headerRecipientRow: {
       flex: 1,
       flexDirection: 'row',
       alignItems: 'center',
-      marginLeft: 12,
-      marginRight: 8,
+      marginHorizontal: 10,
     },
     headerAvatarCircle: {
-      width: 36,
-      height: 36,
-      borderRadius: 18,
-      backgroundColor: isDark ? '#155E75' : '#0284C7',
+      width: 40,
+      height: 40,
+      borderRadius: 20,
+      backgroundColor: glass.avatarSoft,
       alignItems: 'center',
       justifyContent: 'center',
       overflow: 'hidden',
       marginRight: 10,
+      borderWidth: StyleSheet.hairlineWidth,
+      borderColor: glass.borderSoft,
     },
     headerGroupAvatarCircle: {
-      backgroundColor: '#2563EB',
+      backgroundColor: glass.avatarGroupDeep,
     },
     headerTextBox: {
       flex: 1,
@@ -988,28 +1142,24 @@ function createStyles(Colors: ColorTokens, isDark: boolean) {
     headerGroupSubtitle: {
       fontFamily: Typography.regular,
       fontSize: 11,
-      color: isDark ? '#38BDF8' : Colors.primary.main,
+      color: glass.textSecondary,
       marginTop: 1,
     },
     headerAvatarImage: {
       width: '100%',
       height: '100%',
-      borderRadius: 18,
+      borderRadius: 20,
     },
     headerAvatarText: {
       fontFamily: Typography.bold,
       fontSize: 14,
-      color: '#FFFFFF',
+      color: Colors.text.onBrand,
     },
     headerTitle: {
       fontFamily: Typography.bold,
-      fontSize: 18,
+      fontSize: 17,
       fontWeight: '700',
-      color: Colors.text.primary,
-      flex: 1,
-    },
-    headerActionBtn: {
-      padding: 4,
+      color: glass.textPrimary,
     },
     centerBox: {
       flex: 1,
@@ -1017,54 +1167,73 @@ function createStyles(Colors: ColorTokens, isDark: boolean) {
       justifyContent: 'center',
       paddingHorizontal: 24,
     },
+    emptyCard: {
+      width: '100%',
+      maxWidth: 340,
+      alignItems: 'center',
+      paddingHorizontal: 24,
+      paddingVertical: 28,
+      borderRadius: INBOX_GLASS.sheetRadius,
+      overflow: 'hidden',
+      borderWidth: StyleSheet.hairlineWidth,
+      borderColor: glass.border,
+    },
+    emptyCardFill: {
+      ...StyleSheet.absoluteFill,
+      backgroundColor: glass.fill,
+    },
     emptyAvatar: {
-      width: 76,
-      height: 76,
-      borderRadius: 38,
-      backgroundColor: '#2563EB',
+      width: 80,
+      height: 80,
+      borderRadius: 40,
+      backgroundColor: glass.avatarBright,
       alignItems: 'center',
       justifyContent: 'center',
-      marginBottom: 12,
+      marginBottom: 14,
       overflow: 'hidden',
+      borderWidth: StyleSheet.hairlineWidth,
+      borderColor: glass.border,
     },
     emptyAvatarImage: {
       width: '100%',
       height: '100%',
-      borderRadius: 38,
+      borderRadius: 40,
     },
     emptyAvatarText: {
       fontFamily: Typography.bold,
       fontSize: 26,
-      color: '#FFFFFF',
+      color: Colors.text.onBrand,
     },
     emptyTitle: {
       fontFamily: Typography.bold,
-      fontSize: 18,
-      color: Colors.text.primary,
+      fontSize: 20,
+      color: glass.textPrimary,
       marginBottom: 4,
     },
     emptySub: {
       fontFamily: Typography.regular,
       fontSize: 13,
-      color: Colors.text.secondary,
+      color: glass.textSecondary,
       marginBottom: 8,
+      textAlign: 'center',
     },
     emptyHint: {
       fontFamily: Typography.medium,
       fontSize: 14,
-      color: isDark ? '#38BDF8' : Colors.primary.main,
-      marginTop: 4,
+      color: glass.accent,
+      marginTop: 6,
+      textAlign: 'center',
     },
 
-    // Messages
     messageListContent: {
       paddingHorizontal: 16,
       paddingVertical: 14,
-      gap: 12,
+      gap: 10,
+      paddingBottom: 20,
     },
     messageRow: {
       flexDirection: 'row',
-      marginVertical: 4,
+      marginVertical: 3,
       width: '100%',
     },
     messageRowMine: {
@@ -1076,79 +1245,90 @@ function createStyles(Colors: ColorTokens, isDark: boolean) {
     bubble: {
       maxWidth: '78%',
       paddingHorizontal: 16,
-      paddingVertical: 10,
-      borderRadius: 18,
+      paddingVertical: 11,
+      borderRadius: 20,
     },
     bubbleMine: {
-      backgroundColor: '#2563EB', // Electric Brand Blue
-      borderTopLeftRadius: 18,
-      borderTopRightRadius: 18,
-      borderBottomLeftRadius: 18,
-      borderBottomRightRadius: 4,
+      backgroundColor: glass.bubbleMine,
+      borderTopLeftRadius: 20,
+      borderTopRightRadius: 20,
+      borderBottomLeftRadius: 20,
+      borderBottomRightRadius: 6,
+      borderWidth: 1,
+      borderColor: glass.borderBlueSoft,
     },
     bubbleTheirs: {
-      backgroundColor: isDark ? '#0F172A' : '#FFFFFF',
-      borderWidth: 1,
-      borderColor: isDark ? '#1E293B' : 'rgba(15, 23, 42, 0.08)',
-      borderTopLeftRadius: 18,
-      borderTopRightRadius: 18,
-      borderBottomRightRadius: 18,
-      borderBottomLeftRadius: 4,
-      shadowColor: isDark ? '#000000' : 'rgba(0,0,0,0.04)',
-      shadowOffset: { width: 0, height: 1 },
-      shadowOpacity: isDark ? 0 : 0.05,
-      shadowRadius: 3,
-      elevation: isDark ? 0 : 1,
+      backgroundColor: glass.fillStrong,
+      borderWidth: StyleSheet.hairlineWidth,
+      borderColor: glass.border,
+      borderTopLeftRadius: 20,
+      borderTopRightRadius: 20,
+      borderBottomRightRadius: 20,
+      borderBottomLeftRadius: 6,
     },
     bubbleText: {
       fontFamily: Typography.regular,
       fontSize: 15,
       lineHeight: 21,
+      color: glass.textPrimary,
     },
-    bubbleTextMine: {
-      color: '#FFFFFF',
-    },
-    bubbleTextTheirs: {
-      color: Colors.text.primary,
-    },
-    bubbleTime: {
+    bubbleTimeStandalone: {
       fontFamily: Typography.regular,
       fontSize: 11,
       marginTop: 4,
     },
-    bubbleTimeMine: {
-      color: 'rgba(255, 255, 255, 0.75)',
+    bubbleTime: {
+      color: glass.textMuted,
       textAlign: 'right',
     },
-    bubbleTimeTheirs: {
-      color: Colors.text.tertiary,
-      textAlign: 'left',
-    },
 
-    // Bottom Composer
-    composerContainer: {
-      paddingHorizontal: 16,
-      paddingTop: 8,
-      backgroundColor: isDark ? '#080B11' : '#FFFFFF',
-      borderTopWidth: 1,
-      borderTopColor: isDark ? '#1E293B' : 'rgba(15, 23, 42, 0.08)',
+    composerOuter: {
+      width: '100%',
+      alignSelf: 'stretch',
+      borderRadius: 24,
+    },
+    composerInner: {
+      borderRadius: 22.5,
+    },
+    composerFill: {
+      ...StyleSheet.absoluteFill,
+      backgroundColor: glass.fill,
+    },
+    composerBody: {
+      paddingHorizontal: 14,
+      paddingTop: 12,
+      paddingBottom: 10,
     },
     inputWrapper: {
       flexDirection: 'row',
+      alignItems: 'flex-end',
+      gap: 10,
+    },
+    attachBtn: {
+      width: 42,
+      height: 42,
+      borderRadius: 21,
       alignItems: 'center',
-      gap: 12,
+      justifyContent: 'center',
+      backgroundColor: glass.fillChip,
+      borderWidth: StyleSheet.hairlineWidth,
+      borderColor: glass.borderSoft,
+      marginBottom: 2,
+    },
+    inputFieldShell: {
+      flex: 1,
+      borderRadius: 22,
+      borderWidth: StyleSheet.hairlineWidth,
+      borderColor: glass.border,
+      backgroundColor: glass.fillChip,
+      overflow: 'hidden',
     },
     inputField: {
-      flex: 1,
-      minHeight: 46,
+      minHeight: 44,
       maxHeight: 110,
-      backgroundColor: isDark ? '#111827' : '#F1F5F9',
-      borderRadius: 26,
-      borderWidth: 1.2,
-      borderColor: isDark ? '#1E293B' : 'rgba(15, 23, 42, 0.08)',
-      paddingHorizontal: 20,
-      paddingVertical: 10,
-      color: Colors.text.primary,
+      paddingHorizontal: 16,
+      paddingVertical: 11,
+      color: glass.textPrimary,
       fontFamily: Typography.regular,
       fontSize: 15,
     },
@@ -1156,54 +1336,53 @@ function createStyles(Colors: ColorTokens, isDark: boolean) {
       width: 48,
       height: 48,
       borderRadius: 24,
-      backgroundColor: isDark ? '#1E293B' : '#E2E8F0',
+      backgroundColor: glass.circle,
+      borderWidth: StyleSheet.hairlineWidth,
+      borderColor: glass.borderSoft,
       alignItems: 'center',
       justifyContent: 'center',
     },
     sendCircleBtnActive: {
-      backgroundColor: '#2563EB',
-      shadowColor: '#2563EB',
+      backgroundColor: glass.pill,
+      borderColor: glass.pillBorder,
+      shadowColor: glass.pillGlow,
       shadowOffset: { width: 0, height: 4 },
-      shadowOpacity: 0.45,
-      shadowRadius: 8,
+      shadowOpacity: 0.25,
+      shadowRadius: 10,
       elevation: 6,
     },
-    charCounter: {
-      fontFamily: Typography.regular,
-      fontSize: 12,
-      color: Colors.text.tertiary,
-      marginLeft: 18,
-      marginTop: 4,
+    sendIcon: {
+      marginLeft: 2,
     },
-
-    // Group message bubbles
     groupSenderAvatar: {
       width: 28,
       height: 28,
       borderRadius: 14,
-      backgroundColor: '#2563EB',
+      backgroundColor: glass.avatarBright,
       alignItems: 'center',
       justifyContent: 'center',
       marginRight: 6,
       alignSelf: 'flex-end',
       marginBottom: 4,
+      borderWidth: StyleSheet.hairlineWidth,
+      borderColor: glass.borderSoft,
     },
     groupSenderAvatarText: {
       fontFamily: Typography.bold,
       fontSize: 10,
-      color: '#FFFFFF',
+      color: Colors.text.onBrand,
     },
     groupSenderName: {
       fontFamily: Typography.semiBold,
       fontSize: 12,
-      color: isDark ? '#38BDF8' : Colors.primary.main,
+      color: glass.accent,
       marginBottom: 2,
     },
 
     // Group Info Modal styles
     modalScreen: {
       flex: 1,
-      backgroundColor: Colors.background.canvas,
+      backgroundColor: glass.canvasDeep,
     },
     modalHeader: {
       flexDirection: 'row',
@@ -1211,9 +1390,10 @@ function createStyles(Colors: ColorTokens, isDark: boolean) {
       justifyContent: 'space-between',
       paddingHorizontal: 16,
       paddingVertical: 12,
-      borderBottomWidth: 1,
-      borderBottomColor: isDark ? '#1E293B' : 'rgba(15, 23, 42, 0.08)',
-      backgroundColor: Colors.background.canvas,
+      zIndex: 2,
+    },
+    modalHeaderSpacer: {
+      width: 40,
     },
     modalBackBtn: {
       width: 40,
@@ -1221,11 +1401,14 @@ function createStyles(Colors: ColorTokens, isDark: boolean) {
       borderRadius: 20,
       alignItems: 'center',
       justifyContent: 'center',
+      backgroundColor: glass.circle,
+      borderWidth: StyleSheet.hairlineWidth,
+      borderColor: glass.borderSoft,
     },
     modalHeaderTitle: {
       fontFamily: Typography.semiBold,
       fontSize: 17,
-      color: Colors.text.primary,
+      color: glass.textPrimary,
     },
     modalContent: {
       padding: 16,
@@ -1234,23 +1417,23 @@ function createStyles(Colors: ColorTokens, isDark: boolean) {
     groupInfoHero: {
       alignItems: 'center',
       paddingVertical: 24,
-      borderRadius: 20,
-      backgroundColor: isDark ? '#0F172A' : '#FFFFFF',
+      borderRadius: 24,
+      overflow: 'hidden',
       borderWidth: 1,
-      borderColor: isDark ? '#1E293B' : 'rgba(15, 23, 42, 0.08)',
+      borderColor: glass.borderBlueSoft,
       marginBottom: 16,
       paddingHorizontal: 16,
-      shadowColor: isDark ? '#000000' : 'rgba(0,0,0,0.04)',
-      shadowOffset: { width: 0, height: 1 },
-      shadowOpacity: isDark ? 0 : 0.05,
-      shadowRadius: 3,
-      elevation: isDark ? 0 : 1,
+      backgroundColor: 'transparent',
+    },
+    groupInfoHeroFill: {
+      ...StyleSheet.absoluteFill,
+      backgroundColor: glass.fillStrong,
     },
     groupHeroAvatar: {
       width: 72,
       height: 72,
       borderRadius: 36,
-      backgroundColor: '#2563EB',
+      backgroundColor: Colors.primary.main,
       alignItems: 'center',
       justifyContent: 'center',
       marginBottom: 12,
@@ -1265,13 +1448,13 @@ function createStyles(Colors: ColorTokens, isDark: boolean) {
     groupHeroTitle: {
       fontFamily: Typography.bold,
       fontSize: 20,
-      color: Colors.text.primary,
+      color: glass.textPrimary,
       textAlign: 'center',
     },
     editNamePencilBtn: {
       padding: 6,
       borderRadius: 14,
-      backgroundColor: isDark ? 'rgba(56, 189, 248, 0.12)' : 'rgba(37, 99, 235, 0.08)',
+      backgroundColor: glass.accentTint,
     },
     editNameContainer: {
       width: '100%',
@@ -1282,9 +1465,9 @@ function createStyles(Colors: ColorTokens, isDark: boolean) {
       width: '90%',
       height: 44,
       borderRadius: 14,
-      backgroundColor: isDark ? '#111827' : '#F1F5F9',
+      backgroundColor: Colors.background.input,
       borderWidth: 1.5,
-      borderColor: '#2563EB',
+      borderColor: Colors.primary.main,
       paddingHorizontal: 14,
       color: Colors.text.primary,
       fontFamily: Typography.semiBold,
@@ -1303,7 +1486,7 @@ function createStyles(Colors: ColorTokens, isDark: boolean) {
       paddingHorizontal: 14,
       paddingVertical: 7,
       borderRadius: 12,
-      backgroundColor: isDark ? '#1E293B' : '#E2E8F0',
+      backgroundColor: Colors.background.surfaceHover,
       gap: 4,
     },
     editNameCancelText: {
@@ -1317,31 +1500,26 @@ function createStyles(Colors: ColorTokens, isDark: boolean) {
       paddingHorizontal: 18,
       paddingVertical: 7,
       borderRadius: 12,
-      backgroundColor: '#2563EB',
+      backgroundColor: Colors.primary.main,
       gap: 4,
     },
     editNameSaveText: {
       fontFamily: Typography.bold,
       fontSize: 13,
-      color: '#FFFFFF',
+      color: Colors.text.onBrand,
     },
     groupHeroSub: {
       fontFamily: Typography.regular,
       fontSize: 13,
-      color: Colors.text.secondary,
+      color: glass.textSecondary,
       marginTop: 2,
     },
     membersListCard: {
-      backgroundColor: isDark ? '#0F172A' : '#FFFFFF',
+      backgroundColor: glass.fillStrong,
       borderRadius: 20,
       borderWidth: 1,
-      borderColor: isDark ? '#1E293B' : 'rgba(15, 23, 42, 0.08)',
+      borderColor: glass.borderBlueSoft,
       padding: 16,
-      shadowColor: isDark ? '#000000' : 'rgba(0,0,0,0.04)',
-      shadowOffset: { width: 0, height: 1 },
-      shadowOpacity: isDark ? 0 : 0.05,
-      shadowRadius: 3,
-      elevation: isDark ? 0 : 1,
     },
     membersCardHeaderRow: {
       flexDirection: 'row',
@@ -1352,14 +1530,18 @@ function createStyles(Colors: ColorTokens, isDark: boolean) {
     membersListTitle: {
       fontFamily: Typography.semiBold,
       fontSize: 12,
-      color: Colors.text.secondary,
+      color: glass.textSecondary,
       letterSpacing: 0.6,
+    },
+    membersLoading: {
+      padding: 28,
+      alignItems: 'center',
     },
     addMembersPillBtn: {
       flexDirection: 'row',
       alignItems: 'center',
       gap: 4,
-      backgroundColor: isDark ? 'rgba(56, 189, 248, 0.12)' : 'rgba(37, 99, 235, 0.08)',
+      backgroundColor: glass.accentTint,
       paddingHorizontal: 10,
       paddingVertical: 5,
       borderRadius: 12,
@@ -1367,36 +1549,48 @@ function createStyles(Colors: ColorTokens, isDark: boolean) {
     addMembersPillText: {
       fontFamily: Typography.semiBold,
       fontSize: 12,
-      color: isDark ? '#38BDF8' : Colors.primary.main,
+      color: Colors.text.accent,
     },
     modalMemberRow: {
       flexDirection: 'row',
       alignItems: 'center',
       paddingVertical: 12,
-      borderBottomWidth: 1,
-      borderBottomColor: isDark ? '#1E293B' : 'rgba(15, 23, 42, 0.08)',
+      borderBottomWidth: StyleSheet.hairlineWidth,
+      borderBottomColor: glass.borderSoft,
+    },
+    modalMemberRowPressed: {
+      opacity: 0.85,
+    },
+    memberNameRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+    },
+    memberChevron: {
+      marginRight: 4,
     },
     modalMemberAvatar: {
       width: 40,
       height: 40,
       borderRadius: 20,
-      backgroundColor: isDark ? '#155E75' : '#0284C7',
+      backgroundColor: glass.avatarSoft,
       alignItems: 'center',
       justifyContent: 'center',
       marginRight: 12,
+      borderWidth: StyleSheet.hairlineWidth,
+      borderColor: glass.borderSoft,
     },
     modalMemberAvatarText: {
       fontFamily: Typography.semiBold,
       fontSize: 13,
-      color: '#FFFFFF',
+      color: Colors.text.onBrand,
     },
     modalMemberName: {
       fontFamily: Typography.medium,
       fontSize: 15,
-      color: Colors.text.primary,
+      color: glass.textPrimary,
     },
     youBadge: {
-      backgroundColor: '#2563EB',
+      backgroundColor: Colors.primary.main,
       paddingHorizontal: 6,
       paddingVertical: 2,
       borderRadius: 6,
@@ -1405,18 +1599,18 @@ function createStyles(Colors: ColorTokens, isDark: boolean) {
     youBadgeText: {
       fontFamily: Typography.semiBold,
       fontSize: 10,
-      color: '#FFFFFF',
+      color: Colors.text.onBrand,
     },
     modalMemberSub: {
       fontFamily: Typography.regular,
       fontSize: 12,
-      color: Colors.text.secondary,
+      color: glass.textSecondary,
       marginTop: 2,
     },
     removeMemberBtn: {
       padding: 8,
       borderRadius: 8,
-      backgroundColor: 'rgba(239, 68, 68, 0.12)',
+      backgroundColor: Colors.status.errorBackground,
     },
 
     // Add Members Sub-Modal Styles
@@ -1424,10 +1618,10 @@ function createStyles(Colors: ColorTokens, isDark: boolean) {
       paddingHorizontal: 14,
       paddingVertical: 6,
       borderRadius: 14,
-      backgroundColor: isDark ? '#1E293B' : '#E2E8F0',
+      backgroundColor: Colors.background.surfaceHover,
     },
     addSubmitBtnActive: {
-      backgroundColor: '#2563EB',
+      backgroundColor: Colors.primary.main,
     },
     addSubmitBtnText: {
       fontFamily: Typography.semiBold,
@@ -1435,7 +1629,7 @@ function createStyles(Colors: ColorTokens, isDark: boolean) {
       color: Colors.text.tertiary,
     },
     addSubmitBtnTextActive: {
-      color: '#FFFFFF',
+      color: Colors.text.onBrand,
     },
     searchBarWrapper: {
       paddingHorizontal: 16,
@@ -1444,12 +1638,15 @@ function createStyles(Colors: ColorTokens, isDark: boolean) {
     searchBar: {
       flexDirection: 'row',
       alignItems: 'center',
-      backgroundColor: isDark ? '#111827' : '#FFFFFF',
+      backgroundColor: Colors.background.input,
       borderRadius: 18,
       borderWidth: 1.2,
-      borderColor: isDark ? '#1E293B' : 'rgba(15, 23, 42, 0.08)',
+      borderColor: Colors.border.subtle,
       paddingHorizontal: 14,
       height: 46,
+    },
+    searchIcon: {
+      marginRight: 10,
     },
     searchInput: {
       flex: 1,
@@ -1457,25 +1654,24 @@ function createStyles(Colors: ColorTokens, isDark: boolean) {
       fontSize: 14,
       color: Colors.text.primary,
     },
+    addListContent: {
+      paddingHorizontal: 16,
+      paddingBottom: 40,
+    },
     addUserRow: {
       flexDirection: 'row',
       alignItems: 'center',
-      backgroundColor: isDark ? '#0F172A' : '#FFFFFF',
+      backgroundColor: Colors.background.surface,
       borderRadius: 16,
       paddingHorizontal: 14,
       paddingVertical: 12,
       borderWidth: 1,
-      borderColor: isDark ? '#1E293B' : 'rgba(15, 23, 42, 0.08)',
+      borderColor: Colors.border.subtle,
       marginBottom: 8,
-      shadowColor: isDark ? '#000000' : 'rgba(0,0,0,0.04)',
-      shadowOffset: { width: 0, height: 1 },
-      shadowOpacity: isDark ? 0 : 0.05,
-      shadowRadius: 3,
-      elevation: isDark ? 0 : 1,
     },
     addUserRowSelected: {
-      borderColor: '#2563EB',
-      backgroundColor: isDark ? '#16223D' : '#EFF6FF',
+      borderColor: Colors.primary.main,
+      backgroundColor: glass.selectedRow,
     },
     emptyAddTitle: {
       fontFamily: Typography.bold,

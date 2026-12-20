@@ -1,10 +1,10 @@
 import { Ionicons } from '@expo/vector-icons';
 import * as ImagePicker from 'expo-image-picker';
 import { useMemo, useState } from 'react';
+import { LinearGradient } from 'expo-linear-gradient';
 import {
   ActivityIndicator,
   Image,
-  Modal,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -14,13 +14,22 @@ import {
 } from 'react-native';
 
 import { openGlobalImageCropper, useAppAlert } from '@/components/ui';
-import type { ColorTokens } from '@/constants/colors';
+import { type ColorTokens, withAlpha } from '@/constants/colors';
 import { Typography } from '@/constants/fonts';
+import { FeedGlassDialog } from '@/features/community/components/feed-glass-dialog';
 import { MAX_POST_MEDIA } from '@/features/community/constants/community.constants';
-import type { PostVisibility } from '@/features/community/types/community.types';
+import { FEED_GLASS } from '@/features/community/constants/feed-glass.constants';
+import type { FeedIconName, PostVisibility } from '@/features/community/types/community.types';
 import { useAppTheme } from '@/theme/app-theme';
 
 const MAX_VIDEO_SECONDS = 150;
+const CHOICE_TINT_ALPHA = 0.15;
+
+const VISIBILITY_OPTIONS: { id: PostVisibility; label: string; icon: FeedIconName }[] = [
+  { id: 'ONLY_ME', label: 'Only me', icon: 'lock-closed-outline' },
+  { id: 'CAMPUS', label: 'Campus', icon: 'school-outline' },
+  { id: 'PUBLIC', label: 'Public', icon: 'globe-outline' },
+];
 
 type PostComposerProps = {
   userInitial?: string;
@@ -35,10 +44,23 @@ export function PostComposer({
   onClose,
   onSubmit,
 }: PostComposerProps) {
-  const { scheme, colors: Colors } = useAppTheme();
+  const { colors: Colors } = useAppTheme();
   const { showAlert } = useAppAlert();
-  const isDark = scheme === 'dark';
-  const styles = useMemo(() => createStyles(Colors, isDark), [Colors, isDark]);
+  const glass = Colors.campusGlass;
+  const styles = useMemo(() => createStyles(Colors), [Colors]);
+  const mediaChoices: {
+    key: string;
+    label: string;
+    icon: FeedIconName;
+    tint: string;
+    limited?: boolean;
+    onPress: () => void;
+  }[] = [
+    { key: 'camera-photo', label: 'Take photo', icon: 'camera', tint: Colors.accent.sky, onPress: () => handleCaptureCamera('image') },
+    { key: 'camera-video', label: 'Record video', icon: 'videocam', tint: Colors.accent.pink, limited: true, onPress: () => handleCaptureCamera('video') },
+    { key: 'gallery-photo', label: 'Photo gallery', icon: 'images', tint: Colors.accent.indigo, onPress: () => handlePickFromGallery('image') },
+    { key: 'gallery-video', label: 'Video gallery', icon: 'film', tint: Colors.accent.green, limited: true, onPress: () => handlePickFromGallery('video') },
+  ];
 
   const [content, setContent] = useState('');
   const [visibility, setVisibility] = useState<PostVisibility>('CAMPUS');
@@ -191,29 +213,38 @@ export function PostComposer({
   };
 
   const charCount = content.length;
+  const canPost = Boolean(content.trim()) || selectedMedia.length > 0;
 
   return (
     <View style={styles.card}>
-      {/* Top Header: Avatar + Title + Optional Close */}
       <View style={styles.headerRow}>
         <View style={styles.avatarCircle}>
           <Text style={styles.avatarText}>{userInitial.toUpperCase()}</Text>
         </View>
-        <Text style={styles.headerTitle}>Share with your campus</Text>
+        <View style={styles.headerCopy}>
+          <Text style={styles.headerTitle} accessibilityRole="header">
+            Share with your campus
+          </Text>
+          <Text style={styles.headerSubtitle}>Updates, questions, photos or videos</Text>
+        </View>
         {onClose && (
-          <Pressable onPress={onClose} hitSlop={10} style={styles.closeBtn}>
-            <Ionicons name="close" size={20} color={isDark ? '#94A3B8' : Colors.text.secondary} />
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Close composer"
+            onPress={onClose}
+            hitSlop={10}
+            style={({ pressed }) => [styles.closeBtn, pressed && styles.pressed]}>
+            <Ionicons name="close" size={18} color={glass.textSecondary} />
           </Pressable>
         )}
       </View>
 
-      {/* Main Text Input Box */}
       <View style={styles.inputContainer}>
         <TextInput
           value={content}
           onChangeText={setContent}
-          placeholder="Share an update, question, photo, or video (up to 150s)..."
-          placeholderTextColor="#64748B"
+          placeholder="What's happening on campus?"
+          placeholderTextColor={glass.textMuted}
           multiline
           maxLength={2000}
           style={styles.textInput}
@@ -221,7 +252,6 @@ export function PostComposer({
         <Text style={styles.charCounter}>{charCount}/2000</Text>
       </View>
 
-      {/* Media Preview Row if photos/videos picked */}
       {selectedMedia.length > 0 && (
         <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.previewScroll}>
           {selectedMedia.map((media, idx) => (
@@ -229,7 +259,7 @@ export function PostComposer({
               <Image source={{ uri: media.uri }} style={styles.previewImage} />
               {media.type === 'video' && (
                 <View style={styles.videoBadgeOverlay}>
-                  <Ionicons name="videocam" size={12} color="#FFFFFF" />
+                  <Ionicons name="videocam" size={12} color={glass.onButton} />
                   <Text style={styles.videoBadgeDuration}>
                     {media.duration ? `${media.duration}s` : 'Video ≤ 150s'}
                   </Text>
@@ -239,226 +269,176 @@ export function PostComposer({
                 onPress={() => handleRemoveMedia(idx)}
                 style={styles.removePhotoBadge}
                 hitSlop={4}>
-                <Ionicons name="close-circle" size={18} color="#EF4444" />
+                <Ionicons name="close-circle" size={18} color={glass.danger} />
               </Pressable>
             </View>
           ))}
         </ScrollView>
       )}
 
-      {/* Visibility Selectors: Only me, Campus, Public */}
       <View style={styles.visibilityRow}>
-        <Pressable
-          onPress={() => setVisibility('ONLY_ME')}
-          style={[
-            styles.visibilityPill,
-            visibility === 'ONLY_ME' && styles.visibilityPillActive,
-          ]}>
-          <Text
-            style={[
-              styles.visibilityText,
-              visibility === 'ONLY_ME' && styles.visibilityTextActive,
-            ]}>
-            Only me
-          </Text>
-        </Pressable>
-
-        <Pressable
-          onPress={() => setVisibility('CAMPUS')}
-          style={[
-            styles.visibilityPill,
-            visibility === 'CAMPUS' && styles.visibilityPillActive,
-          ]}>
-          <Text
-            style={[
-              styles.visibilityText,
-              visibility === 'CAMPUS' && styles.visibilityTextActive,
-            ]}>
-            Campus
-          </Text>
-        </Pressable>
-
-        <Pressable
-          onPress={() => setVisibility('PUBLIC')}
-          style={[
-            styles.visibilityPill,
-            visibility === 'PUBLIC' && styles.visibilityPillActive,
-          ]}>
-          <Text
-            style={[
-              styles.visibilityText,
-              visibility === 'PUBLIC' && styles.visibilityTextActive,
-            ]}>
-            Public
-          </Text>
-        </Pressable>
+        {VISIBILITY_OPTIONS.map((option) => {
+          const active = visibility === option.id;
+          return (
+            <Pressable
+              key={option.id}
+              accessibilityRole="radio"
+              accessibilityState={{ selected: active }}
+              accessibilityLabel={`Visible to ${option.label}`}
+              onPress={() => setVisibility(option.id)}
+              style={({ pressed }) => [styles.visibilityPill, active && styles.visibilityPillActive, pressed && styles.pressed]}>
+              <Ionicons name={option.icon} size={13} color={active ? glass.chipActiveText : glass.textSecondary} />
+              <Text style={[styles.visibilityText, active && styles.visibilityTextActive]}>{option.label}</Text>
+            </Pressable>
+          );
+        })}
       </View>
 
-      {/* Bottom Actions: Photo/Video Choice Trigger + Post Button */}
       <View style={styles.bottomRow}>
         <View style={styles.mediaButtonColumn}>
           <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Add photo or video"
             onPress={() => setShowMediaChoiceModal(true)}
             disabled={isSubmitting}
             style={({ pressed }) => [styles.photoButton, pressed && styles.pressed]}>
-            <Ionicons name="camera" size={16} color="#38BDF8" />
-            <Text style={styles.photoButtonText}>Add Photo / Video</Text>
+            <Ionicons name="images-outline" size={16} color={glass.accent} />
+            <Text style={styles.photoButtonText}>Photo / Video</Text>
           </Pressable>
-          <Text style={styles.attachmentMeta}>({selectedMedia.length}/4 attachments · Videos ≤ 150s)</Text>
+          <Text style={styles.attachmentMeta}>
+            {selectedMedia.length}/{MAX_POST_MEDIA} attachments · Videos ≤ {MAX_VIDEO_SECONDS}s
+          </Text>
         </View>
 
         <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Post"
           onPress={handlePost}
-          disabled={isSubmitting || (!content.trim() && selectedMedia.length === 0)}
-          style={({ pressed }) => [
-            styles.postButton,
-            (!content.trim() && selectedMedia.length === 0) && styles.postButtonDisabled,
-            pressed && styles.pressed,
-          ]}>
+          disabled={isSubmitting || !canPost}
+          style={({ pressed }) => [styles.postButton, !canPost && styles.postButtonDisabled, pressed && styles.pressed]}>
+          {canPost ? (
+            <LinearGradient
+              colors={glass.buttonGradient}
+              start={{ x: 0, y: 0 }}
+              end={{ x: 1, y: 1 }}
+              style={StyleSheet.absoluteFill}
+              pointerEvents="none"
+            />
+          ) : null}
           {isSubmitting ? (
-            <ActivityIndicator size="small" color="#FFFFFF" />
+            <ActivityIndicator size="small" color={glass.onButton} />
           ) : (
-            <Text style={styles.postButtonText}>Post</Text>
+            <>
+              <Ionicons name="paper-plane" size={14} color={canPost ? glass.onButton : glass.textMuted} />
+              <Text style={[styles.postButtonText, !canPost && styles.postButtonTextDisabled]}>Post</Text>
+            </>
           )}
         </Pressable>
       </View>
 
-      {/* Media Type & Source Selection Modal */}
-      <Modal
-        visible={showMediaChoiceModal}
-        transparent={true}
-        animationType="fade"
-        onRequestClose={() => setShowMediaChoiceModal(false)}>
-        <Pressable
-          style={styles.modalBackdrop}
-          onPress={() => setShowMediaChoiceModal(false)}>
-          <View style={styles.choiceCard}>
-            <Text style={styles.choiceTitle}>Select Media to Attach</Text>
-            <Text style={styles.choiceSubtitle}>Upload photos or videos up to 150 seconds</Text>
-
-            <View style={styles.choiceOptionsGrid}>
-              {/* Option 1: Capture Photo */}
+      {showMediaChoiceModal ? (
+        <FeedGlassDialog
+          visible
+          onClose={() => setShowMediaChoiceModal(false)}
+          title="Add media"
+          subtitle={`Photos or videos up to ${MAX_VIDEO_SECONDS} seconds`}
+          icon="images-outline">
+          <View style={styles.choiceOptionsGrid}>
+            {mediaChoices.map((choice) => (
               <Pressable
-                onPress={() => handleCaptureCamera('image')}
-                style={styles.choiceOptionItem}>
-                <View style={[styles.choiceIconWrap, { backgroundColor: 'rgba(56, 189, 248, 0.15)' }]}>
-                  <Ionicons name="camera" size={22} color="#38BDF8" />
+                key={choice.key}
+                accessibilityRole="button"
+                accessibilityLabel={choice.label}
+                onPress={choice.onPress}
+                style={({ pressed }) => [styles.choiceOptionItem, pressed && styles.pressed]}>
+                <View style={[styles.choiceIconWrap, { backgroundColor: withAlpha(choice.tint, CHOICE_TINT_ALPHA) }]}>
+                  <Ionicons name={choice.icon} size={22} color={choice.tint} />
                 </View>
-                <Text style={styles.choiceOptionLabel}>Take Photo</Text>
+                <Text style={styles.choiceOptionLabel}>{choice.label}</Text>
+                {choice.limited ? <Text style={styles.choiceBadge}>≤ {MAX_VIDEO_SECONDS}s</Text> : null}
               </Pressable>
-
-              {/* Option 2: Record Video (150s) */}
-              <Pressable
-                onPress={() => handleCaptureCamera('video')}
-                style={styles.choiceOptionItem}>
-                <View style={[styles.choiceIconWrap, { backgroundColor: 'rgba(236, 72, 153, 0.15)' }]}>
-                  <Ionicons name="videocam" size={22} color="#EC4899" />
-                </View>
-                <Text style={styles.choiceOptionLabel}>Record Video</Text>
-                <Text style={styles.choiceBadge}>≤ 150s</Text>
-              </Pressable>
-
-              {/* Option 3: Choose Photo from Gallery */}
-              <Pressable
-                onPress={() => handlePickFromGallery('image')}
-                style={styles.choiceOptionItem}>
-                <View style={[styles.choiceIconWrap, { backgroundColor: 'rgba(129, 140, 248, 0.15)' }]}>
-                  <Ionicons name="images" size={22} color="#818CF8" />
-                </View>
-                <Text style={styles.choiceOptionLabel}>Photo Gallery</Text>
-              </Pressable>
-
-              {/* Option 4: Choose Video from Gallery (150s) */}
-              <Pressable
-                onPress={() => handlePickFromGallery('video')}
-                style={styles.choiceOptionItem}>
-                <View style={[styles.choiceIconWrap, { backgroundColor: 'rgba(16, 185, 129, 0.15)' }]}>
-                  <Ionicons name="film" size={22} color="#10B981" />
-                </View>
-                <Text style={styles.choiceOptionLabel}>Video Gallery</Text>
-                <Text style={styles.choiceBadge}>≤ 150s</Text>
-              </Pressable>
-            </View>
-
-            <Pressable
-              onPress={() => setShowMediaChoiceModal(false)}
-              style={styles.cancelChoiceBtn}>
-              <Text style={styles.cancelChoiceText}>Cancel</Text>
-            </Pressable>
+            ))}
           </View>
-        </Pressable>
-      </Modal>
+        </FeedGlassDialog>
+      ) : null}
     </View>
   );
 }
 
-function createStyles(Colors: ColorTokens, isDark: boolean) {
+function createStyles(Colors: ColorTokens) {
+  const glass = Colors.campusGlass;
   return StyleSheet.create({
     card: {
-      backgroundColor: isDark ? '#0F172A' : '#FFFFFF',
-      borderRadius: 20,
-      borderWidth: 1.2,
-      borderColor: isDark ? '#1E293B' : 'rgba(15, 23, 42, 0.08)',
-      padding: 16,
-      marginHorizontal: 16,
-      marginBottom: 16,
-      shadowColor: isDark ? '#000' : 'rgba(0,0,0,0.06)',
-      shadowOffset: { width: 0, height: 4 },
-      shadowOpacity: isDark ? 0.25 : 0.08,
-      shadowRadius: 10,
-      elevation: 3,
+      padding: 18,
     },
     headerRow: {
       flexDirection: 'row',
       alignItems: 'center',
-      gap: 10,
-      marginBottom: 14,
+      gap: 12,
+      marginBottom: 16,
     },
     avatarCircle: {
-      width: 34,
-      height: 34,
-      borderRadius: 17,
-      backgroundColor: isDark ? '#0E7490' : Colors.primary.main,
+      width: 40,
+      height: 40,
+      borderRadius: 20,
+      backgroundColor: glass.avatarFill,
+      borderWidth: 1.5,
+      borderColor: glass.avatarBorder,
       alignItems: 'center',
       justifyContent: 'center',
     },
     avatarText: {
       fontFamily: Typography.bold,
-      fontSize: 14,
-      fontWeight: '800',
-      color: '#FFFFFF',
+      fontSize: 15,
+      color: glass.avatarText,
+    },
+    headerCopy: {
+      flex: 1,
+      minWidth: 0,
     },
     headerTitle: {
       fontFamily: Typography.bold,
-      fontSize: 15,
-      fontWeight: '700',
-      color: Colors.text.primary,
-      flex: 1,
+      fontSize: 17,
+      color: glass.textPrimary,
+    },
+    headerSubtitle: {
+      fontFamily: Typography.regular,
+      fontSize: 12,
+      color: glass.textSecondary,
+      marginTop: 2,
     },
     closeBtn: {
-      padding: 4,
+      width: FEED_GLASS.closeBtnSize,
+      height: FEED_GLASS.closeBtnSize,
+      borderRadius: FEED_GLASS.closeBtnSize / 2,
+      alignItems: 'center',
+      justifyContent: 'center',
+      backgroundColor: glass.chipFill,
+      borderWidth: 1,
+      borderColor: glass.borderSoft,
     },
     inputContainer: {
-      backgroundColor: isDark ? '#090D16' : '#F8FAFC',
-      borderRadius: 14,
+      backgroundColor: glass.inputFill,
+      borderRadius: 16,
       borderWidth: 1,
-      borderColor: isDark ? '#1E293B' : 'rgba(15, 23, 42, 0.08)',
-      padding: 12,
-      minHeight: 90,
+      borderColor: glass.border,
+      padding: 14,
+      minHeight: 120,
       justifyContent: 'space-between',
     },
     textInput: {
       fontFamily: Typography.regular,
-      fontSize: 14,
-      color: Colors.text.primary,
+      fontSize: 14.5,
+      lineHeight: 21,
+      color: glass.textPrimary,
       textAlignVertical: 'top',
-      minHeight: 60,
+      minHeight: 72,
     },
     charCounter: {
       fontFamily: Typography.medium,
       fontSize: 10.5,
-      color: Colors.text.secondary,
-      alignSelf: 'flex-start',
+      color: glass.textMuted,
+      alignSelf: 'flex-end',
       marginTop: 4,
     },
     previewScroll: {
@@ -474,13 +454,13 @@ function createStyles(Colors: ColorTokens, isDark: boolean) {
       height: 65,
       borderRadius: 10,
       borderWidth: 1,
-      borderColor: isDark ? '#334155' : 'rgba(15, 23, 42, 0.1)',
+      borderColor: glass.border,
     },
     removePhotoBadge: {
       position: 'absolute',
       top: -6,
       right: -6,
-      backgroundColor: isDark ? '#0F172A' : '#FFFFFF',
+      backgroundColor: glass.canvas,
       borderRadius: 10,
     },
     videoBadgeOverlay: {
@@ -492,51 +472,57 @@ function createStyles(Colors: ColorTokens, isDark: boolean) {
       alignItems: 'center',
       justifyContent: 'center',
       gap: 3,
-      backgroundColor: 'rgba(0, 0, 0, 0.75)',
+      backgroundColor: glass.modalBackdrop,
       borderRadius: 4,
       paddingVertical: 1,
     },
     videoBadgeDuration: {
+      fontFamily: Typography.bold,
       fontSize: 9,
-      color: '#FFFFFF',
-      fontWeight: '700',
+      color: glass.onButton,
     },
     visibilityRow: {
       flexDirection: 'row',
       alignItems: 'center',
       gap: 8,
-      marginTop: 14,
-      marginBottom: 14,
+      marginTop: 16,
+      marginBottom: 18,
     },
     visibilityPill: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 5,
       paddingHorizontal: 12,
-      paddingVertical: 5,
-      borderRadius: 16,
-      backgroundColor: isDark ? '#090D16' : '#F1F5F9',
+      paddingVertical: 7,
+      borderRadius: FEED_GLASS.chipRadius,
+      backgroundColor: glass.chipFill,
       borderWidth: 1,
-      borderColor: isDark ? '#1E293B' : 'rgba(15, 23, 42, 0.08)',
+      borderColor: glass.borderSoft,
     },
     visibilityPillActive: {
-      backgroundColor: isDark ? '#0369A1' : Colors.primary.main,
-      borderColor: isDark ? '#38BDF8' : Colors.primary.main,
+      backgroundColor: glass.chipActiveFill,
+      borderColor: glass.chipActiveBorder,
     },
     visibilityText: {
       fontFamily: Typography.medium,
-      fontSize: 11.5,
-      fontWeight: '600',
-      color: isDark ? '#94A3B8' : '#64748B',
+      fontSize: 12,
+      color: glass.textSecondary,
     },
     visibilityTextActive: {
-      color: '#FFFFFF',
-      fontWeight: '700',
+      fontFamily: Typography.bold,
+      color: glass.chipActiveText,
     },
     bottomRow: {
       flexDirection: 'row',
       alignItems: 'center',
       justifyContent: 'space-between',
-      paddingTop: 4,
+      gap: 12,
+      paddingTop: 14,
+      borderTopWidth: StyleSheet.hairlineWidth,
+      borderTopColor: glass.borderSoft,
     },
     mediaButtonColumn: {
+      flexShrink: 1,
       alignItems: 'flex-start',
     },
     photoButton: {
@@ -544,94 +530,70 @@ function createStyles(Colors: ColorTokens, isDark: boolean) {
       alignItems: 'center',
       gap: 6,
       paddingHorizontal: 14,
-      paddingVertical: 7,
-      borderRadius: 18,
-      backgroundColor: isDark ? '#1E293B' : '#F1F5F9',
+      paddingVertical: 8,
+      borderRadius: FEED_GLASS.chipRadius,
+      backgroundColor: glass.pillFill,
       borderWidth: 1,
-      borderColor: isDark ? 'rgba(56, 189, 248, 0.25)' : 'rgba(49, 52, 145, 0.15)',
+      borderColor: glass.pillBorder,
     },
     photoButtonText: {
       fontFamily: Typography.semiBold,
       fontSize: 12.5,
-      fontWeight: '600',
-      color: isDark ? '#F8FAFC' : Colors.text.primary,
+      color: glass.pillText,
     },
     attachmentMeta: {
       fontFamily: Typography.regular,
-      fontSize: 10,
-      color: Colors.text.secondary,
-      marginTop: 4,
+      fontSize: 10.5,
+      color: glass.textMuted,
+      marginTop: 6,
     },
     postButton: {
-      paddingHorizontal: 22,
-      paddingVertical: 8,
-      borderRadius: 18,
-      backgroundColor: isDark ? '#2563EB' : Colors.primary.main,
-      minWidth: 70,
+      flexDirection: 'row',
       alignItems: 'center',
       justifyContent: 'center',
+      gap: 6,
+      paddingHorizontal: 20,
+      paddingVertical: 10,
+      borderRadius: FEED_GLASS.chipRadius,
+      minWidth: 88,
+      overflow: 'hidden',
+      boxShadow: glass.shadowFab,
     },
     postButtonDisabled: {
-      backgroundColor: isDark ? '#1E293B' : '#E2E8F0',
-      opacity: 0.6,
+      backgroundColor: glass.disabledFill,
+      boxShadow: 'none',
     },
     postButtonText: {
       fontFamily: Typography.bold,
-      fontSize: 13,
-      fontWeight: '700',
-      color: '#FFFFFF',
+      fontSize: 13.5,
+      color: glass.onButton,
+    },
+    postButtonTextDisabled: {
+      color: glass.textMuted,
     },
     pressed: {
       opacity: 0.7,
-    },
-    modalBackdrop: {
-      flex: 1,
-      backgroundColor: 'rgba(0, 0, 0, 0.7)',
-      justifyContent: 'flex-end',
-      paddingBottom: 24,
-      paddingHorizontal: 16,
-    },
-    choiceCard: {
-      backgroundColor: isDark ? '#0F172A' : '#FFFFFF',
-      borderRadius: 22,
-      padding: 20,
-      borderWidth: 1.2,
-      borderColor: isDark ? '#1E293B' : 'rgba(15, 23, 42, 0.1)',
-    },
-    choiceTitle: {
-      fontFamily: Typography.bold,
-      fontSize: 16,
-      fontWeight: '700',
-      color: Colors.text.primary,
-      textAlign: 'center',
-    },
-    choiceSubtitle: {
-      fontFamily: Typography.regular,
-      fontSize: 12,
-      color: Colors.text.secondary,
-      textAlign: 'center',
-      marginTop: 3,
-      marginBottom: 16,
     },
     choiceOptionsGrid: {
       flexDirection: 'row',
       flexWrap: 'wrap',
       gap: 12,
       justifyContent: 'space-between',
+      padding: 18,
     },
     choiceOptionItem: {
-      width: '48%',
-      backgroundColor: isDark ? '#1E293B' : '#F8FAFC',
-      borderRadius: 14,
-      paddingVertical: 14,
+      width: '47%',
+      backgroundColor: glass.cardFill,
+      borderRadius: 16,
+      paddingVertical: 16,
       alignItems: 'center',
       borderWidth: 1,
-      borderColor: isDark ? '#334155' : 'rgba(15, 23, 42, 0.08)',
+      borderColor: glass.cardBorder,
     },
     choiceIconWrap: {
-      width: 44,
-      height: 44,
-      borderRadius: 22,
+      width: 46,
+      height: 46,
+      borderRadius: 14,
       alignItems: 'center',
       justifyContent: 'center',
       marginBottom: 8,
@@ -639,26 +601,13 @@ function createStyles(Colors: ColorTokens, isDark: boolean) {
     choiceOptionLabel: {
       fontFamily: Typography.semiBold,
       fontSize: 13,
-      color: Colors.text.primary,
-      fontWeight: '600',
+      color: glass.textPrimary,
     },
     choiceBadge: {
       fontFamily: Typography.bold,
       fontSize: 10,
-      color: '#38BDF8',
+      color: glass.accent,
       marginTop: 2,
-    },
-    cancelChoiceBtn: {
-      marginTop: 16,
-      paddingVertical: 12,
-      alignItems: 'center',
-      borderRadius: 12,
-      backgroundColor: isDark ? '#1E293B' : '#F1F5F9',
-    },
-    cancelChoiceText: {
-      fontFamily: Typography.semiBold,
-      fontSize: 14,
-      color: Colors.text.secondary,
     },
   });
 }

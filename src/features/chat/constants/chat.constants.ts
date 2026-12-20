@@ -9,3 +9,7 @@ export const MAX_MESSAGE_LENGTH = 2000;
 export const LOCAL_DIRECT_THREAD_PREFIX = 'direct-';
 /** Groups can't shrink below this many participants. */
 export const MIN_GROUP_PARTICIPANTS = 2;
+export const CHAT_MEDIA_QUALITY = 0.8;
+export const GROUP_PHOTO_QUALITY = 0.9;
+export const NEW_GROUP_NAME_MAX_LENGTH = 60;
+export const SCROLL_TO_END_DELAY_MS = 100;

@@ -389,7 +389,7 @@ function createStyles(Colors: ColorTokens) {
     },
     container: {
       flex: 1,
-      backgroundColor: Colors.background.canvas,
+      backgroundColor: 'transparent',
     },
     topBar: {
       flexDirection: 'row',
@@ -400,7 +400,7 @@ function createStyles(Colors: ColorTokens) {
       paddingBottom: 12,
       borderBottomWidth: 1,
       borderBottomColor: Colors.border.subtle,
-      backgroundColor: Colors.background.canvas,
+      backgroundColor: 'transparent',
     },
     topBarLeft: {
       flexDirection: 'row',

@@ -295,7 +295,7 @@ function createStyles(Colors: ColorTokens, isDark: boolean) {
   return StyleSheet.create({
     root: {
       flex: 1,
-      backgroundColor: Colors.background.canvas,
+      backgroundColor: 'transparent',
     },
     headerBar: {
       flexDirection: 'row',

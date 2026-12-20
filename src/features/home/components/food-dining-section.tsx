@@ -1,19 +1,21 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
-import { useMemo } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import type { ColorTokens } from '@/constants/colors';
 import { Typography } from '@/constants/fonts';
+import { GlassSheetLayout } from '@/constants/theme';
 import { type FoodBusiness, useFoodCatalog } from '@/features/food';
-import { useAppTheme } from '@/theme/app-theme';
+import { HOME_GLASS } from '@/features/home/constants/home-glass.constants';
+import { tintTile } from '@/features/home/utils/tint';
+import { useColors, useThemedStyles } from '@/theme/app-theme';
 
 const MAX_FEATURED_STORES = 6;
 
 export function FoodDiningSection() {
-  const { colors: Colors, scheme } = useAppTheme();
-  const isDark = scheme === 'dark';
-  const styles = useMemo(() => createStyles(Colors, isDark), [Colors, isDark]);
+  const styles = useThemedStyles(createStyles);
+  const colors = useColors();
+  const foodColor = colors.accent.amber;
   const router = useRouter();
   const { data: catalog } = useFoodCatalog();
   const stores = catalog?.stores.slice(0, MAX_FEATURED_STORES) ?? [];
@@ -36,12 +38,12 @@ export function FoodDiningSection() {
       <View style={styles.header}>
         <View style={styles.titleRow}>
           <View style={styles.headingIndicator} />
-          <Text style={styles.sectionTitle}>Food for you</Text>
+          <Text style={styles.sectionTitle} accessibilityRole="header">
+            Food for you
+          </Text>
         </View>
         <Text style={styles.sectionSubtitle}>
-          {ready && stores.length > 0
-            ? 'Order from ChangePay campus cafes'
-            : 'Campus dining · open Food to order'}
+          {ready && stores.length > 0 ? 'Order from ChangePay campus cafes' : 'Campus dining · open Food to order'}
         </Text>
       </View>
 
@@ -50,133 +52,136 @@ export function FoodDiningSection() {
         showsHorizontalScrollIndicator={false}
         contentContainerStyle={styles.scrollContent}
         style={styles.scrollView}>
-        {cards.map((store) => (
-          <Pressable
-            key={store.business_id}
-            onPress={() => router.push('/food')}
-            style={({ pressed }) => [styles.foodCard, pressed && styles.cardPressed]}>
-            <View
-              style={[
-                styles.iconBox,
-                {
-                  backgroundColor: isDark ? 'rgba(245, 158, 11, 0.14)' : '#FFFBEB',
-                  borderColor: isDark ? 'rgba(245, 158, 11, 0.35)' : 'rgba(245, 158, 11, 0.25)',
-                },
-              ]}>
-              <Ionicons name="restaurant" size={18} color={isDark ? '#FBBF24' : '#D97706'} />
-            </View>
+        {cards.map((store) => {
+          const isOpen = store.is_open !== false;
+          return (
+            <Pressable
+              key={store.business_id}
+              accessibilityRole="button"
+              accessibilityLabel={store.business_name}
+              onPress={() => router.push('/food')}
+              style={({ pressed }) => [styles.foodCard, pressed && styles.cardPressed]}>
+              <View style={[styles.iconBox, tintTile(foodColor)]}>
+                <Ionicons name="restaurant" size={18} color={foodColor} />
+              </View>
 
-            <Text style={styles.menuComingText} numberOfLines={2}>
-              {store.business_name}
-            </Text>
-            <Text style={styles.soonText}>
-              {ready
-                ? store.is_open === false
-                  ? 'Closed now'
-                  : 'Open now'
-                : 'Tap to browse'}
-            </Text>
+              <Text style={styles.storeName} numberOfLines={2}>
+                {store.business_name}
+              </Text>
+              <View style={styles.statusRow}>
+                <View
+                  style={[
+                    styles.statusDot,
+                    { backgroundColor: !ready || isOpen ? colors.status.success : colors.status.error },
+                  ]}
+                />
+                <Text style={styles.statusText}>{ready ? (isOpen ? 'Open now' : 'Closed now') : 'Tap to browse'}</Text>
+              </View>
 
-            <Text style={styles.campusDiningText}>
-              {store.has_self_pick_up ? 'Self pickup' : 'Campus dining'}
-            </Text>
-            <Text style={styles.notAvailableText}>
-              {ready ? 'Order in app' : 'ChangePay ready'}
-            </Text>
-          </Pressable>
-        ))}
+              <Text style={[styles.pickupText, { color: foodColor }]}>
+                {store.has_self_pick_up ? 'Self pickup' : 'Campus dining'}
+              </Text>
+              <Text style={styles.footnoteText}>{ready ? 'Order in app' : 'ChangePay ready'}</Text>
+            </Pressable>
+          );
+        })}
       </ScrollView>
     </View>
   );
 }
 
-function createStyles(Colors: ColorTokens, isDark: boolean) {
+function createStyles(colors: ColorTokens) {
+  const glass = colors.campusGlass;
   return StyleSheet.create({
     container: {
-      marginBottom: 8,
+      marginBottom: 12,
     },
     header: {
-      marginBottom: 12,
+      marginBottom: 10,
     },
     titleRow: {
       flexDirection: 'row',
       alignItems: 'center',
-      gap: 6,
+      gap: 8,
       marginBottom: 2,
     },
     headingIndicator: {
       width: 4,
-      height: 14,
+      height: 16,
       borderRadius: 2,
-      backgroundColor: isDark ? '#FBBF24' : '#D97706',
+      backgroundColor: glass.accent,
     },
     sectionTitle: {
       fontFamily: Typography.bold,
-      fontSize: 18,
-      fontWeight: '700',
-      color: Colors.text.primary,
+      fontSize: 17,
+      color: glass.textPrimary,
     },
     sectionSubtitle: {
       fontFamily: Typography.regular,
       fontSize: 12,
-      color: Colors.text.secondary,
+      color: glass.textSecondary,
+      marginLeft: 12,
     },
     scrollView: {
-      marginHorizontal: -18,
+      marginHorizontal: -GlassSheetLayout.paddingHorizontal,
     },
     scrollContent: {
-      paddingHorizontal: 18,
+      paddingHorizontal: GlassSheetLayout.paddingHorizontal,
       paddingTop: 4,
-      paddingBottom: 16,
+      paddingBottom: 12,
       gap: 12,
     },
     foodCard: {
-      width: 114,
-      backgroundColor: isDark ? '#101626' : '#FFFFFF',
-      borderRadius: 14,
+      width: 132,
+      overflow: 'hidden',
+      borderRadius: HOME_GLASS.tileRadius,
       borderWidth: 1,
-      borderColor: isDark ? '#1E293B' : '#E2E8F0',
-      padding: 12,
-      shadowColor: '#0F172A',
-      shadowOffset: { width: 0, height: 1 },
-      shadowOpacity: isDark ? 0.2 : 0.04,
-      shadowRadius: 4,
-      elevation: 2,
+      borderColor: glass.cardBorder,
+      padding: 14,
+      backgroundColor: glass.cardFill,
     },
     iconBox: {
-      width: 36,
-      height: 36,
-      borderRadius: 10,
+      width: 40,
+      height: 40,
+      borderRadius: HOME_GLASS.iconRadius,
       borderWidth: 1,
       alignItems: 'center',
       justifyContent: 'center',
       marginBottom: 10,
     },
-    menuComingText: {
+    storeName: {
       fontFamily: Typography.bold,
-      fontSize: 12,
-      fontWeight: '700',
-      color: Colors.text.primary,
-      lineHeight: 15,
-      minHeight: 30,
+      fontSize: 13,
+      color: glass.textPrimary,
+      lineHeight: 17,
+      minHeight: 34,
     },
-    soonText: {
+    statusRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 5,
+      marginTop: 2,
+      marginBottom: 12,
+    },
+    statusDot: {
+      width: 6,
+      height: 6,
+      borderRadius: 3,
+    },
+    statusText: {
       fontFamily: Typography.medium,
       fontSize: 11,
-      color: Colors.text.secondary,
-      marginBottom: 14,
+      color: glass.textSecondary,
     },
-    campusDiningText: {
+    pickupText: {
       fontFamily: Typography.semiBold,
-      fontSize: 10,
-      fontWeight: '600',
-      color: isDark ? '#FBBF24' : '#D97706',
+      fontSize: 11,
       marginBottom: 2,
     },
-    notAvailableText: {
+    footnoteText: {
       fontFamily: Typography.regular,
-      fontSize: 9,
-      color: Colors.text.tertiary,
+      fontSize: 10,
+      color: glass.textMuted,
     },
     cardPressed: {
       opacity: 0.85,

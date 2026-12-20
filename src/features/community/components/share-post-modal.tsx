@@ -15,6 +15,7 @@ import {
 
 import { useAppAlert } from '@/components/ui';
 import type { ColorTokens } from '@/constants/colors';
+import { CenteredDialog } from '@/constants/theme';
 import { Typography } from '@/constants/fonts';
 import { type SearchUser, useChatActions, useChatThreads, useDebouncedUserSearch } from '@/features/chat';
 import type { CommunityPost } from '@/features/community/types/community.types';
@@ -101,7 +102,7 @@ export function SharePostModal({ onClose, post }: SharePostModalProps) {
     <Modal
       visible
       transparent
-      animationType="slide"
+      animationType="fade"
       onRequestClose={onClose}>
       <View style={styles.backdrop}>
         <View style={styles.sheetContainer}>
@@ -278,13 +279,13 @@ function createStyles(Colors: ColorTokens, isDark: boolean) {
     backdrop: {
       flex: 1,
       backgroundColor: 'rgba(8, 11, 17, 0.7)',
-      justifyContent: 'flex-end',
+      justifyContent: 'center',
+      paddingHorizontal: CenteredDialog.screenInset,
     },
     sheetContainer: {
       backgroundColor: isDark ? '#0F172A' : '#FFFFFF',
-      borderTopLeftRadius: 24,
-      borderTopRightRadius: 24,
-      borderTopWidth: 1.2,
+      borderRadius: 24,
+      borderWidth: 1.2,
       borderColor: isDark ? '#1E293B' : 'rgba(15, 23, 42, 0.08)',
       paddingHorizontal: 20,
       paddingTop: 10,

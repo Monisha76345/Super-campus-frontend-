@@ -862,7 +862,7 @@ function createStyles(Colors: ColorTokens, isDark: boolean) {
     modalCard: {
       width: '100%',
       maxWidth: 360,
-      backgroundColor: Colors.background.surface,
+      backgroundColor: Colors.campusGlass.dialogFill,
       borderRadius: 28,
       borderWidth: 1.5,
       borderColor: isDark ? '#312E81' : Colors.border.subtle,

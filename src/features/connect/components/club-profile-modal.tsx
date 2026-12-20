@@ -15,7 +15,7 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import { useAppAlert } from "@/components/ui";
+import { GlowBackground, useAppAlert } from "@/components/ui";
 import { type ColorTokens, withAlpha } from "@/constants/colors";
 import { Typography } from "@/constants/fonts";
 import { useChatActions } from "@/features/chat";
@@ -247,6 +247,7 @@ export function ClubProfileModal({
           { paddingTop: Platform.OS === "android" ? insets.top : 0 },
         ]}
       >
+        <GlowBackground />
         {/* Top Header Bar */}
         <View style={styles.headerBar}>
           <Pressable
@@ -873,7 +874,7 @@ function createStyles(Colors: ColorTokens, isDark: boolean) {
     },
     modalRoot: {
       flex: 1,
-      backgroundColor: Colors.background.canvas,
+      backgroundColor: Colors.campusGlass.canvas,
     },
     headerBar: {
       height: 54,
@@ -882,7 +883,7 @@ function createStyles(Colors: ColorTokens, isDark: boolean) {
       justifyContent: "space-between",
       paddingHorizontal: 16,
       borderBottomWidth: 1,
-      borderBottomColor: isDark ? "#1E293B" : "rgba(15, 23, 42, 0.08)",
+      borderBottomColor: Colors.campusGlass.cardBorder,
     },
     iconButton: {
       padding: 6,
@@ -903,11 +904,11 @@ function createStyles(Colors: ColorTokens, isDark: boolean) {
       padding: 16,
     },
     heroCard: {
-      backgroundColor: isDark ? "#0F172A" : "#FFFFFF",
+      backgroundColor: Colors.campusGlass.cardFill,
       borderRadius: 20,
       padding: 18,
       borderWidth: 1.2,
-      borderColor: isDark ? "#1E293B" : "rgba(15, 23, 42, 0.08)",
+      borderColor: Colors.campusGlass.cardBorder,
       marginBottom: 16,
     },
     heroHeaderRow: {
@@ -929,7 +930,7 @@ function createStyles(Colors: ColorTokens, isDark: boolean) {
       gap: 4,
     },
     categoryBadge: {
-      backgroundColor: isDark ? "#1E293B" : "#F1F5F9",
+      backgroundColor: Colors.background.input,
       paddingHorizontal: 8,
       paddingVertical: 3,
       borderRadius: 8,
@@ -1015,9 +1016,9 @@ function createStyles(Colors: ColorTokens, isDark: boolean) {
       flex: 1,
       paddingVertical: 9,
       borderRadius: 12,
-      backgroundColor: isDark ? "#0F172A" : "#F1F5F9",
+      backgroundColor: Colors.background.pillInactive,
       borderWidth: 1,
-      borderColor: isDark ? "#1E293B" : "rgba(15, 23, 42, 0.08)",
+      borderColor: Colors.campusGlass.cardBorder,
       alignItems: "center",
       justifyContent: "center",
     },
@@ -1042,11 +1043,11 @@ function createStyles(Colors: ColorTokens, isDark: boolean) {
     },
     infoGridCard: {
       flex: 1,
-      backgroundColor: isDark ? "#0F172A" : "#FFFFFF",
+      backgroundColor: Colors.campusGlass.cardFill,
       borderRadius: 14,
       padding: 12,
       borderWidth: 1,
-      borderColor: isDark ? "#1E293B" : "rgba(15, 23, 42, 0.08)",
+      borderColor: Colors.campusGlass.cardBorder,
     },
     infoIconWrap: {
       width: 32,
@@ -1070,11 +1071,11 @@ function createStyles(Colors: ColorTokens, isDark: boolean) {
       marginTop: 2,
     },
     sectionContainer: {
-      backgroundColor: isDark ? "#0F172A" : "#FFFFFF",
+      backgroundColor: Colors.campusGlass.cardFill,
       borderRadius: 16,
       padding: 16,
       borderWidth: 1.2,
-      borderColor: isDark ? "#1E293B" : "rgba(15, 23, 42, 0.08)",
+      borderColor: Colors.campusGlass.cardBorder,
       marginBottom: 16,
     },
     sectionTitle: {
@@ -1093,11 +1094,11 @@ function createStyles(Colors: ColorTokens, isDark: boolean) {
     leadCard: {
       flexDirection: "row",
       alignItems: "center",
-      backgroundColor: isDark ? "#0F172A" : "#FFFFFF",
+      backgroundColor: Colors.campusGlass.cardFill,
       borderRadius: 14,
       padding: 14,
       borderWidth: 1.2,
-      borderColor: isDark ? "#1E293B" : "rgba(15, 23, 42, 0.08)",
+      borderColor: Colors.campusGlass.cardBorder,
       gap: 12,
     },
     leadAvatar: {
@@ -1158,9 +1159,9 @@ function createStyles(Colors: ColorTokens, isDark: boolean) {
       alignItems: "center",
       justifyContent: "center",
       gap: 8,
-      backgroundColor: isDark ? "#0F172A" : "#FFFFFF",
+      backgroundColor: Colors.campusGlass.cardFill,
       borderWidth: 1.2,
-      borderColor: isDark ? "#1E293B" : "rgba(15, 23, 42, 0.08)",
+      borderColor: Colors.campusGlass.cardBorder,
       paddingVertical: 12,
       borderRadius: 14,
       marginBottom: 6,
@@ -1172,10 +1173,10 @@ function createStyles(Colors: ColorTokens, isDark: boolean) {
       fontWeight: "600",
     },
     channelPostCard: {
-      backgroundColor: isDark ? "#0F172A" : "#FFFFFF",
+      backgroundColor: Colors.campusGlass.cardFill,
       borderRadius: 16,
       borderWidth: 1.2,
-      borderColor: isDark ? "#1E293B" : "rgba(15, 23, 42, 0.08)",
+      borderColor: Colors.campusGlass.cardBorder,
       padding: 16,
     },
     postHeaderRow: {
@@ -1232,7 +1233,7 @@ function createStyles(Colors: ColorTokens, isDark: boolean) {
       justifyContent: "space-between",
       paddingTop: 8,
       borderTopWidth: 1,
-      borderTopColor: isDark ? "#1E293B" : "rgba(15, 23, 42, 0.05)",
+      borderTopColor: Colors.campusGlass.cardBorder,
     },
     postFooterLeft: {
       flexDirection: "row",
@@ -1259,10 +1260,10 @@ function createStyles(Colors: ColorTokens, isDark: boolean) {
       gap: 12,
     },
     achievementCard: {
-      backgroundColor: isDark ? "#0F172A" : "#FFFFFF",
+      backgroundColor: Colors.campusGlass.cardFill,
       borderRadius: 16,
       borderWidth: 1.2,
-      borderColor: isDark ? "#1E293B" : "rgba(15, 23, 42, 0.08)",
+      borderColor: Colors.campusGlass.cardBorder,
       padding: 16,
     },
     achievementBadgePill: {
@@ -1307,10 +1308,10 @@ function createStyles(Colors: ColorTokens, isDark: boolean) {
     searchBarWrap: {
       flexDirection: "row",
       alignItems: "center",
-      backgroundColor: isDark ? "#0F172A" : "#FFFFFF",
+      backgroundColor: Colors.campusGlass.cardFill,
       borderRadius: 12,
       borderWidth: 1,
-      borderColor: isDark ? "#1E293B" : "rgba(15, 23, 42, 0.08)",
+      borderColor: Colors.campusGlass.cardBorder,
       paddingHorizontal: 12,
       height: 42,
       gap: 8,
@@ -1331,7 +1332,7 @@ function createStyles(Colors: ColorTokens, isDark: boolean) {
       paddingHorizontal: 12,
       paddingVertical: 5,
       borderRadius: 14,
-      backgroundColor: isDark ? "#0F172A" : "#F1F5F9",
+      backgroundColor: Colors.background.pillInactive,
     },
     filterPillActive: {
       backgroundColor: "#2563EB",
@@ -1348,11 +1349,11 @@ function createStyles(Colors: ColorTokens, isDark: boolean) {
     memberRowCard: {
       flexDirection: "row",
       alignItems: "center",
-      backgroundColor: isDark ? "#0F172A" : "#FFFFFF",
+      backgroundColor: Colors.campusGlass.cardFill,
       borderRadius: 14,
       padding: 12,
       borderWidth: 1,
-      borderColor: isDark ? "#1E293B" : "rgba(15, 23, 42, 0.08)",
+      borderColor: Colors.campusGlass.cardBorder,
       gap: 10,
     },
     memberAvatarCircle: {
@@ -1417,11 +1418,11 @@ function createStyles(Colors: ColorTokens, isDark: boolean) {
     creationCard: {
       width: "100%",
       maxWidth: 380,
-      backgroundColor: isDark ? "#0F172A" : "#FFFFFF",
+      backgroundColor: Colors.campusGlass.dialogFill,
       borderRadius: 20,
       padding: 20,
       borderWidth: 1.2,
-      borderColor: isDark ? "#1E293B" : "rgba(15, 23, 42, 0.1)",
+      borderColor: Colors.campusGlass.cardBorder,
     },
     creationTitle: {
       fontFamily: Typography.bold,
@@ -1432,10 +1433,10 @@ function createStyles(Colors: ColorTokens, isDark: boolean) {
       textAlign: "center",
     },
     creationInput: {
-      backgroundColor: isDark ? "#1E293B" : "#F8FAFC",
+      backgroundColor: Colors.background.input,
       borderRadius: 12,
       borderWidth: 1,
-      borderColor: isDark ? "#334155" : "rgba(15, 23, 42, 0.1)",
+      borderColor: Colors.campusGlass.cardBorder,
       paddingHorizontal: 12,
       height: 44,
       fontFamily: Typography.regular,

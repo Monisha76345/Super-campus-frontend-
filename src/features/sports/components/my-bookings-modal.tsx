@@ -9,6 +9,7 @@ import {
   View,
 } from 'react-native';
 
+import { GlowBackground } from '@/components/ui';
 import { ColorTokens } from '@/constants/colors';
 import { useAppTheme } from '@/theme/app-theme';
 
@@ -34,6 +35,7 @@ export function MyBookingsModal({
   return (
     <Modal visible={visible} animationType="slide" onRequestClose={onClose}>
       <View style={styles.container}>
+        <GlowBackground />
         <View style={styles.topBar}>
           <Pressable onPress={onClose} style={styles.backBtn} hitSlop={10}>
             <Ionicons name="arrow-back" size={24} color={Colors.text.primary} />
@@ -137,7 +139,7 @@ function createStyles(Colors: ColorTokens, isDark: boolean) {
   return StyleSheet.create({
     container: {
       flex: 1,
-      backgroundColor: Colors.background.canvas,
+      backgroundColor: Colors.campusGlass.canvas,
       paddingTop: 54,
       paddingHorizontal: 16,
     },

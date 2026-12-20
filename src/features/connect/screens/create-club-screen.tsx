@@ -332,7 +332,7 @@ function createStyles(Colors: ColorTokens, isDark: boolean) {
     },
     container: {
       flex: 1,
-      backgroundColor: Colors.background.canvas,
+      backgroundColor: 'transparent',
     },
     header: {
       paddingHorizontal: 16,
@@ -497,9 +497,9 @@ function createStyles(Colors: ColorTokens, isDark: boolean) {
       color: '#38BDF8',
     },
     achievementCard: {
-      backgroundColor: isDark ? '#1E293B' : '#F8FAFC',
+      backgroundColor: Colors.background.input,
       borderWidth: 1,
-      borderColor: isDark ? '#334155' : 'rgba(15, 23, 42, 0.08)',
+      borderColor: Colors.campusGlass.cardBorder,
       borderRadius: 12,
       padding: 12,
       marginBottom: 8,
@@ -544,7 +544,7 @@ function createStyles(Colors: ColorTokens, isDark: boolean) {
       lineHeight: 16,
     },
     addAchieveForm: {
-      backgroundColor: isDark ? '#0F172A' : '#F1F5F9',
+      backgroundColor: Colors.background.pillInactive,
       borderWidth: 1,
       borderColor: isDark ? 'rgba(56, 189, 248, 0.3)' : 'rgba(37, 99, 235, 0.2)',
       borderRadius: 12,
@@ -565,7 +565,7 @@ function createStyles(Colors: ColorTokens, isDark: boolean) {
       marginBottom: 6,
     },
     badgeOptionPill: {
-      backgroundColor: isDark ? '#1E293B' : '#FFFFFF',
+      backgroundColor: Colors.background.input,
       borderWidth: 1,
       borderColor: Colors.border.subtle,
       borderRadius: 8,

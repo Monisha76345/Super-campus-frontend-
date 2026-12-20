@@ -1,19 +1,19 @@
 import { Ionicons } from '@expo/vector-icons';
-import React, { useMemo } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
+
+import type { ColorTokens } from '@/constants/colors';
 import { Typography } from '@/constants/fonts';
-import { ColorTokens } from '@/constants/colors';
-import { useAppTheme } from '@/theme/app-theme';
+import { FEED_GLASS } from '@/features/community/constants/feed-glass.constants';
+import { useColors, useThemedStyles } from '@/theme/app-theme';
 
 export function CampusPollsCard() {
-  const { scheme, colors: Colors } = useAppTheme();
-  const isDark = scheme === 'dark';
-  const styles = useMemo(() => createStyles(Colors, isDark), [Colors, isDark]);
+  const styles = useThemedStyles(createStyles);
+  const glass = useColors().campusGlass;
 
   return (
     <View style={styles.card}>
       <View style={styles.iconContainer}>
-        <Ionicons name="stats-chart" size={18} color={isDark ? '#94A3B8' : Colors.primary.main} />
+        <Ionicons name="stats-chart" size={18} color={glass.iconTint} />
       </View>
       <Text style={styles.title}>Campus polls</Text>
       <Text style={styles.subtitle}>Polls and voting are not available yet.</Text>
@@ -21,46 +21,43 @@ export function CampusPollsCard() {
   );
 }
 
-function createStyles(Colors: ColorTokens, isDark: boolean) {
+function createStyles(colors: ColorTokens) {
+  const glass = colors.campusGlass;
   return StyleSheet.create({
     card: {
-      backgroundColor: isDark ? '#0F172A' : '#FFFFFF',
-      borderRadius: 20,
-      borderWidth: 1.2,
-      borderColor: isDark ? '#1E293B' : 'rgba(15, 23, 42, 0.08)',
+      overflow: 'hidden',
+      borderRadius: FEED_GLASS.cardRadius,
+      borderWidth: 1,
+      borderColor: glass.cardBorder,
       padding: 20,
-      marginHorizontal: 16,
-      marginBottom: 24,
+      marginHorizontal: 12,
+      marginBottom: 12,
       alignItems: 'center',
       justifyContent: 'center',
-      shadowColor: isDark ? '#000' : 'rgba(0,0,0,0.06)',
-      shadowOffset: { width: 0, height: 4 },
-      shadowOpacity: isDark ? 0.25 : 0.08,
-      shadowRadius: 10,
-      elevation: 3,
+      backgroundColor: glass.cardFill,
     },
     iconContainer: {
-      width: 36,
-      height: 36,
-      borderRadius: 10,
-      backgroundColor: isDark ? '#1E293B' : '#F1F5F9',
+      width: 40,
+      height: 40,
+      borderRadius: 12,
+      backgroundColor: glass.iconTileFill,
+      borderWidth: 1,
+      borderColor: glass.iconTileBorder,
       alignItems: 'center',
       justifyContent: 'center',
       marginBottom: 10,
     },
     title: {
       fontFamily: Typography.bold,
-      fontSize: 14,
-      fontWeight: '700',
-      color: Colors.text.primary,
+      fontSize: 15,
+      color: glass.textPrimary,
       marginBottom: 4,
     },
     subtitle: {
       fontFamily: Typography.regular,
-      fontSize: 11.5,
-      color: Colors.text.secondary,
+      fontSize: 12,
+      color: glass.textSecondary,
       textAlign: 'center',
     },
   });
 }
-

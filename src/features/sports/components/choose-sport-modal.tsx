@@ -17,8 +17,9 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { useAppAlert } from '@/components/ui';
+import { GlowBackground, useAppAlert } from '@/components/ui';
 import type { ColorTokens } from '@/constants/colors';
+import { CenteredDialog } from '@/constants/theme';
 import { useAuthSession } from '@/features/auth';
 import { type SearchUser, useUserSearch } from '@/features/chat';
 import { errorMessage } from '@/lib/api/error-message';
@@ -292,8 +293,9 @@ export function ChooseSportModal({
   };
 
   return (
-    <Modal visible={visible} animationType="slide" onRequestClose={onClose}>
+    <Modal visible={visible} animationType="fade" onRequestClose={onClose}>
       <View style={[styles.container, { paddingTop: insets.top + 8 }]}>
+        <GlowBackground />
         <StatusBar style="light" />
 
         {/* Top Bar matching Screenshot 5 */}
@@ -379,7 +381,7 @@ export function ChooseSportModal({
           <Modal
             visible={Boolean(activeFacility)}
             transparent
-            animationType="slide"
+            animationType="fade"
             onRequestClose={() => setActiveFacility(null)}
           >
             <View style={styles.drawerOverlay}>
@@ -771,7 +773,7 @@ function createStyles(Colors: ColorTokens, isDark: boolean) {
   return StyleSheet.create({
     container: {
       flex: 1,
-      backgroundColor: Colors.background.canvas,
+      backgroundColor: Colors.campusGlass.canvas,
       paddingTop: 54,
       paddingHorizontal: 16,
     },
@@ -943,12 +945,12 @@ function createStyles(Colors: ColorTokens, isDark: boolean) {
     drawerOverlay: {
       flex: 1,
       backgroundColor: 'rgba(0,0,0,0.75)',
-      justifyContent: 'flex-end',
+      justifyContent: 'center',
+      paddingHorizontal: CenteredDialog.screenInset,
     },
     drawerContent: {
-      backgroundColor: Colors.background.surface,
-      borderTopLeftRadius: 28,
-      borderTopRightRadius: 28,
+      backgroundColor: Colors.campusGlass.dialogFill,
+      borderRadius: 28,
       paddingHorizontal: 20,
       paddingTop: 20,
       maxHeight: '88%',
@@ -968,7 +970,7 @@ function createStyles(Colors: ColorTokens, isDark: boolean) {
     drawerFooter: {
       flexShrink: 0,
       paddingTop: 10,
-      borderTopWidth: 1,
+      borderWidth: 1,
       borderTopColor: Colors.border.subtle,
       backgroundColor: Colors.background.surface,
     },

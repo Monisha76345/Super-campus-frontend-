@@ -13,14 +13,15 @@ import { CreateEventScreen } from '@/features/connect/screens/create-event-scree
 import { CreateOpportunityScreen } from '@/features/connect/screens/create-opportunity-screen';
 import { MemberProfileScreen } from '@/features/connect/screens/member-profile-screen';
 import type {
-  ConnectMember,
-  ConnectTab,
-  ConnectViewMode,
-  OpportunityType,
+    ConnectMember,
+    ConnectTab,
+    ConnectViewMode,
+    OpportunityType,
 } from '@/features/connect/types/connect.types';
+import { GlowBackground } from '@/components/ui';
 import { AppBottomTabs } from '@/layouts';
 import { openTab } from '@/lib/navigation/app-navigation';
-import { useAppTheme } from '@/theme/app-theme';
+import { GlassColorScope, useAppTheme } from '@/theme/app-theme';
 
 const opportunityTab = (type: OpportunityType): ConnectTab => (type === 'INTERNSHIP' ? 'internships' : 'jobs');
 
@@ -68,62 +69,65 @@ export function ConnectHubScreen() {
 
   return (
     <View style={{ flex: 1, backgroundColor: Colors.background.canvas }}>
-      {mode === 'hub' && (
-        <ConnectHomeScreen
-          campusName={campusName}
-          onOpenNotifications={() => router.push('/notifications')}
-          onSelectCategory={(tab) => transitionTo('feed', tab)}
-          onOpenClubsFeed={() => transitionTo('feed', 'clubs')}
-          onOpenEventsFeed={() => transitionTo('feed', 'events')}
-          onViewMemberProfile={handleViewMemberProfile}
-        />
-      )}
+      <GlowBackground />
+      <GlassColorScope>
+        {mode === 'hub' && (
+          <ConnectHomeScreen
+            campusName={campusName}
+            onOpenNotifications={() => router.push('/notifications')}
+            onSelectCategory={(tab) => transitionTo('feed', tab)}
+            onOpenClubsFeed={() => transitionTo('feed', 'clubs')}
+            onOpenEventsFeed={() => transitionTo('feed', 'events')}
+            onViewMemberProfile={handleViewMemberProfile}
+          />
+        )}
 
-      {mode === 'directory' && (
-        <ConnectDirectoryScreen onBack={() => transitionTo('hub')} onViewMemberProfile={handleViewMemberProfile} />
-      )}
+        {mode === 'directory' && (
+          <ConnectDirectoryScreen onBack={() => transitionTo('hub')} onViewMemberProfile={handleViewMemberProfile} />
+        )}
 
-      {mode === 'feed' && (
-        <ConnectFeedScreen
-          campusName={campusName}
-          initialTab={selectedFeedTab}
-          onBack={() => transitionTo('hub')}
-          onOpenCreateEvent={() => transitionTo('create_event')}
-          onOpenCreateClub={() => transitionTo('create_club')}
-          onOpenCreateOpportunity={handleOpenCreateOpportunity}
-        />
-      )}
+        {mode === 'feed' && (
+          <ConnectFeedScreen
+            campusName={campusName}
+            initialTab={selectedFeedTab}
+            onBack={() => transitionTo('hub')}
+            onOpenCreateEvent={() => transitionTo('create_event')}
+            onOpenCreateClub={() => transitionTo('create_club')}
+            onOpenCreateOpportunity={handleOpenCreateOpportunity}
+          />
+        )}
 
-      {mode === 'create_event' && (
-        <CreateEventScreen
-          campusName={campusName}
-          onBack={() => transitionTo('feed', 'events')}
-          onEventCreated={() => transitionTo('feed', 'events')}
-        />
-      )}
+        {mode === 'create_event' && (
+          <CreateEventScreen
+            campusName={campusName}
+            onBack={() => transitionTo('feed', 'events')}
+            onEventCreated={() => transitionTo('feed', 'events')}
+          />
+        )}
 
-      {mode === 'create_club' && (
-        <CreateClubScreen
-          campusName={campusName}
-          onBack={() => transitionTo('feed', 'clubs')}
-          onClubCreated={() => transitionTo('feed', 'clubs')}
-        />
-      )}
+        {mode === 'create_club' && (
+          <CreateClubScreen
+            campusName={campusName}
+            onBack={() => transitionTo('feed', 'clubs')}
+            onClubCreated={() => transitionTo('feed', 'clubs')}
+          />
+        )}
 
-      {mode === 'create_opportunity' && (
-        <CreateOpportunityScreen
-          campusName={campusName}
-          type={opportunityType}
-          onBack={() => transitionTo('feed', opportunityTab(opportunityType))}
-          onOpportunityCreated={() => transitionTo('feed', opportunityTab(opportunityType))}
-        />
-      )}
+        {mode === 'create_opportunity' && (
+          <CreateOpportunityScreen
+            campusName={campusName}
+            type={opportunityType}
+            onBack={() => transitionTo('feed', opportunityTab(opportunityType))}
+            onOpportunityCreated={() => transitionTo('feed', opportunityTab(opportunityType))}
+          />
+        )}
 
-      {mode === 'member_profile' && selectedMember && (
-        <MemberProfileScreen member={selectedMember} onBack={() => transitionTo(previousMode)} />
-      )}
+        {mode === 'member_profile' && selectedMember && (
+          <MemberProfileScreen member={selectedMember} onBack={() => transitionTo(previousMode)} />
+        )}
 
-      {showTabs && <AppBottomTabs activeTab="connect" onTabChange={(tab) => openTab(router, tab)} />}
+        {showTabs && <AppBottomTabs activeTab="connect" onTabChange={(tab) => openTab(router, tab)} />}
+      </GlassColorScope>
     </View>
   );
 }

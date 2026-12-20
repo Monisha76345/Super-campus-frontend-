@@ -254,7 +254,7 @@ function createStyles(Colors: ColorTokens, isDark: boolean) {
       padding: 16,
     },
     cardContainer: {
-      backgroundColor: Colors.background.surface,
+      backgroundColor: Colors.campusGlass.dialogFill,
       borderRadius: 24,
       borderWidth: 1,
       borderColor: Colors.border.subtle,

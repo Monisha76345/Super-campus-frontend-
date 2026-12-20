@@ -1,11 +1,15 @@
 import { Ionicons } from '@expo/vector-icons';
+import { LinearGradient } from 'expo-linear-gradient';
 import { useRouter } from 'expo-router';
+import { StatusBar } from 'expo-status-bar';
 import { useMemo, useState } from 'react';
-import { ActivityIndicator, FlatList, Modal, Pressable, RefreshControl, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, FlatList, Pressable, RefreshControl, StyleSheet, Text, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { notifyVideoFeedScrolled, pauseAllVideos, useAppAlert } from '@/components/ui';
+import { GlassSheet, notifyVideoFeedScrolled, pauseAllVideos, useAppAlert } from '@/components/ui';
 import type { ColorTokens } from '@/constants/colors';
 import { Typography } from '@/constants/fonts';
+import { FloatingTabBar, GlassSheetLayout } from '@/constants/theme';
 import { isAdminRole, useAuthSession } from '@/features/auth';
 import { CampusPollsCard } from '@/features/community/components/campus-polls-card';
 import { CommentsModal } from '@/features/community/components/comments-modal';
@@ -17,6 +21,8 @@ import { PostComposer } from '@/features/community/components/post-composer';
 import { SharePostModal } from '@/features/community/components/share-post-modal';
 import { SubmissionsBanner } from '@/features/community/components/submissions-banner';
 import { SubmissionsModal } from '@/features/community/components/submissions-modal';
+import { FeedGlassDialog } from '@/features/community/components/feed-glass-dialog';
+import { FEED_GLASS, FEED_GRADIENT_LOCATIONS } from '@/features/community/constants/feed-glass.constants';
 import { useCommunityActions } from '@/features/community/hooks/use-community-actions';
 import { useCommunityFeed, useMySubmissions } from '@/features/community/hooks/use-community-feed';
 import { createPostFormSchema } from '@/features/community/schemas/community.schema';
@@ -34,8 +40,14 @@ export function DiscoverFeedScreen() {
   const router = useRouter();
   const { scheme, colors: Colors } = useAppTheme();
   const isDark = scheme === 'dark';
-  const styles = useMemo(() => createStyles(Colors, isDark), [Colors, isDark]);
+  const glass = Colors.campusGlass;
+  const styles = useMemo(() => createStyles(Colors), [Colors]);
   const { showAlert } = useAppAlert();
+  const insets = useSafeAreaInsets();
+  const tabBarTop =
+    Math.max(insets.bottom, FloatingTabBar.minBottomInset) + FloatingTabBar.bottomGap + FloatingTabBar.height;
+  const fabBottom = tabBarTop + FEED_GLASS.fabTabBarGap;
+  const listBottomPadding = fabBottom + FEED_GLASS.listFabClearance;
 
   const { user } = useAuthSession();
   const campusName = user?.campusName || DEFAULT_CAMPUS_NAME;
@@ -170,7 +182,14 @@ export function DiscoverFeedScreen() {
 
   return (
     <View style={styles.container}>
-      {/* Feed Top Header Bar */}
+      <StatusBar style={isDark ? 'light' : 'dark'} />
+      <LinearGradient
+        colors={glass.gradient}
+        locations={FEED_GRADIENT_LOCATIONS}
+        style={StyleSheet.absoluteFill}
+        pointerEvents="none"
+      />
+
       <FeedHeader
         campusName={campusName}
         isRefreshing={refreshing}
@@ -180,123 +199,140 @@ export function DiscoverFeedScreen() {
         onConnectPress={() => router.push('/connect')}
       />
 
-      <FlatList
-        data={feed.isLoading ? [] : posts}
-        keyExtractor={(post) => post.id}
-        renderItem={({ item: post }) => (
-          <PostCard
-            post={post}
-            currentUserId={user?.id}
-            isAdmin={isAdmin}
-            onLike={handleToggleLike}
-            onCommentPress={handleOpenComments}
-            onSharePress={handleOpenShare}
-            onDeletePress={handleDeletePost}
-            onImagePress={handleOpenImageViewer}
+      <GlassSheet style={styles.sheet} contentStyle={styles.sheetBody}>
+        <FlatList
+          data={feed.isLoading ? [] : posts}
+          keyExtractor={(post) => post.id}
+          renderItem={({ item: post }) => (
+            <PostCard
+              post={post}
+              currentUserId={user?.id}
+              isAdmin={isAdmin}
+              onLike={handleToggleLike}
+              onCommentPress={handleOpenComments}
+              onSharePress={handleOpenShare}
+              onDeletePress={handleDeletePost}
+              onImagePress={handleOpenImageViewer}
+            />
+          )}
+          showsVerticalScrollIndicator={false}
+          contentContainerStyle={[styles.scrollContent, { paddingBottom: listBottomPadding }]}
+          onScroll={notifyVideoFeedScrolled}
+          onScrollBeginDrag={notifyVideoFeedScrolled}
+          onScrollEndDrag={notifyVideoFeedScrolled}
+          onMomentumScrollEnd={notifyVideoFeedScrolled}
+          scrollEventThrottle={32}
+          refreshControl={
+            <RefreshControl
+              refreshing={refreshing}
+              onRefresh={onRefresh}
+              tintColor={glass.accent}
+              colors={[glass.accent]}
+            />
+          }
+          ListHeaderComponent={
+            <>
+          <FeedFilterTabs
+            selectedFilter={selectedFilter}
+            onSelectFilter={setSelectedFilter}
           />
-        )}
-        showsVerticalScrollIndicator={false}
-        contentContainerStyle={styles.scrollContent}
-        onScroll={notifyVideoFeedScrolled}
-        onScrollBeginDrag={notifyVideoFeedScrolled}
-        onScrollEndDrag={notifyVideoFeedScrolled}
-        onMomentumScrollEnd={notifyVideoFeedScrolled}
-        scrollEventThrottle={32}
-        refreshControl={
-          <RefreshControl
-            refreshing={refreshing}
-            onRefresh={onRefresh}
-            tintColor={Colors.primary.cyan}
-            colors={[Colors.primary.cyan]}
-          />
-        }
-        ListHeaderComponent={
-          <>
-        {/* Filter Pills: Campus / Following / Clubs */}
-        <FeedFilterTabs
-          selectedFilter={selectedFilter}
-          onSelectFilter={setSelectedFilter}
-        />
 
-        {/* Collapsed "Share with campus" trigger bar with '+' Icon */}
-        <View style={styles.shareBarCard}>
-          <View style={styles.shareBarAvatar}>
-            <Text style={styles.shareBarAvatarText}>{userInitial.toUpperCase()}</Text>
+          <View style={styles.shareBarCard}>
+            <View style={styles.shareBarAvatar}>
+              <Text style={styles.shareBarAvatarText}>{userInitial.toUpperCase()}</Text>
+            </View>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Create post"
+              onPress={handleOpenComposer}
+              style={styles.shareBarInputMock}>
+              <Text style={styles.shareBarPlaceholder}>Share with your campus...</Text>
+            </Pressable>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Create post"
+              onPress={handleOpenComposer}
+              style={({ pressed }) => [styles.shareBarPlusBtn, pressed && styles.pressedFade]}
+              hitSlop={8}>
+              <LinearGradient
+                colors={glass.buttonGradient}
+                start={{ x: 0, y: 0 }}
+                end={{ x: 1, y: 1 }}
+                style={StyleSheet.absoluteFill}
+                pointerEvents="none"
+              />
+              <Ionicons name="add" size={20} color={glass.onButton} />
+            </Pressable>
           </View>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Create post"
-            onPress={handleOpenComposer}
-            style={styles.shareBarInputMock}>
-            <Text style={styles.shareBarPlaceholder}>Share with your campus...</Text>
-          </Pressable>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Create post"
-            onPress={handleOpenComposer}
-            style={({ pressed }) => [styles.shareBarPlusBtn, pressed && styles.pressedFade]}
-            hitSlop={8}>
-            <Ionicons name="add" size={20} color={Colors.text.onBrand} />
-          </Pressable>
-        </View>
 
-        {/* My Submissions Counter Banner */}
-        <SubmissionsBanner
-          count={submissions?.pendingCount || 0}
-          onPressView={() => {
-            pauseAllVideos();
-            setShowSubmissionsModal(true);
-          }}
+          {/* My Submissions Counter Banner */}
+          <SubmissionsBanner
+            count={submissions?.pendingCount || 0}
+            onPressView={() => {
+              pauseAllVideos();
+              setShowSubmissionsModal(true);
+            }}
+          />
+
+            </>
+          }
+          ListEmptyComponent={
+            feed.isLoading ? (
+              <View style={styles.centerBox}>
+                <ActivityIndicator size="large" color={glass.accent} />
+              </View>
+            ) : (
+              <View style={styles.emptyFeedBox}>
+                <View style={styles.emptyIconTile}>
+                  <Ionicons
+                    name={feed.error ? 'cloud-offline-outline' : 'newspaper-outline'}
+                    size={22}
+                    color={glass.iconTint}
+                  />
+                </View>
+                <Text style={styles.emptyTitle}>{feed.error ? 'Could not load the feed' : emptyTitle}</Text>
+                <Text style={styles.emptySubtitle}>{feed.error ?? emptySubtitle}</Text>
+                {feed.error ? (
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel="Try again"
+                    onPress={onRefresh}
+                    hitSlop={8}
+                    style={({ pressed }) => [styles.retryButton, pressed && styles.pressedFade]}>
+                    <Text style={styles.retryText}>Try again</Text>
+                  </Pressable>
+                ) : null}
+              </View>
+            )
+          }
+          ListFooterComponent={<CampusPollsCard />}
         />
+      </GlassSheet>
 
-          </>
-        }
-        ListEmptyComponent={
-          feed.isLoading ? (
-            <View style={styles.centerBox}>
-              <ActivityIndicator size="large" color={Colors.primary.cyan} />
-            </View>
-          ) : (
-            <View style={styles.emptyFeedBox}>
-              <Text style={styles.emptyTitle}>{feed.error ? 'Could not load the feed' : emptyTitle}</Text>
-              <Text style={styles.emptySubtitle}>{feed.error ?? emptySubtitle}</Text>
-              {feed.error ? (
-                <Pressable accessibilityRole="button" onPress={onRefresh} hitSlop={8}>
-                  <Text style={styles.emptyTitle}>Try again</Text>
-                </Pressable>
-              ) : null}
-            </View>
-          )
-        }
-        ListFooterComponent={<CampusPollsCard />}
-      />
-
-      {/* Floating Action Button (FAB) '+' */}
       <Pressable
+        accessibilityRole="button"
+        accessibilityLabel="Create post"
         onPress={handleOpenComposer}
-        style={({ pressed }) => [
-          styles.fabButton,
-          pressed && styles.fabPressed,
-        ]}>
-        <Ionicons name="add" size={28} color={Colors.text.onBrand} />
+        style={({ pressed }) => [styles.fabButton, { bottom: fabBottom }, pressed && styles.fabPressed]}>
+        <LinearGradient
+          colors={glass.buttonGradient}
+          start={{ x: 0, y: 0 }}
+          end={{ x: 1, y: 1 }}
+          style={StyleSheet.absoluteFill}
+          pointerEvents="none"
+        />
+        <Ionicons name="add" size={28} color={glass.onButton} />
       </Pressable>
 
-      {/* Post Composer Sheet / Modal */}
       {showComposerModal && (
-      <Modal
-        visible
-        animationType="slide"
-        presentationStyle="pageSheet"
-        onRequestClose={() => setShowComposerModal(false)}>
-        <View style={[styles.composerModalContainer, { backgroundColor: Colors.background.canvas }]}>
+        <FeedGlassDialog visible onClose={() => setShowComposerModal(false)}>
           <PostComposer
             userInitial={userInitial}
             isSubmitting={isSubmittingPost}
             onClose={() => setShowComposerModal(false)}
             onSubmit={handleCreatePost}
           />
-        </View>
-      </Modal>
+        </FeedGlassDialog>
       )}
 
       {/* Share Post Modal */}
@@ -342,7 +378,8 @@ export function DiscoverFeedScreen() {
   );
 }
 
-function createStyles(Colors: ColorTokens, isDark: boolean) {
+function createStyles(Colors: ColorTokens) {
+  const glass = Colors.campusGlass;
   return StyleSheet.create({
     pressedFade: {
       opacity: 0.75,
@@ -352,42 +389,48 @@ function createStyles(Colors: ColorTokens, isDark: boolean) {
     },
     container: {
       flex: 1,
-      backgroundColor: Colors.background.canvas,
+      backgroundColor: glass.canvas,
+    },
+    sheet: {
+      flex: 1,
+    },
+    sheetBody: {
+      flex: 1,
+      paddingTop: 0,
+      paddingHorizontal: 0,
+      paddingBottom: 0,
     },
     scrollContent: {
-      paddingBottom: 130, // Clearance for floating bottom bar and FAB
+      paddingTop: GlassSheetLayout.paddingTop,
     },
     shareBarCard: {
       flexDirection: 'row',
       alignItems: 'center',
       gap: 10,
-      backgroundColor: isDark ? '#0F172A' : '#FFFFFF',
-      borderRadius: 16,
-      borderWidth: 1.2,
-      borderColor: isDark ? '#1E293B' : 'rgba(15, 23, 42, 0.08)',
-      paddingHorizontal: 14,
+      overflow: 'hidden',
+      borderRadius: FEED_GLASS.chipRadius,
+      borderWidth: 1,
+      borderColor: glass.cardBorder,
+      paddingHorizontal: 12,
       paddingVertical: 10,
-      marginHorizontal: 16,
-      marginBottom: 14,
-      shadowColor: isDark ? '#000' : 'rgba(0,0,0,0.06)',
-      shadowOffset: { width: 0, height: 3 },
-      shadowOpacity: isDark ? 0.2 : 0.06,
-      shadowRadius: 6,
-      elevation: 2,
+      marginHorizontal: 12,
+      marginBottom: 12,
+      backgroundColor: glass.cardFill,
     },
     shareBarAvatar: {
-      width: 32,
-      height: 32,
-      borderRadius: 16,
-      backgroundColor: isDark ? '#0E7490' : Colors.primary.main,
+      width: 34,
+      height: 34,
+      borderRadius: 17,
+      backgroundColor: glass.avatarFill,
+      borderWidth: 1.5,
+      borderColor: glass.avatarBorder,
       alignItems: 'center',
       justifyContent: 'center',
     },
     shareBarAvatarText: {
       fontFamily: Typography.bold,
       fontSize: 13,
-      fontWeight: '800',
-      color: '#FFFFFF',
+      color: glass.avatarText,
     },
     shareBarInputMock: {
       flex: 1,
@@ -396,36 +439,27 @@ function createStyles(Colors: ColorTokens, isDark: boolean) {
     shareBarPlaceholder: {
       fontFamily: Typography.regular,
       fontSize: 13.5,
-      color: isDark ? '#64748B' : '#94A3B8',
+      color: glass.textMuted,
     },
     shareBarPlusBtn: {
-      width: 30,
-      height: 30,
-      borderRadius: 15,
-      backgroundColor: '#2563EB',
+      width: 32,
+      height: 32,
+      borderRadius: 16,
+      overflow: 'hidden',
       alignItems: 'center',
       justifyContent: 'center',
     },
     fabButton: {
       position: 'absolute',
-      right: 20,
-      bottom: 90,
+      right: 22,
       width: 54,
       height: 54,
       borderRadius: 27,
-      backgroundColor: '#2563EB',
+      overflow: 'hidden',
       alignItems: 'center',
       justifyContent: 'center',
-      shadowColor: '#2563EB',
-      shadowOffset: { width: 0, height: 4 },
-      shadowOpacity: 0.45,
-      shadowRadius: 10,
-      elevation: 6,
+      boxShadow: glass.shadowFab,
       zIndex: 40,
-    },
-    composerModalContainer: {
-      flex: 1,
-      paddingTop: 20,
     },
     centerBox: {
       paddingVertical: 50,
@@ -433,21 +467,49 @@ function createStyles(Colors: ColorTokens, isDark: boolean) {
       justifyContent: 'center',
     },
     emptyFeedBox: {
-      paddingVertical: 40,
+      paddingVertical: 32,
       paddingHorizontal: 24,
       alignItems: 'center',
       justifyContent: 'center',
     },
+    emptyIconTile: {
+      width: 44,
+      height: 44,
+      borderRadius: 14,
+      backgroundColor: glass.iconTileFill,
+      borderWidth: 1,
+      borderColor: glass.iconTileBorder,
+      alignItems: 'center',
+      justifyContent: 'center',
+      marginBottom: 12,
+    },
     emptyTitle: {
+      fontFamily: Typography.bold,
       fontSize: 16,
-      fontWeight: '700',
-      color: Colors.text.primary,
+      color: glass.textPrimary,
       marginBottom: 4,
+      textAlign: 'center',
     },
     emptySubtitle: {
+      fontFamily: Typography.regular,
       fontSize: 13,
-      color: Colors.text.secondary,
+      lineHeight: 19,
+      color: glass.textSecondary,
       textAlign: 'center',
+    },
+    retryButton: {
+      marginTop: 14,
+      paddingHorizontal: 18,
+      paddingVertical: 9,
+      borderRadius: FEED_GLASS.chipRadius,
+      backgroundColor: glass.chipActiveFill,
+      borderWidth: 1,
+      borderColor: glass.chipActiveBorder,
+    },
+    retryText: {
+      fontFamily: Typography.semiBold,
+      fontSize: 13,
+      color: glass.chipActiveText,
     },
   });
 }

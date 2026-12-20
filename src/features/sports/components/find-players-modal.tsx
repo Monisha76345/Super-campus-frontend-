@@ -13,7 +13,7 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { useAppAlert } from '@/components/ui';
+import { GlowBackground, useAppAlert } from '@/components/ui';
 import type { ColorTokens } from '@/constants/colors';
 import { errorMessage } from '@/lib/api/error-message';
 import { firstIssueMessage } from '@/lib/validation/field-errors';
@@ -72,6 +72,7 @@ export function FindPlayersModal({
   return (
     <Modal visible={visible} animationType="slide" onRequestClose={onClose}>
       <View style={[styles.container, { paddingTop: insets.top + 8 }]}>
+        <GlowBackground />
         <StatusBar style="light" />
         {/* Top Bar matching Screenshot 3 */}
         <View style={styles.topBar}>
@@ -215,7 +216,7 @@ function createStyles(Colors: ColorTokens, isDark: boolean) {
   return StyleSheet.create({
     container: {
       flex: 1,
-      backgroundColor: Colors.background.canvas,
+      backgroundColor: Colors.campusGlass.canvas,
       paddingTop: 54,
       paddingHorizontal: 16,
     },

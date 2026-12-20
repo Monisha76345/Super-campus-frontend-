@@ -21,7 +21,7 @@ import type { ColorTokens } from '@/constants/colors';
 import { Typography } from '@/constants/fonts';
 import { errorMessage } from '@/lib/api/error-message';
 import { type FieldErrors, fieldErrors } from '@/lib/validation/field-errors';
-import { useColors } from '@/theme/app-theme';
+import { useAppTheme } from '@/theme/app-theme';
 import { useAuthSession } from '@/features/auth';
 import {
   DEFAULT_OUTPASS_RETURN,
@@ -56,8 +56,8 @@ export function OutpassScreen() {
   const { user } = useAuthSession();
   const isAdmin = user?.role === 'warden' || user?.role === 'superadmin' || user?.role === 'admin';
   const isHostelite = !!user?.hostelite;
-  const Colors = useColors();
-  const styles = useMemo(() => createStyles(Colors), [Colors]);
+  const { colors: Colors, scheme } = useAppTheme();
+  const styles = useMemo(() => createStyles(Colors, scheme === 'light'), [Colors, scheme]);
 
   // Form states
   const [passType, setPassType] = useState<PassType>('OUTPASS');
@@ -1193,8 +1193,7 @@ export function OutpassScreen() {
   );
 }
 
-function createStyles(Colors: ColorTokens) {
-  const light = Colors.background.canvas === '#F4F6FB';
+function createStyles(Colors: ColorTokens, light: boolean) {
   const cardBorder = light ? 'rgba(49, 52, 145, 0.16)' : Colors.border.card;
   const cardShadow = light ? '0px 6px 16px rgba(15, 23, 42, 0.06)' : '0px 10px 24px rgba(0, 0, 0, 0.35)';
 
@@ -1208,7 +1207,7 @@ function createStyles(Colors: ColorTokens) {
     },
     root: {
       flex: 1,
-      backgroundColor: Colors.background.canvas,
+      backgroundColor: 'transparent',
     },
     keyboardView: {
       flex: 1,
@@ -1409,7 +1408,7 @@ function createStyles(Colors: ColorTokens) {
       padding: 20,
     },
     modalContent: {
-      backgroundColor: Colors.background.surface,
+      backgroundColor: Colors.campusGlass.dialogFill,
       borderWidth: 1.5,
       borderColor: cardBorder,
       borderRadius: 20,
@@ -1849,7 +1848,7 @@ function createStyles(Colors: ColorTokens) {
     },
     /* Digital Gate QR Pass Modal Styles */
     qrModalContent: {
-      backgroundColor: Colors.background.surface,
+      backgroundColor: Colors.campusGlass.dialogFill,
       borderWidth: 1.5,
       borderColor: cardBorder,
       borderRadius: 24,
@@ -1970,7 +1969,7 @@ function createStyles(Colors: ColorTokens) {
     },
     /* Rejection Modal */
     rejectModalContent: {
-      backgroundColor: Colors.background.surface,
+      backgroundColor: Colors.campusGlass.dialogFill,
       borderWidth: 1.5,
       borderColor: cardBorder,
       borderRadius: 20,

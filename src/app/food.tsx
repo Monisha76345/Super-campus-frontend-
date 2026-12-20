@@ -5,7 +5,7 @@ import { ScreenContainer } from '@/layouts';
 
 export default function FoodRoute() {
   return (
-    <ScreenContainer scrollable={false}>
+    <ScreenContainer scrollable={false} variant="glass">
       <FoodScreen />
     </ScreenContainer>
   );

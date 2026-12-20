@@ -12,8 +12,9 @@ import {
 import { PostVideoPlayer } from '@/components/ui';
 import type { ColorTokens } from '@/constants/colors';
 import { Typography } from '@/constants/fonts';
+import { FEED_GLASS } from '@/features/community/constants/feed-glass.constants';
 import type { CommunityPost } from '@/features/community/types/community.types';
-import { useAppTheme } from '@/theme/app-theme';
+import { useColors, useThemedStyles } from '@/theme/app-theme';
 
 const DOUBLE_TAP_DELAY_MS = 320;
 const currentTimeMs = () => Date.now();
@@ -39,9 +40,8 @@ export function PostCard({
   onDeletePress,
   onImagePress,
 }: PostCardProps) {
-  const { scheme, colors: Colors } = useAppTheme();
-  const isDark = scheme === 'dark';
-  const styles = useMemo(() => createStyles(Colors, isDark), [Colors, isDark]);
+  const styles = useThemedStyles(createStyles);
+  const glass = useColors().campusGlass;
 
   const [isExpanded, setIsExpanded] = useState(false);
 
@@ -159,7 +159,7 @@ export function PostCard({
             transform: [{ scale: heartScale }],
           },
         ]}>
-        <Ionicons name="heart" size={88} color="#EC4899" />
+        <Ionicons name="heart" size={88} color={glass.like} />
       </Animated.View>
 
       {/* 1. Instagram-Style Header */}
@@ -187,7 +187,7 @@ export function PostCard({
               onPress={() => onDeletePress(post.id)}
               hitSlop={8}
               style={({ pressed }) => [styles.iconBtn, pressed && styles.pressed]}>
-              <Ionicons name="trash-outline" size={17} color="#EF4444" />
+              <Ionicons name="trash-outline" size={17} color={glass.danger} />
             </Pressable>
           )}
         </View>
@@ -243,7 +243,7 @@ export function PostCard({
             <Ionicons
               name={post.isLikedByMe ? 'heart' : 'heart-outline'}
               size={24}
-              color={post.isLikedByMe ? '#EC4899' : isDark ? '#F1F5F9' : '#0F172A'}
+              color={post.isLikedByMe ? glass.like : glass.textPrimary}
             />
           </Pressable>
 
@@ -252,11 +252,7 @@ export function PostCard({
             onPress={() => onCommentPress(post)}
             hitSlop={8}
             style={({ pressed }) => [styles.iconAction, pressed && styles.pressed]}>
-            <Ionicons
-              name="chatbubble-outline"
-              size={22}
-              color={isDark ? '#F1F5F9' : '#0F172A'}
-            />
+            <Ionicons name="chatbubble-outline" size={22} color={glass.textPrimary} />
           </Pressable>
 
           {/* Share */}
@@ -264,11 +260,7 @@ export function PostCard({
             onPress={() => onSharePress?.(post)}
             hitSlop={8}
             style={({ pressed }) => [styles.iconAction, pressed && styles.pressed]}>
-            <Ionicons
-              name="paper-plane-outline"
-              size={22}
-              color={isDark ? '#F1F5F9' : '#0F172A'}
-            />
+            <Ionicons name="paper-plane-outline" size={22} color={glass.textPrimary} />
           </Pressable>
         </View>
 
@@ -309,22 +301,19 @@ export function PostCard({
   );
 }
 
-function createStyles(Colors: ColorTokens, isDark: boolean) {
+function createStyles(colors: ColorTokens) {
+  const glass = colors.campusGlass;
   return StyleSheet.create({
     card: {
-      backgroundColor: isDark ? '#0F172A' : '#FFFFFF',
-      borderRadius: 18,
-      borderWidth: 1.2,
-      borderColor: isDark ? '#1E293B' : 'rgba(15, 23, 42, 0.08)',
+      overflow: 'hidden',
+      borderRadius: FEED_GLASS.cardRadius,
+      borderWidth: 1,
+      borderColor: glass.cardBorder,
       paddingVertical: 14,
       paddingHorizontal: 14,
-      marginHorizontal: 16,
-      marginBottom: 16,
-      shadowColor: isDark ? '#000' : 'rgba(0,0,0,0.06)',
-      shadowOffset: { width: 0, height: 4 },
-      shadowOpacity: isDark ? 0.25 : 0.08,
-      shadowRadius: 10,
-      elevation: 4,
+      marginHorizontal: 12,
+      marginBottom: 14,
+      backgroundColor: glass.cardFill,
       position: 'relative',
     },
     doubleTapHeartContainer: {
@@ -347,17 +336,16 @@ function createStyles(Colors: ColorTokens, isDark: boolean) {
       width: 40,
       height: 40,
       borderRadius: 20,
-      backgroundColor: isDark ? '#083344' : 'rgba(6, 182, 212, 0.12)',
+      backgroundColor: glass.avatarFill,
       borderWidth: 1.5,
-      borderColor: isDark ? '#06B6D4' : '#0891B2',
+      borderColor: glass.avatarBorder,
       alignItems: 'center',
       justifyContent: 'center',
     },
     avatarText: {
       fontFamily: Typography.bold,
       fontSize: 16,
-      color: isDark ? '#38BDF8' : '#0284C7',
-      fontWeight: '700',
+      color: glass.avatarText,
     },
     authorColumn: {
       flex: 1,
@@ -365,13 +353,12 @@ function createStyles(Colors: ColorTokens, isDark: boolean) {
     authorName: {
       fontFamily: Typography.bold,
       fontSize: 14,
-      fontWeight: '700',
-      color: isDark ? '#F8FAFC' : Colors.text.primary,
+      color: glass.textPrimary,
     },
     authorHandleAndDate: {
       fontFamily: Typography.regular,
       fontSize: 11.5,
-      color: isDark ? '#94A3B8' : '#64748B',
+      color: glass.textMuted,
       marginTop: 1,
     },
     headerRight: {
@@ -380,22 +367,23 @@ function createStyles(Colors: ColorTokens, isDark: boolean) {
       gap: 8,
     },
     campusTagPill: {
-      backgroundColor: isDark ? 'rgba(56, 189, 248, 0.12)' : 'rgba(37, 99, 235, 0.08)',
+      backgroundColor: glass.pillFill,
+      borderWidth: 1,
+      borderColor: glass.pillBorder,
       paddingHorizontal: 8,
       paddingVertical: 3,
-      borderRadius: 6,
+      borderRadius: 8,
     },
     campusTagText: {
       fontFamily: Typography.bold,
       fontSize: 10,
-      color: '#38BDF8',
-      fontWeight: '700',
+      color: glass.pillText,
       letterSpacing: 0.5,
     },
     iconBtn: {
       padding: 6,
-      borderRadius: 8,
-      backgroundColor: isDark ? 'rgba(239, 68, 68, 0.12)' : '#FEE2E2',
+      borderRadius: 10,
+      backgroundColor: glass.dangerFill,
     },
     mediaContainer: {
       borderRadius: 14,
@@ -408,7 +396,7 @@ function createStyles(Colors: ColorTokens, isDark: boolean) {
       aspectRatio: 1,
       borderRadius: 14,
       overflow: 'hidden',
-      backgroundColor: isDark ? '#0F172A' : '#F1F5F9',
+      backgroundColor: glass.mediaPlaceholder,
     },
     postImage: {
       width: '100%',
@@ -432,8 +420,7 @@ function createStyles(Colors: ColorTokens, isDark: boolean) {
     likesCountText: {
       fontFamily: Typography.bold,
       fontSize: 13,
-      fontWeight: '700',
-      color: isDark ? '#F1F5F9' : '#0F172A',
+      color: glass.textPrimary,
     },
     captionContainer: {
       marginTop: 2,
@@ -443,18 +430,16 @@ function createStyles(Colors: ColorTokens, isDark: boolean) {
       fontFamily: Typography.regular,
       fontSize: 13.5,
       lineHeight: 20,
-      color: isDark ? '#E2E8F0' : '#1E293B',
+      color: glass.textBody,
     },
     captionAuthor: {
       fontFamily: Typography.bold,
-      fontWeight: '700',
-      color: isDark ? '#F8FAFC' : '#0F172A',
+      color: glass.textPrimary,
     },
     moreButtonText: {
       fontFamily: Typography.bold,
       fontSize: 13,
-      fontWeight: '700',
-      color: '#38BDF8',
+      color: glass.accent,
     },
     viewCommentsLink: {
       marginTop: 2,
@@ -462,7 +447,7 @@ function createStyles(Colors: ColorTokens, isDark: boolean) {
     viewCommentsText: {
       fontFamily: Typography.medium,
       fontSize: 12,
-      color: isDark ? '#64748B' : '#94A3B8',
+      color: glass.textMuted,
     },
     pressed: {
       opacity: 0.7,

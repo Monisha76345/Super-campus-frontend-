@@ -1,16 +1,13 @@
 import { Ionicons } from '@expo/vector-icons';
-import React, { useMemo } from 'react';
-import {
-  Platform,
-  Pressable,
-  StyleSheet,
-  Text,
-  View,
-} from 'react-native';
+import { BlurView } from 'expo-blur';
+import { LinearGradient } from 'expo-linear-gradient';
+import { useMemo } from 'react';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { ColorTokens } from '@/constants/colors';
+import type { ColorTokens } from '@/constants/colors';
 import { Typography } from '@/constants/fonts';
+import { FloatingTabBar } from '@/constants/theme';
 import { useAppTheme } from '@/theme/app-theme';
 import type { TabKey } from '@/types/navigation.types';
 
@@ -28,26 +25,24 @@ type AppBottomTabsProps = {
   onCenterActionPress?: () => void;
 };
 
-export function AppBottomTabs({
-  activeTab,
-  onTabChange,
-}: AppBottomTabsProps) {
-  const { scheme, colors: Colors } = useAppTheme();
-  const isDark = scheme === 'dark';
-  const styles = useMemo(() => createStyles(Colors, isDark), [Colors, isDark]);
-  const insets = useSafeAreaInsets();
-  const bottomOffset = Math.max(insets.bottom, 12) + 8;
+const TABS: TabItem[] = [
+  { key: 'home', label: 'Home', icon: 'home-outline', activeIcon: 'home' },
+  { key: 'discover', label: 'Discover', icon: 'compass-outline', activeIcon: 'compass' },
+  { key: 'connect', label: 'Connect', icon: 'people-outline', activeIcon: 'people' },
+  { key: 'inbox', label: 'Inbox', icon: 'chatbubble-outline', activeIcon: 'chatbubble' },
+  { key: 'profile', label: 'Profile', icon: 'person-outline', activeIcon: 'person' },
+];
 
-  const TABS: TabItem[] = useMemo(
-    () => [
-      { key: 'home', label: 'Home', icon: 'home-outline', activeIcon: 'home' },
-      { key: 'discover', label: 'Discover', icon: 'compass-outline', activeIcon: 'compass' },
-      { key: 'connect', label: 'Connect', icon: 'people-outline', activeIcon: 'people' },
-      { key: 'inbox', label: 'Inbox', icon: 'chatbubble-outline', activeIcon: 'chatbubble' },
-      { key: 'profile', label: 'Profile', icon: 'person-outline', activeIcon: 'person' },
-    ],
-    [],
-  );
+const TAB_ICON_SIZE = 22;
+const TAB_BAR_BLUR_INTENSITY = 42;
+
+export function AppBottomTabs({ activeTab, onTabChange }: AppBottomTabsProps) {
+  const { scheme, colors } = useAppTheme();
+  const isDark = scheme === 'dark';
+  const tabBar = colors.tabBar;
+  const styles = useMemo(() => createStyles(colors, isDark), [colors, isDark]);
+  const insets = useSafeAreaInsets();
+  const bottomOffset = Math.max(insets.bottom, FloatingTabBar.minBottomInset) + FloatingTabBar.bottomGap;
 
   const isTabActive = (tabKey: TabKey) => {
     if (activeTab === tabKey) return true;
@@ -63,54 +58,82 @@ export function AppBottomTabs({
       <Pressable
         key={tab.key}
         onPress={() => onTabChange(tab.key)}
-        style={({ pressed }) => [
-          styles.tabButton,
-          pressed && styles.tabPressed,
-        ]}
-        hitSlop={{ top: 8, bottom: 8, left: 4, right: 4 }}>
-        <View style={styles.iconContainer}>
+        style={({ pressed }) => [styles.tabButton, pressed && styles.tabPressed]}
+        hitSlop={{ top: 8, bottom: 8, left: 4, right: 4 }}
+        accessibilityRole="button"
+        accessibilityLabel={tab.label}
+        accessibilityState={{ selected: isActive }}>
+        <View style={[styles.iconContainer, isActive && styles.iconContainerActive]}>
           <Ionicons
             name={isActive ? tab.activeIcon : tab.icon}
-            size={22}
-            color={
-              isActive
-                ? isDark
-                  ? '#38BDF8'
-                  : Colors.primary.main
-                : isDark
-                  ? '#94A3B8'
-                  : '#64748B'
-            }
+            size={TAB_ICON_SIZE}
+            color={isActive ? tabBar.active : tabBar.inactive}
           />
-          {tab.badge && !isActive && <View style={styles.tabBadgeDot} />}
+          {tab.badge && !isActive ? <View style={styles.tabBadgeDot} /> : null}
         </View>
 
-        <Text
-          numberOfLines={1}
-          style={[
-            styles.tabLabel,
-            isActive ? styles.activeLabel : styles.inactiveLabel,
-          ]}>
+        <Text numberOfLines={1} style={[styles.tabLabel, isActive ? styles.activeLabel : styles.inactiveLabel]}>
           {tab.label}
         </Text>
+
+        {isActive ? (
+          <LinearGradient
+            colors={['transparent', tabBar.underlineEdge, tabBar.underlineCore, tabBar.underlineEdge, 'transparent']}
+            start={{ x: 0, y: 0.5 }}
+            end={{ x: 1, y: 0.5 }}
+            style={styles.activeUnderline}
+          />
+        ) : (
+          <View style={styles.activeUnderlinePlaceholder} />
+        )}
       </Pressable>
     );
   };
 
   return (
     <View style={[styles.capsuleWrapper, { bottom: bottomOffset }]} pointerEvents="box-none">
-      {/* Ambient Neon Backlight Glow */}
       <View style={styles.ambientGlow} pointerEvents="none" />
 
-      {/* Floating 5-Tab Capsule Bar matching reference screenshots */}
-      <View style={styles.capsuleBar}>
-        {TABS.map(renderTab)}
+      <View style={styles.capsuleShell}>
+        <LinearGradient
+          colors={tabBar.rimGradient}
+          start={{ x: 0, y: 0 }}
+          end={{ x: 1, y: 1 }}
+          style={StyleSheet.absoluteFill}
+          pointerEvents="none"
+        />
+
+        <View style={styles.capsuleInner}>
+          {isDark ? (
+            <BlurView intensity={TAB_BAR_BLUR_INTENSITY} tint="dark" style={StyleSheet.absoluteFill} />
+          ) : null}
+          <LinearGradient colors={tabBar.fillGradient} style={StyleSheet.absoluteFill} pointerEvents="none" />
+          {/* Top blue hairline */}
+          <LinearGradient
+            colors={['transparent', tabBar.topLine, 'transparent']}
+            start={{ x: 0, y: 0.5 }}
+            end={{ x: 1, y: 0.5 }}
+            style={styles.topBlueLine}
+            pointerEvents="none"
+          />
+          {/* Bottom blue shade line */}
+          <LinearGradient
+            colors={['transparent', tabBar.bottomLineEdge, tabBar.bottomLineCore, tabBar.bottomLineEdge, 'transparent']}
+            start={{ x: 0, y: 0.5 }}
+            end={{ x: 1, y: 0.5 }}
+            style={styles.bottomBlueLine}
+            pointerEvents="none"
+          />
+
+          <View style={styles.tabsRow}>{TABS.map(renderTab)}</View>
+        </View>
       </View>
     </View>
   );
 }
 
-function createStyles(Colors: ColorTokens, isDark: boolean) {
+function createStyles(colors: ColorTokens, isDark: boolean) {
+  const tabBar = colors.tabBar;
   return StyleSheet.create({
     capsuleWrapper: {
       position: 'absolute',
@@ -121,38 +144,62 @@ function createStyles(Colors: ColorTokens, isDark: boolean) {
     },
     ambientGlow: {
       position: 'absolute',
-      bottom: -6,
-      width: '88%',
-      height: 44,
-      borderRadius: 22,
-      backgroundColor: isDark ? 'rgba(99, 102, 241, 0.28)' : 'rgba(49, 52, 145, 0.08)',
-      filter: Platform.OS === 'web' ? 'blur(18px)' : undefined,
+      bottom: -8,
+      width: '90%',
+      height: 48,
+      borderRadius: 24,
+      backgroundColor: tabBar.ambientGlow,
     },
-    capsuleBar: {
+    capsuleShell: {
+      width: '100%',
+      borderRadius: 36,
+      padding: 1.5,
+      overflow: 'hidden',
+      shadowColor: tabBar.shadow,
+      shadowOffset: { width: 0, height: isDark ? 10 : 6 },
+      shadowOpacity: isDark ? 0.35 : 0.12,
+      shadowRadius: isDark ? 20 : 14,
+      elevation: isDark ? 18 : 8,
+    },
+    capsuleInner: {
+      height: FloatingTabBar.height,
+      borderRadius: 34.5,
+      overflow: 'hidden',
+      backgroundColor: tabBar.surface,
+    },
+    topBlueLine: {
+      position: 'absolute',
+      top: 0,
+      left: 18,
+      right: 18,
+      height: 1.5,
+      zIndex: 2,
+    },
+    bottomBlueLine: {
+      position: 'absolute',
+      bottom: 0,
+      left: 12,
+      right: 12,
+      height: 2,
+      zIndex: 2,
+    },
+    tabsRow: {
+      flex: 1,
       flexDirection: 'row',
       alignItems: 'center',
       justifyContent: 'space-around',
-      width: '100%',
-      height: 64,
-      paddingHorizontal: 6,
-      borderRadius: 36,
-      backgroundColor: isDark ? '#0F172A' : '#FFFFFF',
-      borderWidth: 1.2,
-      borderColor: isDark ? '#1E293B' : 'rgba(15, 23, 42, 0.08)',
-      shadowColor: isDark ? '#000000' : 'rgba(15, 23, 42, 0.18)',
-      shadowOffset: { width: 0, height: isDark ? 12 : 6 },
-      shadowOpacity: isDark ? 0.6 : 0.12,
-      shadowRadius: isDark ? 22 : 14,
-      elevation: isDark ? 16 : 8,
+      paddingHorizontal: 4,
+      zIndex: 3,
     },
     tabButton: {
       alignItems: 'center',
       justifyContent: 'center',
-      paddingVertical: 4,
+      paddingTop: 6,
+      paddingBottom: 4,
       flex: 1,
     },
     tabPressed: {
-      opacity: 0.7,
+      opacity: 0.75,
       transform: [{ scale: 0.94 }],
     },
     iconContainer: {
@@ -160,18 +207,23 @@ function createStyles(Colors: ColorTokens, isDark: boolean) {
       alignItems: 'center',
       justifyContent: 'center',
       height: 28,
-      marginBottom: 2,
+      width: 40,
+      marginBottom: 1,
+      borderRadius: 14,
+    },
+    iconContainerActive: {
+      backgroundColor: tabBar.activeIconFill,
     },
     tabBadgeDot: {
       position: 'absolute',
       top: 0,
-      right: -4,
+      right: 4,
       width: 6,
       height: 6,
       borderRadius: 3,
-      backgroundColor: isDark ? '#38BDF8' : Colors.primary.main,
+      backgroundColor: tabBar.active,
       borderWidth: 1,
-      borderColor: isDark ? '#080B11' : '#FFFFFF',
+      borderColor: tabBar.badgeRing,
     },
     tabLabel: {
       fontFamily: Typography.medium,
@@ -180,12 +232,23 @@ function createStyles(Colors: ColorTokens, isDark: boolean) {
       textAlign: 'center',
     },
     activeLabel: {
-      color: isDark ? '#38BDF8' : Colors.primary.main,
+      color: tabBar.active,
       fontFamily: Typography.bold,
       fontWeight: '700',
     },
     inactiveLabel: {
-      color: isDark ? '#94A3B8' : '#64748B',
+      color: tabBar.inactive,
+    },
+    activeUnderline: {
+      marginTop: 3,
+      height: 2,
+      width: 22,
+      borderRadius: 2,
+    },
+    activeUnderlinePlaceholder: {
+      marginTop: 3,
+      height: 2,
+      width: 22,
     },
   });
 }

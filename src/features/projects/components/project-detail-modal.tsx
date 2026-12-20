@@ -5,6 +5,7 @@ import { ActivityIndicator, Modal, Pressable, ScrollView, StyleSheet, Text, View
 
 import { LogoLoader, useAppAlert } from '@/components/ui';
 import { type ColorTokens, withAlpha } from '@/constants/colors';
+import { CenteredDialog } from '@/constants/theme';
 import { Typography } from '@/constants/fonts';
 import { useChatActions } from '@/features/chat';
 import { ProjectApplicantsSheet } from '@/features/projects/components/project-applicants-sheet';
@@ -151,7 +152,7 @@ export function ProjectDetailModal({
     <>
       <Modal
         visible
-        animationType="slide"
+        animationType="fade"
         transparent
         onRequestClose={onClose}
       >
@@ -554,12 +555,12 @@ function createStyles(Colors: ColorTokens) {
     overlay: {
       flex: 1,
       backgroundColor: SCRIM_COLOR,
-      justifyContent: 'flex-end',
+      justifyContent: 'center',
+      paddingHorizontal: CenteredDialog.screenInset,
     },
     sheet: {
-      backgroundColor: Colors.background.canvas,
-      borderTopLeftRadius: 24,
-      borderTopRightRadius: 24,
+      backgroundColor: Colors.campusGlass.canvas,
+      borderRadius: 24,
       maxHeight: '92%',
       paddingBottom: 24,
     },
@@ -1086,7 +1087,7 @@ function createStyles(Colors: ColorTokens) {
       paddingVertical: 9,
       borderRadius: 10,
       borderWidth: 1,
-      backgroundColor: Colors.background.canvas,
+      backgroundColor: Colors.campusGlass.canvas,
     },
     statusActionText: {
       fontFamily: Typography.bold,

@@ -16,7 +16,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ColorTokens } from '@/constants/colors';
 import { Typography } from '@/constants/fonts';
 import { mediaPreviewUrl } from '@/lib/api/media-upload';
-import { useAppAlert } from '@/components/ui';
+import { GlowBackground, useAppAlert } from '@/components/ui';
 import { useAppTheme } from '@/theme/app-theme';
 import { CampusEvent } from '@/features/connect/types/connect.types';
 
@@ -79,6 +79,7 @@ export function EventDetailModal({
       presentationStyle="pageSheet"
       onRequestClose={onClose}>
       <View style={[styles.root, { paddingTop: Platform.OS === 'android' ? insets.top : 0 }]}>
+        <GlowBackground />
         {/* Header Bar */}
         <View style={styles.headerBar}>
           <Pressable onPress={onClose} hitSlop={10} style={styles.headerBtn}>
@@ -216,7 +217,7 @@ function createStyles(Colors: ColorTokens, isDark: boolean) {
   return StyleSheet.create({
     root: {
       flex: 1,
-      backgroundColor: Colors.background.canvas,
+      backgroundColor: Colors.campusGlass.canvas,
     },
     headerBar: {
       height: 54,
@@ -225,7 +226,7 @@ function createStyles(Colors: ColorTokens, isDark: boolean) {
       justifyContent: 'space-between',
       paddingHorizontal: 16,
       borderBottomWidth: 1,
-      borderBottomColor: isDark ? '#1E293B' : 'rgba(15, 23, 42, 0.08)',
+      borderBottomColor: Colors.campusGlass.cardBorder,
     },
     headerBtn: {
       padding: 6,
@@ -296,7 +297,7 @@ function createStyles(Colors: ColorTokens, isDark: boolean) {
       paddingHorizontal: 10,
       paddingVertical: 4,
       borderRadius: 14,
-      backgroundColor: isDark ? '#1E293B' : '#F1F5F9',
+      backgroundColor: Colors.background.input,
     },
     capacityBadgeText: {
       fontFamily: Typography.medium,
@@ -312,10 +313,10 @@ function createStyles(Colors: ColorTokens, isDark: boolean) {
       marginBottom: 16,
     },
     infoCard: {
-      backgroundColor: isDark ? '#0F172A' : '#FFFFFF',
+      backgroundColor: Colors.campusGlass.cardFill,
       borderRadius: 16,
       borderWidth: 1.2,
-      borderColor: isDark ? '#1E293B' : 'rgba(15, 23, 42, 0.08)',
+      borderColor: Colors.campusGlass.cardBorder,
       padding: 14,
       marginBottom: 16,
     },
@@ -324,7 +325,7 @@ function createStyles(Colors: ColorTokens, isDark: boolean) {
       alignItems: 'center',
       paddingVertical: 10,
       borderBottomWidth: 1,
-      borderBottomColor: isDark ? '#1E293B' : 'rgba(15, 23, 42, 0.05)',
+      borderBottomColor: Colors.campusGlass.cardBorder,
       gap: 12,
     },
     iconWrap: {
@@ -350,10 +351,10 @@ function createStyles(Colors: ColorTokens, isDark: boolean) {
       marginTop: 1,
     },
     sectionCard: {
-      backgroundColor: isDark ? '#0F172A' : '#FFFFFF',
+      backgroundColor: Colors.campusGlass.cardFill,
       borderRadius: 16,
       borderWidth: 1.2,
-      borderColor: isDark ? '#1E293B' : 'rgba(15, 23, 42, 0.08)',
+      borderColor: Colors.campusGlass.cardBorder,
       padding: 16,
       marginBottom: 16,
     },
@@ -387,9 +388,9 @@ function createStyles(Colors: ColorTokens, isDark: boolean) {
       bottom: 0,
       left: 0,
       right: 0,
-      backgroundColor: isDark ? '#0F172A' : '#FFFFFF',
+      backgroundColor: Colors.campusGlass.dialogFill,
       borderTopWidth: 1,
-      borderTopColor: isDark ? '#1E293B' : 'rgba(15, 23, 42, 0.08)',
+      borderTopColor: Colors.campusGlass.cardBorder,
       paddingHorizontal: 20,
       paddingTop: 12,
     },

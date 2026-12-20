@@ -3,6 +3,7 @@ import { useMemo } from 'react';
 import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import type { ColorTokens } from '@/constants/colors';
+import { CenteredDialog } from '@/constants/theme';
 import { Typography } from '@/constants/fonts';
 import {
   PROJECT_CATEGORIES,
@@ -80,7 +81,7 @@ export function ProjectFiltersSheet({
   const styles = useMemo(() => createStyles(Colors), [Colors]);
 
   return (
-    <Modal visible={visible} animationType="slide" transparent onRequestClose={onClose}>
+    <Modal visible={visible} animationType="fade" transparent onRequestClose={onClose}>
       <View style={styles.modalOverlay}>
         <View style={styles.modalSheet}>
           <View style={styles.modalHeader}>
@@ -133,12 +134,13 @@ function createStyles(Colors: ColorTokens) {
     modalOverlay: {
       flex: 1,
       backgroundColor: 'rgba(0, 0, 0, 0.75)',
-      justifyContent: 'flex-end',
+      justifyContent: 'center',
+      paddingHorizontal: CenteredDialog.screenInset,
     },
     modalSheet: {
-      backgroundColor: Colors.background.canvas,
-      borderTopLeftRadius: 24,
-      borderTopRightRadius: 24,
+      backgroundColor: Colors.campusGlass.canvas,
+      borderRadius: 24,
+      maxHeight: CenteredDialog.maxHeight,
       padding: 20,
       paddingBottom: 34,
     },

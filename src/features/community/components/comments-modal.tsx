@@ -14,6 +14,7 @@ import {
 } from 'react-native';
 import { Typography } from '@/constants/fonts';
 import { ColorTokens } from '@/constants/colors';
+import { CenteredDialog } from '@/constants/theme';
 import { useAppTheme } from '@/theme/app-theme';
 import { CommunityPost, PostComment } from '@/features/community/types/community.types';
 
@@ -75,7 +76,7 @@ export function CommentsModal({
   };
 
   return (
-    <Modal visible={visible} animationType="slide" transparent onRequestClose={onClose}>
+    <Modal visible={visible} animationType="fade" transparent onRequestClose={onClose}>
       <KeyboardAvoidingView
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
         style={styles.modalOverlay}>
@@ -144,12 +145,12 @@ function createStyles(Colors: ColorTokens, isDark: boolean) {
     modalOverlay: {
       flex: 1,
       backgroundColor: 'rgba(0, 0, 0, 0.65)',
-      justifyContent: 'flex-end',
+      justifyContent: 'center',
+      paddingHorizontal: CenteredDialog.screenInset,
     },
     modalContainer: {
       backgroundColor: isDark ? '#0F172A' : '#FFFFFF',
-      borderTopLeftRadius: 24,
-      borderTopRightRadius: 24,
+      borderRadius: 24,
       maxHeight: '80%',
       minHeight: '50%',
       borderWidth: 1,
@@ -266,7 +267,7 @@ function createStyles(Colors: ColorTokens, isDark: boolean) {
       paddingHorizontal: 16,
       paddingTop: 10,
       gap: 10,
-      borderTopWidth: 1,
+      borderWidth: 1,
       borderTopColor: isDark ? '#1E293B' : 'rgba(15, 23, 42, 0.08)',
     },
     inputField: {

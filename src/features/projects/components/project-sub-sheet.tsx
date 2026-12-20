@@ -3,6 +3,7 @@ import { type ReactNode, useMemo } from 'react';
 import { KeyboardAvoidingView, Modal, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import type { ColorTokens } from '@/constants/colors';
+import { CenteredDialog } from '@/constants/theme';
 import { Typography } from '@/constants/fonts';
 import { useColors } from '@/theme/app-theme';
 
@@ -21,7 +22,7 @@ export function ProjectSubSheet({ title, subtitle, onClose, children }: ProjectS
   const styles = useMemo(() => createStyles(Colors), [Colors]);
 
   return (
-    <Modal visible animationType="slide" transparent onRequestClose={onClose}>
+    <Modal visible animationType="fade" transparent onRequestClose={onClose}>
       <KeyboardAvoidingView
         style={styles.subModalOverlay}
         behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
@@ -46,12 +47,13 @@ function createStyles(Colors: ColorTokens) {
     subModalOverlay: {
       flex: 1,
       backgroundColor: SCRIM_COLOR,
-      justifyContent: 'flex-end',
+      justifyContent: 'center',
+      paddingHorizontal: CenteredDialog.screenInset,
     },
     subModalSheet: {
-      backgroundColor: Colors.background.canvas,
-      borderTopLeftRadius: 24,
-      borderTopRightRadius: 24,
+      backgroundColor: Colors.campusGlass.canvas,
+      borderRadius: 24,
+      maxHeight: CenteredDialog.maxHeight,
       padding: 20,
       paddingBottom: 36,
     },

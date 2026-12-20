@@ -1,11 +1,13 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
-import { useEffect, useEffectEvent, useMemo, useState } from 'react';
+import { useEffect, useEffectEvent, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { useAppAlert } from '@/components/ui';
 import type { ColorTokens } from '@/constants/colors';
 import { Typography } from '@/constants/fonts';
+import { HOME_GLASS } from '@/features/home/constants/home-glass.constants';
+import { tintTile } from '@/features/home/utils/tint';
 import { useActiveOutpass } from '@/features/outpass';
 import {
   CourtPassModal,
@@ -14,7 +16,7 @@ import {
   useMySportsBookings,
 } from '@/features/sports';
 import { errorMessage } from '@/lib/api/error-message';
-import { useAppTheme } from '@/theme/app-theme';
+import { useColors, useThemedStyles } from '@/theme/app-theme';
 
 type StatusCardsGridProps = {
   refreshTrigger?: boolean;
@@ -32,9 +34,9 @@ function pickUpcomingBooking(bookings: SportsBooking[]): SportsBooking | null {
 }
 
 export function StatusCardsGrid({ refreshTrigger }: StatusCardsGridProps) {
-  const { colors: Colors, scheme } = useAppTheme();
-  const isDark = scheme === 'dark';
-  const styles = useMemo(() => createStyles(Colors, isDark), [Colors, isDark]);
+  const styles = useThemedStyles(createStyles);
+  const colors = useColors();
+  const glass = colors.campusGlass;
   const router = useRouter();
   const { showAlert } = useAppAlert();
 
@@ -100,10 +102,35 @@ export function StatusCardsGrid({ refreshTrigger }: StatusCardsGridProps) {
     }
   };
 
+  const bookingTone = upcomingBooking ? colors.accent.sky : colors.accent.indigo;
+
+  const outpassStatus = activeOutpass?.status;
+  const outpassTone =
+    outpassStatus === 'ACTIVE'
+      ? colors.status.success
+      : outpassStatus === 'APPROVED'
+        ? colors.accent.sky
+        : outpassStatus === 'PENDING'
+          ? colors.status.warning
+          : colors.accent.purple;
+  const outpassIcon: keyof typeof Ionicons.glyphMap =
+    outpassStatus === 'ACTIVE' ? 'log-out-outline' : outpassStatus === 'APPROVED' ? 'qr-code-outline' : 'timer-outline';
+  const outpassBadge =
+    outpassStatus === 'ACTIVE'
+      ? { icon: 'radio-button-on' as const, label: 'Out' }
+      : outpassStatus === 'APPROVED'
+        ? { icon: 'checkmark-circle' as const, label: 'Ready' }
+        : outpassStatus === 'PENDING'
+          ? { icon: 'hourglass-outline' as const, label: 'Review' }
+          : null;
+  const outpassStatusLabel =
+    outpassStatus === 'ACTIVE' ? 'Checked out' : outpassStatus === 'APPROVED' ? 'Gate pass ready' : 'Pending warden';
+
   return (
     <View style={styles.gridContainer}>
-      {/* 1. Upcoming Sports Booking Card */}
       <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={upcomingBooking ? 'Open court pass' : 'Book a court'}
         onPress={() => {
           if (upcomingBooking) {
             setPassModalBooking(upcomingBooking);
@@ -111,189 +138,95 @@ export function StatusCardsGrid({ refreshTrigger }: StatusCardsGridProps) {
             router.push('/sports');
           }
         }}
-        style={({ pressed }) => [styles.widgetCard, styles.bookingCard, pressed && styles.pressed]}
-        accessibilityRole="button"
-      >
+        style={({ pressed }) => [styles.widgetCard, pressed && styles.pressed]}>
         <View style={styles.cardHeaderRow}>
-          <View
-            style={[
-              styles.iconBox,
-              {
-                backgroundColor: upcomingBooking
-                  ? 'rgba(56, 189, 248, 0.16)'
-                  : isDark ? 'rgba(6, 182, 212, 0.14)' : '#EEF2FF',
-                borderColor: upcomingBooking
-                  ? '#38BDF8'
-                  : isDark ? 'rgba(6, 182, 212, 0.35)' : 'rgba(99, 102, 241, 0.2)',
-              },
-            ]}
-          >
-            <Ionicons
-              name={getSportIcon(upcomingBooking?.sportType)}
-              size={18}
-              color={upcomingBooking ? '#38BDF8' : isDark ? '#06B6D4' : '#4338CA'}
-            />
+          <View style={[styles.iconBox, tintTile(bookingTone)]}>
+            <Ionicons name={getSportIcon(upcomingBooking?.sportType)} size={18} color={bookingTone} />
           </View>
-
-          {upcomingBooking && (
-            <View style={styles.qrBadge}>
-              <Ionicons name="qr-code-outline" size={11} color="#38BDF8" />
-              <Text style={styles.qrBadgeText}>Pass</Text>
+          {upcomingBooking ? (
+            <View style={[styles.badge, tintTile(colors.accent.sky)]}>
+              <Ionicons name="qr-code-outline" size={11} color={colors.accent.sky} />
+              <Text style={[styles.badgeText, { color: colors.accent.sky }]}>Pass</Text>
             </View>
-          )}
+          ) : null}
         </View>
 
         <Text style={styles.widgetTitle}>Upcoming booking</Text>
 
         {loading && !upcomingBooking ? (
           <View style={styles.loadingRow}>
-            <ActivityIndicator size="small" color="#38BDF8" />
-            <Text style={styles.loadingText}>Checking court pass...</Text>
+            <ActivityIndicator size="small" color={glass.accent} />
+            <Text style={styles.mutedText}>Checking court pass...</Text>
           </View>
         ) : upcomingBooking ? (
           <View>
             <View style={styles.statusRow}>
-              <View style={[styles.statusDot, { backgroundColor: '#10B981' }]} />
-              <Text style={styles.statusConfirmed}>Active Pass</Text>
+              <View style={[styles.statusDot, { backgroundColor: colors.status.success }]} />
+              <Text style={[styles.statusText, { color: colors.status.success }]}>Active pass</Text>
             </View>
-
-            <Text style={styles.bookingFacilityName} numberOfLines={1}>
+            <Text style={styles.primaryLine} numberOfLines={1}>
               {upcomingBooking.facilityName || 'Campus Court'}
             </Text>
-            <Text style={styles.bookingTimeText}>
+            <Text style={styles.accentLine}>
               {dateLabel} · {upcomingBooking.startTime.slice(0, 5)} - {upcomingBooking.endTime?.slice(0, 5)}
             </Text>
           </View>
         ) : (
           <View>
             <View style={styles.statusRow}>
-              <View style={[styles.statusDot, { backgroundColor: isDark ? '#64748B' : '#94A3B8' }]} />
-              <Text style={styles.statusMuted}>No upcoming game</Text>
+              <View style={[styles.statusDot, styles.statusDotMuted]} />
+              <Text style={styles.mutedText}>No upcoming game</Text>
             </View>
-            <Text style={styles.widgetSub}>Tap to book court slot.</Text>
+            <Text style={styles.mutedText}>Tap to book a court slot.</Text>
           </View>
         )}
       </Pressable>
 
-      {/* 2. Campus Outpass Status Card */}
       <Pressable
-        onPress={() => router.push('/outpass')}
-        style={({ pressed }) => [styles.widgetCard, styles.passCard, pressed && styles.pressed]}
         accessibilityRole="button"
-      >
+        accessibilityLabel="Open outpass"
+        onPress={() => router.push('/outpass')}
+        style={({ pressed }) => [styles.widgetCard, pressed && styles.pressed]}>
         <View style={styles.cardHeaderRow}>
-          <View
-            style={[
-              styles.iconBox,
-              {
-                backgroundColor: activeOutpass?.status === 'ACTIVE'
-                  ? 'rgba(16, 185, 129, 0.16)'
-                  : activeOutpass?.status === 'APPROVED'
-                    ? 'rgba(56, 189, 248, 0.16)'
-                    : isDark ? 'rgba(139, 92, 246, 0.14)' : '#EEF2FF',
-                borderColor: activeOutpass?.status === 'ACTIVE'
-                  ? '#10B981'
-                  : activeOutpass?.status === 'APPROVED'
-                    ? '#38BDF8'
-                    : isDark ? 'rgba(139, 92, 246, 0.35)' : 'rgba(99, 102, 241, 0.2)',
-              },
-            ]}
-          >
-            <Ionicons
-              name={
-                activeOutpass?.status === 'ACTIVE'
-                  ? 'log-out-outline'
-                  : activeOutpass?.status === 'APPROVED'
-                    ? 'qr-code-outline'
-                    : 'timer-outline'
-              }
-              size={18}
-              color={
-                activeOutpass?.status === 'ACTIVE'
-                  ? '#10B981'
-                  : activeOutpass?.status === 'APPROVED'
-                    ? '#38BDF8'
-                    : isDark ? '#A78BFA' : '#4338CA'
-              }
-            />
+          <View style={[styles.iconBox, tintTile(outpassTone)]}>
+            <Ionicons name={outpassIcon} size={18} color={outpassTone} />
           </View>
-
-          {activeOutpass?.status === 'ACTIVE' && (
-            <View style={[styles.approvedBadge, { backgroundColor: 'rgba(16, 185, 129, 0.15)', borderColor: '#10B981' }]}>
-              <Ionicons name="radio-button-on" size={11} color="#10B981" />
-              <Text style={[styles.approvedBadgeText, { color: '#10B981' }]}>Out</Text>
+          {outpassBadge ? (
+            <View style={[styles.badge, tintTile(outpassTone)]}>
+              <Ionicons name={outpassBadge.icon} size={11} color={outpassTone} />
+              <Text style={[styles.badgeText, { color: outpassTone }]}>{outpassBadge.label}</Text>
             </View>
-          )}
-
-          {activeOutpass?.status === 'APPROVED' && (
-            <View style={styles.approvedBadge}>
-              <Ionicons name="checkmark-circle" size={11} color="#38BDF8" />
-              <Text style={styles.approvedBadgeText}>Ready</Text>
-            </View>
-          )}
-
-          {activeOutpass?.status === 'PENDING' && (
-            <View style={[styles.approvedBadge, { backgroundColor: 'rgba(245, 158, 11, 0.15)', borderColor: '#F59E0B' }]}>
-              <Ionicons name="hourglass-outline" size={11} color="#F59E0B" />
-              <Text style={[styles.approvedBadgeText, { color: '#F59E0B' }]}>Review</Text>
-            </View>
-          )}
+          ) : null}
         </View>
 
         <Text style={styles.widgetTitle}>
-          {activeOutpass?.passType === 'LEAVE' ? 'Hostel Leave' : 'Hostel Outpass'}
+          {activeOutpass?.passType === 'LEAVE' ? 'Hostel leave' : 'Hostel outpass'}
         </Text>
 
         {activeOutpass ? (
           <View>
             <View style={styles.statusRow}>
-              <View
-                style={[
-                  styles.statusDot,
-                  {
-                    backgroundColor:
-                      activeOutpass.status === 'ACTIVE'
-                        ? '#10B981'
-                        : activeOutpass.status === 'APPROVED'
-                          ? '#38BDF8'
-                          : '#F59E0B',
-                  },
-                ]}
-              />
-              <Text
-                style={[
-                  styles.statusConfirmed,
-                  activeOutpass.status === 'ACTIVE' && { color: '#10B981' },
-                  activeOutpass.status === 'APPROVED' && { color: '#38BDF8' },
-                  activeOutpass.status === 'PENDING' && { color: '#F59E0B' },
-                ]}
-              >
-                {activeOutpass.status === 'ACTIVE'
-                  ? 'Checked Out'
-                  : activeOutpass.status === 'APPROVED'
-                    ? 'Gate Pass Ready'
-                    : 'Pending Warden'}
-              </Text>
+              <View style={[styles.statusDot, { backgroundColor: outpassTone }]} />
+              <Text style={[styles.statusText, { color: outpassTone }]}>{outpassStatusLabel}</Text>
             </View>
-            <Text style={styles.bookingFacilityName} numberOfLines={1}>
+            <Text style={styles.primaryLine} numberOfLines={1}>
               {activeOutpass.destination || 'Campus Exit'}
             </Text>
-            <Text style={styles.bookingTimeText} numberOfLines={1}>
+            <Text style={styles.accentLine} numberOfLines={1}>
               Return by {formatPassTime(activeOutpass.returnTime)}
             </Text>
           </View>
         ) : (
           <View>
             <View style={styles.statusRow}>
-              <View style={[styles.statusDot, { backgroundColor: isDark ? '#64748B' : '#94A3B8' }]} />
-              <Text style={styles.statusMuted}>No active request</Text>
+              <View style={[styles.statusDot, styles.statusDotMuted]} />
+              <Text style={styles.mutedText}>No active request</Text>
             </View>
-            <Text style={styles.widgetSub}>Apply for outpass leave.</Text>
+            <Text style={styles.mutedText}>Apply for outpass leave.</Text>
           </View>
         )}
       </Pressable>
 
-      {/* Court QR Pass Modal direct access from Home screen */}
       <CourtPassModal
         visible={Boolean(passModalBooking)}
         booking={passModalBooking}
@@ -304,84 +237,55 @@ export function StatusCardsGrid({ refreshTrigger }: StatusCardsGridProps) {
   );
 }
 
-function createStyles(Colors: ColorTokens, isDark: boolean) {
+function createStyles(colors: ColorTokens) {
+  const glass = colors.campusGlass;
   return StyleSheet.create({
     gridContainer: {
       flexDirection: 'row',
-      gap: 8,
-      marginBottom: 10,
+      gap: 10,
+      marginBottom: 16,
     },
     widgetCard: {
       flex: 1,
-      backgroundColor: isDark ? '#101626' : '#FFFFFF',
-      borderRadius: 14,
+      overflow: 'hidden',
+      borderRadius: HOME_GLASS.tileRadius,
       borderWidth: 1,
-      borderColor: isDark ? '#1E293B' : '#E2E8F0',
-      padding: 13,
-      shadowColor: '#0F172A',
-      shadowOffset: { width: 0, height: 1 },
-      shadowOpacity: isDark ? 0.2 : 0.04,
-      shadowRadius: 4,
-      elevation: 2,
-    },
-    bookingCard: {
-      borderColor: isDark ? '#1E293B' : '#E2E8F0',
-    },
-    passCard: {
-      borderColor: isDark ? '#1E293B' : '#E2E8F0',
+      borderColor: glass.cardBorder,
+      padding: 14,
+      backgroundColor: glass.cardFill,
     },
     cardHeaderRow: {
       flexDirection: 'row',
       justifyContent: 'space-between',
       alignItems: 'center',
-      marginBottom: 8,
+      marginBottom: 10,
     },
     iconBox: {
-      width: 36,
-      height: 36,
-      borderRadius: 10,
+      width: 38,
+      height: 38,
+      borderRadius: HOME_GLASS.iconRadius,
       borderWidth: 1,
       alignItems: 'center',
       justifyContent: 'center',
     },
-    qrBadge: {
+    badge: {
       flexDirection: 'row',
       alignItems: 'center',
       gap: 3,
-      paddingHorizontal: 6,
-      paddingVertical: 2,
-      borderRadius: 6,
-      backgroundColor: 'rgba(56, 189, 248, 0.12)',
+      paddingHorizontal: 7,
+      paddingVertical: 3,
+      borderRadius: 8,
       borderWidth: 1,
-      borderColor: 'rgba(56, 189, 248, 0.3)',
     },
-    qrBadgeText: {
+    badgeText: {
+      fontFamily: Typography.bold,
       fontSize: 10,
-      fontWeight: '700',
-      color: '#38BDF8',
-    },
-    approvedBadge: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: 3,
-      paddingHorizontal: 6,
-      paddingVertical: 2,
-      borderRadius: 6,
-      backgroundColor: 'rgba(16, 185, 129, 0.12)',
-      borderWidth: 1,
-      borderColor: 'rgba(16, 185, 129, 0.3)',
-    },
-    approvedBadgeText: {
-      fontSize: 10,
-      fontWeight: '700',
-      color: '#10B981',
     },
     widgetTitle: {
       fontFamily: Typography.bold,
-      fontSize: 13,
-      fontWeight: '700',
-      color: Colors.text.primary,
-      marginBottom: 3,
+      fontSize: 13.5,
+      color: glass.textPrimary,
+      marginBottom: 4,
     },
     statusRow: {
       flexDirection: 'row',
@@ -394,44 +298,36 @@ function createStyles(Colors: ColorTokens, isDark: boolean) {
       height: 6,
       borderRadius: 3,
     },
-    statusConfirmed: {
-      fontFamily: Typography.semiBold,
-      fontSize: 11,
-      fontWeight: '700',
-      color: '#10B981',
+    statusDotMuted: {
+      backgroundColor: glass.textMuted,
     },
-    statusMuted: {
-      fontFamily: Typography.regular,
+    statusText: {
+      fontFamily: Typography.bold,
       fontSize: 11,
-      color: Colors.text.secondary,
     },
-    bookingFacilityName: {
+    primaryLine: {
+      fontFamily: Typography.bold,
       fontSize: 12,
-      fontWeight: '700',
-      color: Colors.text.primary,
+      color: glass.textPrimary,
       marginTop: 1,
     },
-    bookingTimeText: {
+    accentLine: {
+      fontFamily: Typography.semiBold,
       fontSize: 11,
-      fontWeight: '600',
-      color: isDark ? '#38BDF8' : Colors.primary.main,
+      color: glass.accent,
       marginTop: 2,
     },
-    widgetSub: {
+    mutedText: {
       fontFamily: Typography.regular,
       fontSize: 11,
       lineHeight: 15,
-      color: Colors.text.secondary,
+      color: glass.textSecondary,
     },
     loadingRow: {
       flexDirection: 'row',
       alignItems: 'center',
       gap: 6,
       marginTop: 4,
-    },
-    loadingText: {
-      fontSize: 11,
-      color: Colors.text.secondary,
     },
     pressed: {
       opacity: 0.85,

@@ -12,7 +12,7 @@ import {
   View,
 } from 'react-native';
 
-import { LogoLoader, useAppAlert } from '@/components/ui';
+import { GlowBackground, LogoLoader, useAppAlert } from '@/components/ui';
 import type { ColorTokens } from '@/constants/colors';
 import { Typography } from '@/constants/fonts';
 import {
@@ -309,6 +309,7 @@ export function CreateProjectWizard({
       behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
       style={styles.container}
     >
+      <GlowBackground />
       {/* Top Header */}
       <View style={styles.header}>
         <Pressable
@@ -1180,7 +1181,7 @@ function createStyles(Colors: ColorTokens) {
     },
     container: {
       flex: 1,
-      backgroundColor: Colors.background.canvas,
+      backgroundColor: Colors.campusGlass.canvas,
     },
     header: {
       flexDirection: 'row',

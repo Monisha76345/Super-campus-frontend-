@@ -559,7 +559,7 @@ function createStyles(Colors: ColorTokens) {
   return StyleSheet.create({
     container: {
       flex: 1,
-      backgroundColor: Colors.background.canvas,
+      backgroundColor: 'transparent',
     },
     header: {
       flexDirection: 'row',
@@ -570,7 +570,7 @@ function createStyles(Colors: ColorTokens) {
       paddingBottom: 12,
       borderBottomWidth: 1,
       borderBottomColor: Colors.border.subtle,
-      backgroundColor: Colors.background.canvas,
+      backgroundColor: 'transparent',
     },
     headerLeft: {
       flexDirection: 'row',

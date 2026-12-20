@@ -16,6 +16,7 @@ import {
 } from 'react-native';
 
 import type { ColorTokens } from '@/constants/colors';
+import { CenteredDialog } from '@/constants/theme';
 import { Typography } from '@/constants/fonts';
 import { LogoLoader, useAppAlert } from '@/components/ui';
 import { useColors } from '@/theme/app-theme';
@@ -201,7 +202,7 @@ export function MarketplaceDetailModal({
   };
 
   return (
-    <Modal visible={visible} animationType="slide" transparent>
+    <Modal visible={visible} animationType="fade" transparent>
       <View style={styles.modalOverlay}>
         <View style={styles.modalContainer}>
           {/* Header */}
@@ -602,14 +603,14 @@ function createStyles(Colors: ColorTokens) {
     modalOverlay: {
       flex: 1,
       backgroundColor: 'rgba(0, 0, 0, 0.75)',
-      justifyContent: 'flex-end',
+      justifyContent: 'center',
+      paddingHorizontal: CenteredDialog.screenInset,
     },
     modalContainer: {
-      height: '88%',
-      backgroundColor: Colors.background.canvas,
-      borderTopLeftRadius: 24,
-      borderTopRightRadius: 24,
-      borderTopWidth: 1,
+      backgroundColor: Colors.campusGlass.canvas,
+      borderRadius: 24,
+      maxHeight: CenteredDialog.maxHeight,
+      borderWidth: 1,
       borderColor: Colors.border.card,
       overflow: 'hidden',
     },
@@ -955,13 +956,14 @@ function createStyles(Colors: ColorTokens) {
     contactSheetOverlay: {
       flex: 1,
       backgroundColor: 'rgba(0, 0, 0, 0.75)',
-      justifyContent: 'flex-end',
+      justifyContent: 'center',
+      paddingHorizontal: CenteredDialog.screenInset,
     },
     contactSheetContainer: {
-      backgroundColor: Colors.background.canvas,
-      borderTopLeftRadius: 24,
-      borderTopRightRadius: 24,
-      borderTopWidth: 1,
+      backgroundColor: Colors.campusGlass.canvas,
+      borderRadius: 24,
+      maxHeight: CenteredDialog.maxHeight,
+      borderWidth: 1,
       borderColor: Colors.border.card,
       padding: 20,
       paddingBottom: Platform.OS === 'ios' ? 40 : 24,

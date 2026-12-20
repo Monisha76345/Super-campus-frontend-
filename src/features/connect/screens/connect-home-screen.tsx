@@ -418,10 +418,10 @@ export function ConnectHomeScreen({
                         accessibilityRole="button"
                         accessibilityLabel="Accept connection request">
                         {respondingId === req.connectionId ? (
-                          <ActivityIndicator size="small" color={Colors.background.canvas} />
+                          <ActivityIndicator size="small" color={Colors.campusGlass.canvas} />
                         ) : (
                           <>
-                            <Ionicons name="checkmark" size={15} color={Colors.background.canvas} />
+                            <Ionicons name="checkmark" size={15} color={Colors.campusGlass.canvas} />
                             <Text style={styles.acceptRequestBtnText}>Accept</Text>
                           </>
                         )}
@@ -587,7 +587,7 @@ function createStyles(Colors: ColorTokens, isDark: boolean) {
     },
     container: {
       flex: 1,
-      backgroundColor: Colors.background.canvas,
+      backgroundColor: 'transparent',
     },
     contentContainer: {
       paddingHorizontal: 16,
@@ -784,11 +784,11 @@ function createStyles(Colors: ColorTokens, isDark: boolean) {
     },
     miniClubCard: {
       width: 220,
-      backgroundColor: isDark ? '#0F172A' : Colors.background.surface,
+      backgroundColor: Colors.campusGlass.cardFill,
       borderRadius: 16,
       padding: 14,
       borderWidth: 1,
-      borderColor: isDark ? '#1E293B' : Colors.border.subtle,
+      borderColor: Colors.campusGlass.cardBorder,
       justifyContent: 'space-between',
     },
     miniClubTop: {
@@ -806,7 +806,7 @@ function createStyles(Colors: ColorTokens, isDark: boolean) {
       justifyContent: 'center',
     },
     miniCategoryBadge: {
-      backgroundColor: isDark ? '#1E293B' : '#E2E8F0',
+      backgroundColor: Colors.background.input,
       paddingHorizontal: 8,
       paddingVertical: 2,
       borderRadius: 6,
@@ -835,7 +835,7 @@ function createStyles(Colors: ColorTokens, isDark: boolean) {
       alignItems: 'center',
       justifyContent: 'space-between',
       borderTopWidth: 1,
-      borderTopColor: isDark ? '#1E293B' : Colors.border.subtle,
+      borderTopColor: Colors.campusGlass.cardBorder,
       paddingTop: 8,
     },
     miniClubMembers: {

@@ -1,17 +1,13 @@
 import { Ionicons } from '@expo/vector-icons';
-import React, { useMemo, useState } from 'react';
-import {
-  FlatList,
-  Modal,
-  Pressable,
-  StyleSheet,
-  Text,
-  View,
-} from 'react-native';
+import { useState } from 'react';
+import { FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
+
+import { type ColorTokens, withAlpha } from '@/constants/colors';
 import { Typography } from '@/constants/fonts';
-import { ColorTokens } from '@/constants/colors';
-import { useAppTheme } from '@/theme/app-theme';
-import { CommunityPost, MySubmissionsData, PostStatus } from '@/features/community/types/community.types';
+import { FeedGlassDialog } from '@/features/community/components/feed-glass-dialog';
+import { FEED_GLASS } from '@/features/community/constants/feed-glass.constants';
+import type { CommunityPost, MySubmissionsData, PostStatus } from '@/features/community/types/community.types';
+import { useColors, useThemedStyles } from '@/theme/app-theme';
 
 type SubmissionsModalProps = {
   visible: boolean;
@@ -19,210 +15,151 @@ type SubmissionsModalProps = {
   onClose: () => void;
 };
 
-export function SubmissionsModal({
-  visible,
-  data,
-  onClose,
-}: SubmissionsModalProps) {
-  const { scheme, colors: Colors } = useAppTheme();
-  const isDark = scheme === 'dark';
-  const styles = useMemo(() => createStyles(Colors, isDark), [Colors, isDark]);
+type SubmissionFilter = 'ALL' | PostStatus;
 
-  const [filter, setFilter] = useState<'ALL' | PostStatus>('ALL');
+const STATUS_TINT_ALPHA = 0.15;
+const DIALOG_HEIGHT = '72%';
 
-  if (!visible) return null;
+const STATUS_LABEL: Record<PostStatus, string> = {
+  APPROVED: 'Approved',
+  PENDING_APPROVAL: 'Pending review',
+  REJECTED: 'Rejected',
+};
 
-  const posts = data?.posts || [];
-  const filteredPosts =
-    filter === 'ALL'
-      ? posts
-      : posts.filter((p) => p.status === filter);
+export function SubmissionsModal({ visible, data, onClose }: SubmissionsModalProps) {
+  const styles = useThemedStyles(createStyles);
+  const colors = useColors();
+  const glass = colors.campusGlass;
+  const [filter, setFilter] = useState<SubmissionFilter>('ALL');
 
-  const renderStatusBadge = (status: PostStatus) => {
-    switch (status) {
-      case 'APPROVED':
-        return (
-          <View style={[styles.statusBadge, styles.statusApproved]}>
-            <Text style={styles.statusApprovedText}>Approved</Text>
-          </View>
-        );
-      case 'PENDING_APPROVAL':
-        return (
-          <View style={[styles.statusBadge, styles.statusPending]}>
-            <Text style={styles.statusPendingText}>Pending Review</Text>
-          </View>
-        );
-      case 'REJECTED':
-        return (
-          <View style={[styles.statusBadge, styles.statusRejected]}>
-            <Text style={styles.statusRejectedText}>Rejected</Text>
-          </View>
-        );
-    }
+  const posts = data?.posts ?? [];
+  const filteredPosts = filter === 'ALL' ? posts : posts.filter((post) => post.status === filter);
+
+  const filters: { id: SubmissionFilter; label: string }[] = [
+    { id: 'ALL', label: `All (${posts.length})` },
+    { id: 'PENDING_APPROVAL', label: `Pending (${data?.pendingCount ?? 0})` },
+    { id: 'APPROVED', label: `Approved (${data?.approvedCount ?? 0})` },
+  ];
+
+  const statusColor: Record<PostStatus, string> = {
+    APPROVED: colors.status.success,
+    PENDING_APPROVAL: colors.status.warning,
+    REJECTED: colors.status.error,
   };
 
-  const renderItem = ({ item }: { item: CommunityPost }) => (
-    <View style={styles.submissionCard}>
-      <View style={styles.submissionHeader}>
-        {renderStatusBadge(item.status)}
-        <Text style={styles.submissionDate}>
-          {new Date(item.createdAt).toLocaleDateString()}
-        </Text>
-      </View>
-      <Text style={styles.submissionContent} numberOfLines={3}>
-        {item.content}
-      </Text>
-      {item.rejectionReason && (
-        <View style={styles.rejectionBox}>
-          <Text style={styles.rejectionLabel}>Reason: {item.rejectionReason}</Text>
+  const renderItem = ({ item }: { item: CommunityPost }) => {
+    const tone = statusColor[item.status];
+    return (
+      <View style={styles.submissionCard}>
+        <View style={styles.submissionHeader}>
+          <View style={[styles.statusBadge, { backgroundColor: withAlpha(tone, STATUS_TINT_ALPHA) }]}>
+            <View style={[styles.statusDot, { backgroundColor: tone }]} />
+            <Text style={[styles.statusText, { color: tone }]}>{STATUS_LABEL[item.status]}</Text>
+          </View>
+          <Text style={styles.submissionDate}>{new Date(item.createdAt).toLocaleDateString()}</Text>
         </View>
-      )}
-    </View>
-  );
+        <Text style={styles.submissionContent} numberOfLines={3}>
+          {item.content}
+        </Text>
+        {item.rejectionReason ? (
+          <View style={styles.rejectionBox}>
+            <Text style={styles.rejectionLabel}>Reason: {item.rejectionReason}</Text>
+          </View>
+        ) : null}
+      </View>
+    );
+  };
 
   return (
-    <Modal visible={visible} animationType="slide" transparent onRequestClose={onClose}>
-      <View style={styles.overlay}>
-        <View style={styles.container}>
-          {/* Header */}
-          <View style={styles.header}>
-            <View style={styles.dragPill} />
-            <View style={styles.headerTitleRow}>
-              <Text style={styles.headerTitle}>My Submissions</Text>
-              <Pressable onPress={onClose} hitSlop={8}>
-                <Ionicons name="close" size={22} color="#94A3B8" />
-              </Pressable>
-            </View>
-          </View>
-
-          {/* Counts Filter Bar */}
-          <View style={styles.filterBar}>
+    <FeedGlassDialog
+      visible={visible}
+      onClose={onClose}
+      title="My submissions"
+      subtitle="Track posts sent for campus approval"
+      icon="hourglass-outline"
+      height={DIALOG_HEIGHT}>
+      <View style={styles.filterBar}>
+        {filters.map((option) => {
+          const active = filter === option.id;
+          return (
             <Pressable
-              onPress={() => setFilter('ALL')}
-              style={[styles.filterChip, filter === 'ALL' && styles.filterChipActive]}>
-              <Text style={[styles.filterText, filter === 'ALL' && styles.filterTextActive]}>
-                All ({posts.length})
-              </Text>
+              key={option.id}
+              accessibilityRole="tab"
+              accessibilityState={{ selected: active }}
+              accessibilityLabel={option.label}
+              onPress={() => setFilter(option.id)}
+              style={({ pressed }) => [styles.filterChip, active && styles.filterChipActive, pressed && styles.pressed]}>
+              <Text style={[styles.filterText, active && styles.filterTextActive]}>{option.label}</Text>
             </Pressable>
-            <Pressable
-              onPress={() => setFilter('PENDING_APPROVAL')}
-              style={[styles.filterChip, filter === 'PENDING_APPROVAL' && styles.filterChipActive]}>
-              <Text style={[styles.filterText, filter === 'PENDING_APPROVAL' && styles.filterTextActive]}>
-                Pending ({data?.pendingCount || 0})
-              </Text>
-            </Pressable>
-            <Pressable
-              onPress={() => setFilter('APPROVED')}
-              style={[styles.filterChip, filter === 'APPROVED' && styles.filterChipActive]}>
-              <Text style={[styles.filterText, filter === 'APPROVED' && styles.filterTextActive]}>
-                Approved ({data?.approvedCount || 0})
-              </Text>
-            </Pressable>
-          </View>
-
-          {/* Submissions List */}
-          <FlatList
-            data={filteredPosts}
-            keyExtractor={(item) => item.id}
-            renderItem={renderItem}
-            contentContainerStyle={styles.listContent}
-            ListEmptyComponent={
-              <View style={styles.emptyBox}>
-                <Ionicons name="document-text-outline" size={36} color="#475569" />
-                <Text style={styles.emptyTitle}>No submissions found</Text>
-                <Text style={styles.emptySubtitle}>Posts you submit for campus approval will appear here.</Text>
-              </View>
-            }
-          />
-        </View>
+          );
+        })}
       </View>
-    </Modal>
+
+      <FlatList
+        data={filteredPosts}
+        keyExtractor={(item) => item.id}
+        renderItem={renderItem}
+        contentContainerStyle={styles.listContent}
+        showsVerticalScrollIndicator={false}
+        ListEmptyComponent={
+          <View style={styles.emptyBox}>
+            <View style={styles.emptyIconTile}>
+              <Ionicons name="document-text-outline" size={24} color={glass.iconTint} />
+            </View>
+            <Text style={styles.emptyTitle}>No submissions found</Text>
+            <Text style={styles.emptySubtitle}>Posts you submit for campus approval will appear here.</Text>
+          </View>
+        }
+      />
+    </FeedGlassDialog>
   );
 }
 
-function createStyles(Colors: ColorTokens, isDark: boolean) {
+function createStyles(colors: ColorTokens) {
+  const glass = colors.campusGlass;
   return StyleSheet.create({
-    overlay: {
-      flex: 1,
-      backgroundColor: 'rgba(0, 0, 0, 0.65)',
-      justifyContent: 'flex-end',
-    },
-    container: {
-      backgroundColor: isDark ? '#0F172A' : '#FFFFFF',
-      borderTopLeftRadius: 24,
-      borderTopRightRadius: 24,
-      maxHeight: '80%',
-      minHeight: '50%',
-      borderWidth: 1,
-      borderColor: isDark ? '#1E293B' : 'rgba(15, 23, 42, 0.08)',
-      paddingBottom: 20,
-    },
-    header: {
-      alignItems: 'center',
-      paddingTop: 8,
-      paddingHorizontal: 16,
-      paddingBottom: 12,
-      borderBottomWidth: 1,
-      borderBottomColor: isDark ? '#1E293B' : 'rgba(15, 23, 42, 0.08)',
-    },
-    dragPill: {
-      width: 36,
-      height: 4,
-      borderRadius: 2,
-      backgroundColor: isDark ? '#334155' : 'rgba(15, 23, 42, 0.15)',
-      marginBottom: 10,
-    },
-    headerTitleRow: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      justifyContent: 'space-between',
-      width: '100%',
-    },
-    headerTitle: {
-      fontFamily: Typography.bold,
-      fontSize: 16,
-      fontWeight: '700',
-      color: Colors.text.primary,
-    },
     filterBar: {
       flexDirection: 'row',
       alignItems: 'center',
       gap: 8,
-      paddingHorizontal: 16,
-      paddingVertical: 12,
-      borderBottomWidth: 1,
-      borderBottomColor: isDark ? '#1E293B' : 'rgba(15, 23, 42, 0.08)',
+      paddingHorizontal: 18,
+      paddingVertical: 14,
     },
     filterChip: {
-      paddingHorizontal: 10,
-      paddingVertical: 5,
-      borderRadius: 14,
-      backgroundColor: isDark ? '#090D16' : '#F1F5F9',
+      paddingHorizontal: 12,
+      paddingVertical: 7,
+      borderRadius: FEED_GLASS.chipRadius,
+      backgroundColor: glass.chipFill,
       borderWidth: 1,
-      borderColor: isDark ? '#1E293B' : 'rgba(15, 23, 42, 0.08)',
+      borderColor: glass.borderSoft,
     },
     filterChipActive: {
-      backgroundColor: isDark ? 'rgba(56, 189, 248, 0.15)' : 'rgba(49, 52, 145, 0.1)',
-      borderColor: isDark ? '#38BDF8' : Colors.primary.main,
+      backgroundColor: glass.chipActiveFill,
+      borderColor: glass.chipActiveBorder,
     },
     filterText: {
       fontFamily: Typography.medium,
-      fontSize: 11.5,
-      color: Colors.text.secondary,
+      fontSize: 12,
+      color: glass.textSecondary,
     },
     filterTextActive: {
-      color: isDark ? '#38BDF8' : Colors.primary.main,
-      fontWeight: '700',
+      fontFamily: Typography.bold,
+      color: glass.chipActiveText,
+    },
+    pressed: {
+      opacity: 0.7,
     },
     listContent: {
-      padding: 16,
-      gap: 12,
+      flexGrow: 1,
+      paddingHorizontal: 18,
+      paddingBottom: 18,
+      gap: 10,
     },
     submissionCard: {
-      backgroundColor: isDark ? '#090D16' : '#F8FAFC',
-      borderRadius: 14,
+      backgroundColor: glass.cardFill,
+      borderRadius: 16,
       borderWidth: 1,
-      borderColor: isDark ? '#1E293B' : 'rgba(15, 23, 42, 0.08)',
+      borderColor: glass.cardBorder,
       padding: 14,
     },
     submissionHeader: {
@@ -232,70 +169,73 @@ function createStyles(Colors: ColorTokens, isDark: boolean) {
       marginBottom: 8,
     },
     statusBadge: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 5,
       paddingHorizontal: 8,
       paddingVertical: 3,
-      borderRadius: 6,
+      borderRadius: 8,
     },
-    statusApproved: {
-      backgroundColor: 'rgba(34, 197, 94, 0.15)',
+    statusDot: {
+      width: 6,
+      height: 6,
+      borderRadius: 3,
     },
-    statusApprovedText: {
+    statusText: {
       fontFamily: Typography.bold,
       fontSize: 10.5,
-      color: '#4ADE80',
-    },
-    statusPending: {
-      backgroundColor: 'rgba(234, 179, 8, 0.15)',
-    },
-    statusPendingText: {
-      fontFamily: Typography.bold,
-      fontSize: 10.5,
-      color: '#FACC15',
-    },
-    statusRejected: {
-      backgroundColor: 'rgba(239, 68, 68, 0.15)',
-    },
-    statusRejectedText: {
-      fontFamily: Typography.bold,
-      fontSize: 10.5,
-      color: '#F87171',
     },
     submissionDate: {
       fontFamily: Typography.regular,
       fontSize: 11,
-      color: Colors.text.secondary,
+      color: glass.textMuted,
     },
     submissionContent: {
       fontFamily: Typography.regular,
       fontSize: 13,
-      color: Colors.text.primary,
-      lineHeight: 18,
+      color: glass.textBody,
+      lineHeight: 19,
     },
     rejectionBox: {
       marginTop: 8,
       padding: 8,
       borderRadius: 8,
-      backgroundColor: 'rgba(239, 68, 68, 0.08)',
+      backgroundColor: glass.dangerFill,
     },
     rejectionLabel: {
       fontFamily: Typography.medium,
       fontSize: 11,
-      color: '#FCA5A5',
+      color: glass.danger,
     },
     emptyBox: {
+      flex: 1,
       alignItems: 'center',
-      paddingVertical: 40,
-      gap: 8,
+      justifyContent: 'center',
+      paddingVertical: 32,
+      paddingHorizontal: 12,
+    },
+    emptyIconTile: {
+      width: 52,
+      height: 52,
+      borderRadius: 16,
+      backgroundColor: glass.iconTileFill,
+      borderWidth: 1,
+      borderColor: glass.iconTileBorder,
+      alignItems: 'center',
+      justifyContent: 'center',
+      marginBottom: 12,
     },
     emptyTitle: {
       fontFamily: Typography.bold,
-      fontSize: 14,
-      color: Colors.text.primary,
+      fontSize: 15,
+      color: glass.textPrimary,
+      marginBottom: 4,
     },
     emptySubtitle: {
       fontFamily: Typography.regular,
-      fontSize: 12,
-      color: Colors.text.secondary,
+      fontSize: 12.5,
+      lineHeight: 18,
+      color: glass.textSecondary,
       textAlign: 'center',
     },
   });

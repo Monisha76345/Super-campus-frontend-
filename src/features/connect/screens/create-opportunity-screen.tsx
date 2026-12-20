@@ -313,7 +313,7 @@ function createStyles(Colors: ColorTokens, isDark: boolean) {
     },
     container: {
       flex: 1,
-      backgroundColor: Colors.background.canvas,
+      backgroundColor: 'transparent',
     },
     header: {
       height: 52,
@@ -386,9 +386,9 @@ function createStyles(Colors: ColorTokens, isDark: boolean) {
       gap: 8,
       height: 50,
       borderRadius: 14,
-      backgroundColor: isDark ? '#0F172A' : '#F8FAFC',
+      backgroundColor: Colors.background.pillInactive,
       borderWidth: 1.5,
-      borderColor: isDark ? '#1E293B' : 'rgba(15, 23, 42, 0.1)',
+      borderColor: Colors.campusGlass.cardBorder,
       borderStyle: 'dashed',
     },
     docUploadText: {
@@ -403,7 +403,7 @@ function createStyles(Colors: ColorTokens, isDark: boolean) {
       paddingHorizontal: 12,
       paddingVertical: 10,
       borderRadius: 12,
-      backgroundColor: isDark ? '#0F172A' : '#FFFFFF',
+      backgroundColor: Colors.campusGlass.cardFill,
       borderWidth: 1.2,
       borderColor: '#38BDF8',
       gap: 10,

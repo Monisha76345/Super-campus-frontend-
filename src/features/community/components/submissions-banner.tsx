@@ -1,106 +1,122 @@
-import React, { useMemo } from 'react';
+import { Ionicons } from '@expo/vector-icons';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
+
+import type { ColorTokens } from '@/constants/colors';
 import { Typography } from '@/constants/fonts';
-import { ColorTokens } from '@/constants/colors';
-import { useAppTheme } from '@/theme/app-theme';
+import { FEED_GLASS } from '@/features/community/constants/feed-glass.constants';
+import { useColors, useThemedStyles } from '@/theme/app-theme';
 
 type SubmissionsBannerProps = {
   count?: number;
   onPressView: () => void;
 };
 
-export function SubmissionsBanner({
-  count = 0,
-  onPressView,
-}: SubmissionsBannerProps) {
-  const { scheme, colors: Colors } = useAppTheme();
-  const isDark = scheme === 'dark';
-  const styles = useMemo(() => createStyles(Colors, isDark), [Colors, isDark]);
+export function SubmissionsBanner({ count = 0, onPressView }: SubmissionsBannerProps) {
+  const styles = useThemedStyles(createStyles);
+  const glass = useColors().campusGlass;
 
   return (
     <View style={styles.card}>
       <View style={styles.headerRow}>
-        <Text style={styles.title}>My submissions</Text>
+        <View style={styles.iconTile}>
+          <Ionicons name="hourglass-outline" size={16} color={glass.iconTint} />
+        </View>
+        <View style={styles.copy}>
+          <Text style={styles.title}>My submissions</Text>
+          <Text style={styles.subtitle}>Posts sent for approval appear here.</Text>
+        </View>
         <View style={styles.countBadge}>
           <Text style={styles.countText}>{count}</Text>
         </View>
       </View>
 
-      <Text style={styles.subtitle}>Posts sent for approval appear here.</Text>
-
       <Pressable
+        accessibilityRole="button"
+        accessibilityLabel="View submissions"
         onPress={onPressView}
         hitSlop={6}
         style={({ pressed }) => [styles.linkWrapper, pressed && styles.pressed]}>
         <Text style={styles.linkText}>View submissions</Text>
+        <Ionicons name="chevron-forward" size={14} color={glass.accent} />
       </Pressable>
     </View>
   );
 }
 
-function createStyles(Colors: ColorTokens, isDark: boolean) {
+function createStyles(colors: ColorTokens) {
+  const glass = colors.campusGlass;
   return StyleSheet.create({
     card: {
-      backgroundColor: isDark ? '#0F172A' : '#FFFFFF',
-      borderRadius: 20,
-      borderWidth: 1.2,
-      borderColor: isDark ? '#1E293B' : 'rgba(15, 23, 42, 0.08)',
-      padding: 16,
-      marginHorizontal: 16,
-      marginBottom: 16,
-      shadowColor: isDark ? '#000' : 'rgba(0,0,0,0.06)',
-      shadowOffset: { width: 0, height: 4 },
-      shadowOpacity: isDark ? 0.25 : 0.08,
-      shadowRadius: 10,
-      elevation: 3,
+      overflow: 'hidden',
+      borderRadius: FEED_GLASS.cardRadius,
+      borderWidth: 1,
+      borderColor: glass.cardBorder,
+      padding: 14,
+      marginHorizontal: 12,
+      marginBottom: 14,
+      backgroundColor: glass.cardFill,
     },
     headerRow: {
       flexDirection: 'row',
       alignItems: 'center',
-      justifyContent: 'space-between',
-      marginBottom: 4,
+      gap: 10,
+    },
+    iconTile: {
+      width: 34,
+      height: 34,
+      borderRadius: 10,
+      backgroundColor: glass.iconTileFill,
+      borderWidth: 1,
+      borderColor: glass.iconTileBorder,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    copy: {
+      flex: 1,
+      minWidth: 0,
     },
     title: {
       fontFamily: Typography.bold,
       fontSize: 15,
-      fontWeight: '700',
-      color: Colors.text.primary,
-    },
-    countBadge: {
-      minWidth: 26,
-      height: 26,
-      borderRadius: 13,
-      backgroundColor: isDark ? '#1E293B' : '#F1F5F9',
-      alignItems: 'center',
-      justifyContent: 'center',
-      paddingHorizontal: 8,
-      borderWidth: 1,
-      borderColor: isDark ? '#334155' : 'rgba(15, 23, 42, 0.08)',
-    },
-    countText: {
-      fontFamily: Typography.bold,
-      fontSize: 12,
-      fontWeight: '700',
-      color: Colors.text.primary,
+      color: glass.textPrimary,
     },
     subtitle: {
       fontFamily: Typography.regular,
       fontSize: 12,
-      color: Colors.text.secondary,
-      marginBottom: 10,
+      color: glass.textSecondary,
+      marginTop: 2,
+    },
+    countBadge: {
+      minWidth: 28,
+      height: 28,
+      borderRadius: 14,
+      backgroundColor: glass.chipActiveFill,
+      borderWidth: 1,
+      borderColor: glass.chipActiveBorder,
+      alignItems: 'center',
+      justifyContent: 'center',
+      paddingHorizontal: 8,
+    },
+    countText: {
+      fontFamily: Typography.bold,
+      fontSize: 12,
+      color: glass.chipActiveText,
     },
     linkWrapper: {
       alignSelf: 'flex-start',
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 2,
+      marginTop: 12,
+      marginLeft: 44,
     },
     linkText: {
       fontFamily: Typography.semiBold,
       fontSize: 12.5,
-      fontWeight: '600',
-      color: isDark ? '#818CF8' : Colors.primary.main,
+      color: glass.accent,
     },
     pressed: {
       opacity: 0.6,
     },
   });
 }
-

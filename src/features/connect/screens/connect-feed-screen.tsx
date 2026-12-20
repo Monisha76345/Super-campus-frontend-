@@ -15,8 +15,9 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { useAppAlert } from '@/components/ui';
+import { GlassSheet, useAppAlert } from '@/components/ui';
 import type { ColorTokens } from '@/constants/colors';
+import { GlassSheetLayout } from '@/constants/theme';
 import { Typography } from '@/constants/fonts';
 import { hasAnyRole, useAuthSession } from '@/features/auth';
 import { useChatActions } from '@/features/chat';
@@ -25,6 +26,7 @@ import { EventDetailModal } from '@/features/connect/components/event-detail-mod
 import {
   CAREER_CELL_USER_ID,
   CLUB_CREATOR_ROLES,
+  FEED_SCREEN_PADDING,
   JOB_POSTER_ROLES,
 } from '@/features/connect/constants/connect.constants';
 import { useCampusClubs, useCampusEvents, useOpportunities } from '@/features/connect/hooks/use-connect-feed';
@@ -389,106 +391,108 @@ export function ConnectFeedScreen({
         <Text style={styles.mainSubtitle}>Find your community. Build your future.</Text>
       </View>
 
-      {/* 3. Segmented Filter Tabs: Events, Clubs, Internships, Jobs */}
-      <View style={styles.tabsRow}>
-        {TABS.map((tab) => {
-          const isActive = activeTab === tab.key;
-          return (
-            <Pressable
-              key={tab.key}
-              onPress={() => setActiveTab(tab.key)}
-              style={[
-                styles.tabPill,
-                isActive ? styles.tabPillActive : styles.tabPillInactive,
-              ]}>
-              <Text
+      <GlassSheet style={styles.sheet} contentStyle={styles.sheetBody}>
+        {/* 3. Segmented Filter Tabs: Events, Clubs, Internships, Jobs */}
+        <View style={styles.tabsRow}>
+          {TABS.map((tab) => {
+            const isActive = activeTab === tab.key;
+            return (
+              <Pressable
+                key={tab.key}
+                onPress={() => setActiveTab(tab.key)}
                 style={[
-                  styles.tabPillText,
-                  isActive ? styles.tabPillTextActive : styles.tabPillTextInactive,
+                  styles.tabPill,
+                  isActive ? styles.tabPillActive : styles.tabPillInactive,
                 ]}>
-                {tab.label}
+                <Text
+                  style={[
+                    styles.tabPillText,
+                    isActive ? styles.tabPillTextActive : styles.tabPillTextInactive,
+                  ]}>
+                  {tab.label}
+                </Text>
+              </Pressable>
+            );
+          })}
+        </View>
+
+        {/* 4. Action Row */}
+        <View style={styles.actionRow}>
+          {showPostButton && (
+            <Pressable
+              accessibilityRole="button"
+              onPress={() => {
+                if (activeTab === 'events') {
+                  onOpenCreateEvent();
+                } else if (activeTab === 'clubs') {
+                  onOpenCreateClub();
+                } else if (activeTab === 'internships') {
+                  onOpenCreateOpportunity('INTERNSHIP');
+                } else if (activeTab === 'jobs') {
+                  onOpenCreateOpportunity('JOB');
+                }
+              }}
+              style={({ pressed }) => [styles.postEventBtn, pressed && styles.btnPressed]}>
+              <Text style={styles.postEventText}>
+                {activeTab === 'events'
+                  ? 'Post event'
+                  : activeTab === 'clubs'
+                    ? 'Register club'
+                    : activeTab === 'internships'
+                      ? 'Post internship'
+                      : 'Post job'}
               </Text>
             </Pressable>
-          );
-        })}
-      </View>
+          )}
 
-      {/* 4. Action Row */}
-      <View style={styles.actionRow}>
-        {showPostButton && (
           <Pressable
             accessibilityRole="button"
-            onPress={() => {
-              if (activeTab === 'events') {
-                onOpenCreateEvent();
-              } else if (activeTab === 'clubs') {
-                onOpenCreateClub();
-              } else if (activeTab === 'internships') {
-                onOpenCreateOpportunity('INTERNSHIP');
-              } else if (activeTab === 'jobs') {
-                onOpenCreateOpportunity('JOB');
-              }
-            }}
-            style={({ pressed }) => [styles.postEventBtn, pressed && styles.btnPressed]}>
-            <Text style={styles.postEventText}>
-              {activeTab === 'events'
-                ? 'Post event'
-                : activeTab === 'clubs'
-                  ? 'Register club'
-                  : activeTab === 'internships'
-                    ? 'Post internship'
-                    : 'Post job'}
-            </Text>
+            onPress={handleManualRefresh}
+            hitSlop={8}
+            style={styles.refreshBtn}>
+            <Text style={styles.refreshText}>Refresh</Text>
           </Pressable>
-        )}
-
-        <Pressable
-          accessibilityRole="button"
-          onPress={handleManualRefresh}
-          hitSlop={8}
-          style={styles.refreshBtn}>
-          <Text style={styles.refreshText}>Refresh</Text>
-        </Pressable>
-      </View>
-
-      {/* 5. Content Feed */}
-      {loading ? (
-        <View style={styles.centerBox}>
-          <ActivityIndicator size="large" color={Colors.primary.main} />
         </View>
-      ) : (
-        <FlatList
-          data={currentList}
-          keyExtractor={(entry) => `${entry.kind}-${entry.item.id}`}
-          renderItem={({ item: entry }) => {
-            if (entry.kind === 'event') return renderEventItem({ item: entry.item });
-            if (entry.kind === 'club') return renderClubItem({ item: entry.item });
-            return renderOpportunityItem({ item: entry.item });
-          }}
-          contentContainerStyle={styles.listContent}
-          showsVerticalScrollIndicator={false}
-          refreshControl={
-            <RefreshControl
-              refreshing={refreshing}
-              onRefresh={handleManualRefresh}
-              tintColor={Colors.primary.main}
-              colors={[Colors.primary.main]}
-            />
-          }
-          ListEmptyComponent={
-            <View style={styles.emptyContainer}>
-              <Text style={styles.emptyText}>
-                {activeResource.error ?? `No ${activeTab} yet. Published campus listings will appear here.`}
-              </Text>
-              {activeResource.error ? (
-                <Pressable accessibilityRole="button" onPress={handleManualRefresh} style={styles.refreshBtn}>
-                  <Text style={styles.refreshText}>Try again</Text>
-                </Pressable>
-              ) : null}
-            </View>
-          }
-        />
-      )}
+
+        {/* 5. Content Feed */}
+        {loading ? (
+          <View style={styles.centerBox}>
+            <ActivityIndicator size="large" color={Colors.primary.main} />
+          </View>
+        ) : (
+          <FlatList
+            data={currentList}
+            keyExtractor={(entry) => `${entry.kind}-${entry.item.id}`}
+            renderItem={({ item: entry }) => {
+              if (entry.kind === 'event') return renderEventItem({ item: entry.item });
+              if (entry.kind === 'club') return renderClubItem({ item: entry.item });
+              return renderOpportunityItem({ item: entry.item });
+            }}
+            contentContainerStyle={styles.listContent}
+            showsVerticalScrollIndicator={false}
+            refreshControl={
+              <RefreshControl
+                refreshing={refreshing}
+                onRefresh={handleManualRefresh}
+                tintColor={Colors.primary.main}
+                colors={[Colors.primary.main]}
+              />
+            }
+            ListEmptyComponent={
+              <View style={styles.emptyContainer}>
+                <Text style={styles.emptyText}>
+                  {activeResource.error ?? `No ${activeTab} yet. Published campus listings will appear here.`}
+                </Text>
+                {activeResource.error ? (
+                  <Pressable accessibilityRole="button" onPress={handleManualRefresh} style={styles.refreshBtn}>
+                    <Text style={styles.refreshText}>Try again</Text>
+                  </Pressable>
+                ) : null}
+              </View>
+            }
+          />
+        )}
+      </GlassSheet>
 
       {/* 6. Club Channel Modal */}
       {selectedClub && (
@@ -588,8 +592,8 @@ function createStyles(Colors: ColorTokens, isDark: boolean) {
   return StyleSheet.create({
     container: {
       flex: 1,
-      backgroundColor: Colors.background.canvas,
-      paddingHorizontal: 16,
+      backgroundColor: 'transparent',
+      paddingHorizontal: FEED_SCREEN_PADDING,
     },
     backRow: {
       flexDirection: 'row',
@@ -617,6 +621,14 @@ function createStyles(Colors: ColorTokens, isDark: boolean) {
       color: Colors.text.secondary,
       marginTop: 4,
     },
+    sheet: {
+      flex: 1,
+      marginHorizontal: GlassSheetLayout.screenInset - FEED_SCREEN_PADDING,
+    },
+    sheetBody: {
+      flex: 1,
+      paddingBottom: 0,
+    },
     tabsRow: {
       flexDirection: 'row',
       gap: 8,
@@ -631,9 +643,9 @@ function createStyles(Colors: ColorTokens, isDark: boolean) {
       backgroundColor: Colors.primary.main,
     },
     tabPillInactive: {
-      backgroundColor: isDark ? '#0F172A' : '#F1F5F9',
+      backgroundColor: Colors.background.pillInactive,
       borderWidth: 1,
-      borderColor: isDark ? '#1E293B' : 'rgba(15, 23, 42, 0.08)',
+      borderColor: Colors.campusGlass.cardBorder,
     },
     tabPillText: {
       fontFamily: Typography.semiBold,
@@ -680,11 +692,11 @@ function createStyles(Colors: ColorTokens, isDark: boolean) {
       paddingBottom: 110,
     },
     card: {
-      backgroundColor: isDark ? '#0F172A' : '#FFFFFF',
-      borderRadius: 16,
+      backgroundColor: Colors.campusGlass.cardFill,
+      borderRadius: 18,
       padding: 16,
-      borderWidth: 1.2,
-      borderColor: isDark ? '#1E293B' : 'rgba(15, 23, 42, 0.08)',
+      borderWidth: 1,
+      borderColor: Colors.campusGlass.cardBorder,
       marginBottom: 14,
     },
     cardPressed: {
@@ -749,12 +761,12 @@ function createStyles(Colors: ColorTokens, isDark: boolean) {
       flexDirection: 'row',
       alignItems: 'center',
       gap: 6,
-      backgroundColor: isDark ? '#1E293B' : '#F1F5F9',
+      backgroundColor: Colors.background.input,
       paddingHorizontal: 10,
       paddingVertical: 7,
       borderRadius: 10,
       borderWidth: 1,
-      borderColor: isDark ? '#334155' : 'rgba(15, 23, 42, 0.1)',
+      borderColor: Colors.campusGlass.cardBorder,
       marginBottom: 10,
     },
     attachedDocName: {
@@ -774,7 +786,7 @@ function createStyles(Colors: ColorTokens, isDark: boolean) {
       justifyContent: 'space-between',
       paddingTop: 8,
       borderTopWidth: 1,
-      borderTopColor: isDark ? '#1E293B' : 'rgba(15, 23, 42, 0.06)',
+      borderTopColor: Colors.campusGlass.cardBorder,
     },
     venueRow: {
       flexDirection: 'row',
@@ -809,7 +821,7 @@ function createStyles(Colors: ColorTokens, isDark: boolean) {
       marginTop: 10,
       paddingTop: 10,
       borderTopWidth: 1,
-      borderTopColor: isDark ? '#1E293B' : 'rgba(15, 23, 42, 0.06)',
+      borderTopColor: Colors.campusGlass.cardBorder,
     },
     messagePosterBtn: {
       flex: 1,
@@ -853,7 +865,7 @@ function createStyles(Colors: ColorTokens, isDark: boolean) {
       borderRadius: 12,
       marginBottom: 10,
       borderWidth: 1,
-      borderColor: isDark ? '#1E293B' : 'rgba(15, 23, 42, 0.06)',
+      borderColor: Colors.campusGlass.cardBorder,
     },
     posterAvatarCircle: {
       width: 32,
@@ -902,7 +914,7 @@ function createStyles(Colors: ColorTokens, isDark: boolean) {
     },
     clubCard: {
       borderWidth: 1,
-      borderColor: isDark ? '#1E293B' : 'rgba(15, 23, 42, 0.1)',
+      borderColor: Colors.campusGlass.cardBorder,
     },
     clubHeaderRight: {
       flexDirection: 'row',
@@ -934,7 +946,7 @@ function createStyles(Colors: ColorTokens, isDark: boolean) {
       justifyContent: 'space-between',
       paddingTop: 10,
       borderTopWidth: 1,
-      borderTopColor: isDark ? '#1E293B' : 'rgba(15, 23, 42, 0.06)',
+      borderTopColor: Colors.campusGlass.cardBorder,
       marginTop: 4,
     },
     clubCardFooterLeft: {
@@ -972,11 +984,11 @@ function createStyles(Colors: ColorTokens, isDark: boolean) {
     appModalCard: {
       width: '100%',
       maxWidth: 380,
-      backgroundColor: isDark ? '#0F172A' : '#FFFFFF',
+      backgroundColor: Colors.campusGlass.dialogFill,
       borderRadius: 20,
       padding: 20,
       borderWidth: 1.2,
-      borderColor: isDark ? '#1E293B' : 'rgba(15, 23, 42, 0.1)',
+      borderColor: Colors.campusGlass.cardBorder,
     },
     appModalTitle: {
       fontFamily: Typography.bold,
@@ -1000,10 +1012,10 @@ function createStyles(Colors: ColorTokens, isDark: boolean) {
       marginBottom: 4,
     },
     appInput: {
-      backgroundColor: isDark ? '#1E293B' : '#F8FAFC',
+      backgroundColor: Colors.background.input,
       borderRadius: 10,
       borderWidth: 1,
-      borderColor: isDark ? '#334155' : 'rgba(15, 23, 42, 0.1)',
+      borderColor: Colors.campusGlass.cardBorder,
       paddingHorizontal: 12,
       height: 44,
       fontFamily: Typography.regular,

@@ -16,7 +16,7 @@ import {
 
 import type { ColorTokens } from '@/constants/colors';
 import { Typography } from '@/constants/fonts';
-import { LogoLoader, openGlobalImageCropper, useAppAlert } from '@/components/ui';
+import { GlowBackground, LogoLoader, openGlobalImageCropper, useAppAlert } from '@/components/ui';
 import { errorMessage } from '@/lib/api/error-message';
 import { firstIssueMessage } from '@/lib/validation/field-errors';
 import { useColors } from '@/theme/app-theme';
@@ -153,6 +153,7 @@ export function CreateListingModal({
       style={styles.container}
       behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
     >
+      <GlowBackground />
       {/* Top Header */}
       <View style={styles.header}>
         <Pressable
@@ -364,7 +365,7 @@ function createStyles(Colors: ColorTokens) {
   return StyleSheet.create({
     container: {
       flex: 1,
-      backgroundColor: Colors.background.canvas,
+      backgroundColor: Colors.campusGlass.canvas,
     },
     header: {
       flexDirection: 'row',

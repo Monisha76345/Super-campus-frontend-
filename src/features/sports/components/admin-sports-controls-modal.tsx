@@ -14,6 +14,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useAppAlert } from '@/components/ui';
 import type { ColorTokens } from '@/constants/colors';
+import { CenteredDialog } from '@/constants/theme';
 import { errorMessage } from '@/lib/api/error-message';
 import { firstIssueMessage } from '@/lib/validation/field-errors';
 import { useAppTheme } from '@/theme/app-theme';
@@ -180,7 +181,7 @@ export function AdminSportsControlsModal({
   };
 
   return (
-    <Modal visible={visible} animationType="slide" transparent onRequestClose={onClose}>
+    <Modal visible={visible} animationType="fade" transparent onRequestClose={onClose}>
       <View style={[styles.overlay, { paddingTop: insets.top }]}>
         <View style={styles.sheetContainer}>
           {/* Header */}
@@ -497,12 +498,12 @@ function createStyles(Colors: ColorTokens, isDark: boolean) {
     overlay: {
       flex: 1,
       backgroundColor: 'rgba(0, 0, 0, 0.75)',
-      justifyContent: 'flex-end',
+      justifyContent: 'center',
+      paddingHorizontal: CenteredDialog.screenInset,
     },
     sheetContainer: {
       backgroundColor: isDark ? '#0B1120' : '#FFFFFF',
-      borderTopLeftRadius: 24,
-      borderTopRightRadius: 24,
+      borderRadius: 24,
       borderWidth: 1,
       borderColor: isDark ? '#1E293B' : '#E2E8F0',
       paddingHorizontal: 20,

@@ -7,9 +7,12 @@ import type { KeyboardDockState } from '@/features/chat/types/chat.types';
 /**
  * Android chat composer dock: how far above the screen bottom to pin the input.
  * iOS returns dockHeight 0 — use KeyboardAvoidingView there instead.
+ *
+ * Android reports keyboard height minus the navigation bar inset, but the edge-to-edge root view
+ * extends behind the navigation bar, so `bottomInset` is added back to clear the keyboard fully.
  */
-export function useKeyboardDockHeight(): KeyboardDockState {
-  const [dockHeight, setDockHeight] = useState(0);
+export function useKeyboardDockHeight(bottomInset: number): KeyboardDockState {
+  const [keyboardHeight, setKeyboardHeight] = useState(0);
   const [visible, setVisible] = useState(false);
   const baselineWindowHeight = useRef(Dimensions.get('window').height);
   const dockedRef = useRef(false);
@@ -22,30 +25,28 @@ export function useKeyboardDockHeight(): KeyboardDockState {
       setVisible(true);
 
       if (Platform.OS === 'ios') {
-        setDockHeight(0);
+        setKeyboardHeight(0);
         return;
       }
 
       const windowHeight = Dimensions.get('window').height;
-      const overlap = Math.round(windowHeight - event.endCoordinates.screenY);
-      const reported = Math.round(event.endCoordinates.height);
-      const covered = Math.max(0, overlap > 0 ? overlap : reported);
+      const reported = Math.max(0, Math.round(event.endCoordinates.height));
 
       const shrunkBy = Math.max(0, baselineWindowHeight.current - windowHeight);
-      if (covered > 0 && shrunkBy >= covered * KEYBOARD_RESIZE_SHARE) {
+      if (reported > 0 && shrunkBy >= reported * KEYBOARD_RESIZE_SHARE) {
         dockedRef.current = false;
-        setDockHeight(0);
+        setKeyboardHeight(0);
         return;
       }
 
-      dockedRef.current = covered > 0;
-      setDockHeight(covered);
+      dockedRef.current = reported > 0;
+      setKeyboardHeight(reported);
     });
 
     const hideSub = Keyboard.addListener(hideEvent, () => {
       dockedRef.current = false;
       setVisible(false);
-      setDockHeight(0);
+      setKeyboardHeight(0);
       baselineWindowHeight.current = Dimensions.get('window').height;
     });
 
@@ -62,5 +63,6 @@ export function useKeyboardDockHeight(): KeyboardDockState {
     };
   }, []);
 
+  const dockHeight = keyboardHeight > 0 ? keyboardHeight + Math.round(bottomInset) : 0;
   return { dockHeight, visible };
 }

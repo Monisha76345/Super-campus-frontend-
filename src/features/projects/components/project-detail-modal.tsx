@@ -3,7 +3,7 @@ import { useRouter } from 'expo-router';
 import { useMemo, useState } from 'react';
 import { ActivityIndicator, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
-import { LogoLoader, useAppAlert } from '@/components/ui';
+import { DownloadBannerHost, LogoLoader, useAppAlert } from '@/components/ui';
 import { type ColorTokens, withAlpha } from '@/constants/colors';
 import { CenteredDialog } from '@/constants/theme';
 import { Typography } from '@/constants/fonts';
@@ -84,10 +84,12 @@ export function ProjectDetailModal({
       showAlert('No Document', 'No PDF file attached to this project.', 'warning');
       return;
     }
+    if (pdfDocument.isPending) return;
     try {
       await pdfDocument.mutate(attachedPdf);
     } catch (err) {
-      showAlert('Download Failed', errorMessage(err, 'Could not download or open the project PDF document.'), 'error');
+      console.error('[project-pdf] Download failed', err);
+      showAlert('Download Failed', errorMessage(err, 'Could not download the project PDF document.'), 'error');
     }
   };
 
@@ -519,6 +521,7 @@ export function ProjectDetailModal({
           </ScrollView>
         </View>
       </View>
+      <DownloadBannerHost />
     </Modal>
 
       {fundType && (
@@ -559,7 +562,11 @@ function createStyles(Colors: ColorTokens) {
       paddingHorizontal: CenteredDialog.screenInset,
     },
     sheet: {
-      backgroundColor: Colors.campusGlass.canvas,
+      backgroundColor: Colors.campusGlass.dialogFill,
+      borderWidth: 1,
+      borderColor: Colors.campusGlass.modalBorder,
+      boxShadow: Colors.campusGlass.shadowModal,
+      overflow: 'hidden',
       borderRadius: 24,
       maxHeight: '92%',
       paddingBottom: 24,

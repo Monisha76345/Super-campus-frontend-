@@ -128,7 +128,7 @@ export function ChatDetailScreen({
   const [addingMembers, setAddingMembers] = useState(false);
   const [removingUserId, setRemovingUserId] = useState<string | null>(null);
 
-  const { dockHeight: keyboardDockHeight, visible: keyboardOpen } = useKeyboardDockHeight();
+  const { dockHeight: keyboardDockHeight, visible: keyboardOpen } = useKeyboardDockHeight(insets.bottom);
   const [composerDockHeight, setComposerDockHeight] = useState<number>(CHAT_COMPOSER.initialDockHeight);
   /** Space the list must leave so the absolute Android composer (+ keyboard) does not cover messages. */
   const androidComposerPad = Platform.OS === 'android' ? composerDockHeight + keyboardDockHeight : 0;

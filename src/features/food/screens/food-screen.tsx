@@ -11,6 +11,7 @@ import { CampusScreen } from '@/layouts';
 import { errorMessage } from '@/lib/api/error-message';
 import { firstIssueMessage } from '@/lib/validation/field-errors';
 import { useColors } from '@/theme/app-theme';
+import { FoodOrderDetails } from '@/features/food/components/food-order-details';
 import { CAMPUS_ADDRESS_DEFAULTS } from '@/features/food/constants/food.constants';
 import { useFoodAddresses } from '@/features/food/hooks/use-food-addresses';
 import { useFoodCatalog } from '@/features/food/hooks/use-food-catalog';
@@ -25,13 +26,17 @@ import type {
   FoodProduct,
   LocalCartLine,
 } from '@/features/food/types/food.types';
-import { formatPaise, resolveProductImage } from '@/features/food/utils/food-utils';
+import {
+  foodOrderNumber,
+  formatPaise,
+  resolveProductImage,
+  withCartItemDetails,
+} from '@/features/food/utils/food-utils';
 
-type Step = 'stores' | 'menu' | 'cart' | 'orders' | 'pay';
+type Step = 'stores' | 'menu' | 'cart' | 'orders' | 'order' | 'pay';
 
 const CHANGEPAY_NOT_CONFIGURED =
   'ChangePay is not configured on the backend. Add CHANGEPAY_BASE_URL, CHANGEPAY_THIRD_PARTY_ID, CHANGEPAY_EXTERNAL_TOKEN, and CHANGEPAY_CLUSTER_ID, then restart the API.';
-const ORDER_SHORT_ID_LENGTH = 8;
 
 WebBrowser.maybeCompleteAuthSession();
 
@@ -64,6 +69,7 @@ export function FoodScreen() {
   const [landmark, setLandmark] = useState('Near main gate');
   const [pendingOrder, setPendingOrder] = useState<FoodOrder | null>(null);
   const [pollHint, setPollHint] = useState<string | null>(null);
+  const [viewedOrder, setViewedOrder] = useState<FoodOrder | null>(null);
 
   const canPickup = selected?.has_self_pick_up !== false;
   const canDeliver = selected?.has_delivery === true;
@@ -228,16 +234,35 @@ export function FoodScreen() {
   };
 
   const finishPaidOrder = (order: FoodOrder) => {
-    showAlert(
-      'Payment confirmed',
-      `Order ${order.order_short_number || order.order_id.slice(0, ORDER_SHORT_ID_LENGTH)} is paid.`,
-      'success',
-    );
+    showAlert('Payment confirmed', `Order ${foodOrderNumber(order)} is paid.`, 'success');
+    setViewedOrder(withCartItemDetails(order, cart));
     setPendingOrder(null);
     setPollHint(null);
-    setStep('stores');
+    setCart([]);
     setSelected(null);
+    setStep('order');
     void loadStores();
+  };
+
+  const openOrderDetails = (order: FoodOrder) => {
+    setError(null);
+    setViewedOrder(order);
+    setStep('order');
+  };
+
+  const refreshViewedOrder = async () => {
+    if (!viewedOrder?.order_id) return;
+    setError(null);
+    try {
+      const latest = await checkout.refreshOrder.mutate(viewedOrder.order_id);
+      setViewedOrder((current) =>
+        current?.order_items?.length && !latest.order_items?.length
+          ? { ...latest, order_items: current.order_items }
+          : latest,
+      );
+    } catch (err) {
+      setError(errorMessage(err, 'Could not refresh the order.'));
+    }
   };
 
   const placeOrder = async () => {
@@ -336,7 +361,9 @@ export function FoodScreen() {
             ? 'Campus kitchens'
             : step === 'orders'
               ? 'Your orders'
-              : step === 'pay'
+              : step === 'order'
+                ? 'Order details'
+                : step === 'pay'
                 ? 'Complete payment'
                 : selected?.business_name || 'Menu'
         }
@@ -346,8 +373,10 @@ export function FoodScreen() {
             : step === 'menu'
               ? 'Tap + to add items, then review your cart.'
               : step === 'orders'
-                ? 'Recent ChangePay orders for this account.'
-                : step === 'pay'
+                ? 'Recent ChangePay orders for this account. Tap an order to see what you ordered.'
+                : step === 'order'
+                  ? 'Everything you ordered, with quantities and prices.'
+                  : step === 'pay'
                   ? 'Pay with Razorpay, then refresh until ChangePay reports SUCCESS.'
                   : `Confirm ChangePay totals, choose ${fulfilmentLabel}, then pay online.`
         }
@@ -416,9 +445,14 @@ export function FoodScreen() {
               .map((item) => item.product_name)
               .filter(Boolean)
               .join(', ');
-            const orderNo = order.order_short_number || order.order_id.slice(0, ORDER_SHORT_ID_LENGTH);
+            const orderNo = foodOrderNumber(order);
             return (
-              <View key={order.order_id} style={styles.orderRow}>
+              <Pressable
+                key={order.order_id}
+                accessibilityRole="button"
+                accessibilityLabel={`View order ${orderNo}`}
+                onPress={() => openOrderDetails(order)}
+                style={({ pressed }) => [styles.orderRow, pressed && styles.pressed]}>
                 <View style={{ flex: 1 }}>
                   <Text style={styles.productTitle}>{order.business_name || 'Campus cafe'}</Text>
                   <Text style={styles.productMeta}>
@@ -429,10 +463,21 @@ export function FoodScreen() {
                     {order.payment_info?.payment_type || '—'} · {formatPaise(order.order_total)}
                   </Text>
                 </View>
-              </View>
+                <Ionicons name="chevron-forward" size={18} color={Colors.text.secondary} />
+              </Pressable>
             );
           })}
         </>
+      ) : null}
+
+      {!loading && step === 'order' && viewedOrder ? (
+        <FoodOrderDetails
+          order={viewedOrder}
+          backLabel="My orders"
+          onBack={() => setStep('orders')}
+          onRefresh={() => void refreshViewedOrder()}
+          refreshing={checkout.refreshOrder.isPending}
+        />
       ) : null}
 
       {!loading && step === 'menu' && selected ? (
@@ -718,7 +763,7 @@ export function FoodScreen() {
           </Pressable>
           <View style={styles.payCard}>
             <Text style={styles.productTitle}>
-              Order {pendingOrder.order_short_number || pendingOrder.order_id.slice(0, 8)}
+              Order {foodOrderNumber(pendingOrder)}
             </Text>
             <Text style={styles.productMeta}>
               Amount {formatPaise(pendingOrder.payment_info?.amount ?? pendingOrder.order_total)} ·{' '}

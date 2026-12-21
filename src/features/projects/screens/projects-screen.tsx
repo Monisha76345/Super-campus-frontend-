@@ -106,20 +106,11 @@ export function ProjectsScreen() {
 
   const handleUpdateProject = async (payload: CreateProjectPayload) => {
     if (!editingProject) return;
-    replaceProject({
-      ...editingProject,
-      title: payload.title,
-      shortDescription: payload.shortDescription,
-      moreDetails: payload.moreDetails,
-      category: payload.category,
-      stage: payload.stage,
-      duration: payload.duration || editingProject.duration,
-      visibility: payload.visibility || editingProject.visibility,
-      skills: payload.skills || editingProject.skills,
-      supportNeeds: payload.supportNeeds || editingProject.supportNeeds,
-      pdfDocument: payload.pdfDocument !== undefined ? payload.pdfDocument : editingProject.pdfDocument,
-      updatedAt: new Date().toISOString(),
-    });
+    const { pdfDocument, location: _defaultLocation, ...details } = payload;
+    // Resending an unchanged document would replace it with itself; only send a new pick or a removal.
+    const pdfChanged = (pdfDocument?.uri ?? null) !== (editingProject.pdfDocument?.uri ?? null);
+    const updated = await actions.update.mutate(editingProject.id, pdfChanged ? { ...details, pdfDocument } : details);
+    replaceProject(updated);
     closeWizard();
     showAlert('Success', 'Project updated successfully!', 'success');
   };

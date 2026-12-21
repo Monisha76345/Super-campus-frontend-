@@ -11,7 +11,7 @@ import { StatusBar } from 'expo-status-bar';
 import { useEffect, useMemo } from 'react';
 import { BackHandler, Platform } from 'react-native';
 
-import { AlertModalProvider } from '@/components/ui';
+import { AlertModalProvider, DownloadBannerHost } from '@/components/ui';
 import { AuthSessionProvider, useAuthSession } from '@/features/auth';
 import { usePushNotifications } from '@/features/notifications';
 import { ProfileThemeProvider } from '@/features/profile';
@@ -38,6 +38,7 @@ export default function RootLayout() {
       <ProfileThemeProvider>
         <AlertModalProvider>
           <RootNavigator />
+          <DownloadBannerHost />
         </AlertModalProvider>
       </ProfileThemeProvider>
     </AuthSessionProvider>

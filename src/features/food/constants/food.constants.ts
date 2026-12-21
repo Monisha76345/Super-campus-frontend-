@@ -4,6 +4,8 @@ export const FOOD_PAYMENT_TYPES = ['RAZORPAY', 'COD'] as const;
 /** Products requested per business menu page. */
 export const FOOD_MENU_PAGE_SIZE = 50;
 export const PAISE_PER_RUPEE = 100;
+/** Characters of the order UUID shown when ChangePay sends no short order number. */
+export const ORDER_SHORT_ID_LENGTH = 8;
 
 /** Max nesting followed when hunting for an image URL inside ChangePay payloads. */
 export const IMAGE_SEARCH_MAX_DEPTH = 6;

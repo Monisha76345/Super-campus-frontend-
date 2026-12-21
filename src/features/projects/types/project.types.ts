@@ -53,6 +53,9 @@ export type CreateProjectPayload = {
   pdfDocument?: ProjectDocument | null;
 };
 
+/** Omitted fields keep their current value; `pdfDocument: null` removes the attached document. */
+export type UpdateProjectPayload = Partial<CreateProjectPayload>;
+
 export type ProjectFilterParams = {
   status?: ProjectStatus;
   category?: ProjectCategory;

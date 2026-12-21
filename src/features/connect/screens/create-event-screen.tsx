@@ -548,7 +548,7 @@ function createStyles(Colors: ColorTokens, isDark: boolean) {
     calendarCard: {
       width: '100%',
       maxWidth: 360,
-      backgroundColor: Colors.campusGlass.cardFill,
+      backgroundColor: Colors.campusGlass.dialogFill,
       borderRadius: 20,
       padding: 18,
       borderWidth: 1.2,

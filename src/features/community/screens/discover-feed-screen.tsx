@@ -2,7 +2,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { useMemo, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import { ActivityIndicator, FlatList, Pressable, RefreshControl, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -19,15 +19,34 @@ import { FeedHeader } from '@/features/community/components/feed-header';
 import { PostCard } from '@/features/community/components/post-card';
 import { PostComposer } from '@/features/community/components/post-composer';
 import { SharePostModal } from '@/features/community/components/share-post-modal';
+import { StoriesRow } from '@/features/community/components/stories-row';
+import { StoryViewerModal } from '@/features/community/components/story-viewer-modal';
 import { SubmissionsBanner } from '@/features/community/components/submissions-banner';
 import { SubmissionsModal } from '@/features/community/components/submissions-modal';
 import { FeedGlassDialog } from '@/features/community/components/feed-glass-dialog';
 import { FEED_GLASS, FEED_GRADIENT_LOCATIONS } from '@/features/community/constants/feed-glass.constants';
 import { useCommunityActions } from '@/features/community/hooks/use-community-actions';
 import { useCommunityFeed, useMySubmissions } from '@/features/community/hooks/use-community-feed';
+import { useStories } from '@/features/community/hooks/use-stories';
+import { useStoryActions } from '@/features/community/hooks/use-story-actions';
 import { createPostFormSchema } from '@/features/community/schemas/community.schema';
-import type { CommunityPost, FeedFilter, PostVisibility } from '@/features/community/types/community.types';
+import { createStoryFormSchema } from '@/features/community/schemas/story.schema';
+import type {
+  CommunityPost,
+  CommunityStory,
+  ComposerMode,
+  CreateStoryForm,
+  FeedFilter,
+  PostVisibility,
+  StoryAuthorGroup,
+} from '@/features/community/types/community.types';
 import { toggleLikeOn } from '@/features/community/utils/post-media';
+import {
+  withNewStory,
+  withoutStory,
+  withStoryLiked,
+  withStoryViewed,
+} from '@/features/community/utils/story-utils';
 import { AppBottomTabs } from '@/layouts';
 import { errorMessage } from '@/lib/api/error-message';
 import { openTab } from '@/lib/navigation/app-navigation';
@@ -60,8 +79,19 @@ export function DiscoverFeedScreen() {
   const submissions = submissionsResource.data;
   const setPosts = feed.setData;
   const refreshing = feed.isRefreshing;
-  const isSubmittingPost = actions.createPost.isPending;
+  const storiesResource = useStories();
+  const storyActions = useStoryActions();
+  const storyGroups = storiesResource.data ?? [];
+  const setStoryGroups = storiesResource.setData;
+  const revalidateStories = storiesResource.revalidate;
+  const markStoryViewed = storyActions.markViewed.mutate;
+  const deleteStoryRequest = storyActions.deleteStory.mutate;
+  const setStoryLikeRequest = storyActions.setLike.mutate;
+  const replyToStoryRequest = storyActions.reply.mutate;
+  const isSubmittingPost = actions.createPost.isPending || storyActions.createStory.isPending;
 
+  const [composerMode, setComposerMode] = useState<ComposerMode>('post');
+  const [storyViewer, setStoryViewer] = useState<{ groups: StoryAuthorGroup[]; groupIndex: number } | null>(null);
   const [activePostForComments, setActivePostForComments] = useState<CommunityPost | null>(null);
   const [activePostForShare, setActivePostForShare] = useState<CommunityPost | null>(null);
   const [showCommentsModal, setShowCommentsModal] = useState(false);
@@ -71,10 +101,84 @@ export function DiscoverFeedScreen() {
   const [activeViewerIndex, setActiveViewerIndex] = useState(0);
   const [isViewerVisible, setIsViewerVisible] = useState(false);
 
-  const handleOpenComposer = () => {
+  const handleOpenComposer = (mode: ComposerMode = 'post') => {
     pauseAllVideos();
+    setComposerMode(mode);
     setShowComposerModal(true);
   };
+
+  const handleOpenStoryGroup = (groupIndex: number) => {
+    pauseAllVideos();
+    setStoryViewer({ groups: storyGroups, groupIndex });
+  };
+
+  const handleCreateStory = async (form: CreateStoryForm): Promise<boolean> => {
+    const parsed = createStoryFormSchema.safeParse(form);
+    if (!parsed.success) {
+      showAlert('Story Not Ready', firstIssueMessage(parsed.error), 'warning');
+      return false;
+    }
+    try {
+      const story = await storyActions.createStory.mutate(parsed.data);
+      setStoryGroups((prev) => withNewStory(prev ?? [], story));
+      setShowComposerModal(false);
+      showAlert('Story Shared', 'Your story is live for the next 24 hours.', 'success');
+      return true;
+    } catch (err) {
+      showAlert('Story Failed', errorMessage(err, 'Could not share your story. Please try again.'), 'error');
+      return false;
+    }
+  };
+
+  const handleStorySeen = useCallback(
+    (story: CommunityStory) => {
+      setStoryGroups((prev) => (prev ? withStoryViewed(prev, story.id) : prev));
+      // A failed view receipt is not worth interrupting playback; reloading restores the server's unseen state.
+      markStoryViewed(story.id).catch(() => void revalidateStories());
+    },
+    [markStoryViewed, setStoryGroups, revalidateStories],
+  );
+
+  const handleToggleStoryLike = useCallback(
+    async (story: CommunityStory, liked: boolean): Promise<boolean> => {
+      try {
+        await setStoryLikeRequest(story.id, liked);
+        setStoryGroups((prev) => (prev ? withStoryLiked(prev, story.id, liked) : prev));
+        return true;
+      } catch {
+        // The viewer reverts its optimistic heart when this returns false.
+        return false;
+      }
+    },
+    [setStoryLikeRequest, setStoryGroups],
+  );
+
+  const handleReplyToStory = useCallback(
+    async (story: CommunityStory, message: string): Promise<boolean> => {
+      try {
+        await replyToStoryRequest(story.id, message);
+        return true;
+      } catch {
+        // The reply bar shows an inline retry message when this returns false.
+        return false;
+      }
+    },
+    [replyToStoryRequest],
+  );
+
+  const handleDeleteStory = useCallback(
+    async (story: CommunityStory): Promise<boolean> => {
+      try {
+        await deleteStoryRequest(story.id);
+        setStoryGroups((prev) => (prev ? withoutStory(prev, story.id) : prev));
+        return true;
+      } catch {
+        // The viewer shows an inline retry message when this returns false.
+        return false;
+      }
+    },
+    [deleteStoryRequest, setStoryGroups],
+  );
 
   const handleOpenImageViewer = (images: string[], initialIndex: number) => {
     pauseAllVideos();
@@ -86,7 +190,7 @@ export function DiscoverFeedScreen() {
   const handleCloseImageViewer = () => setIsViewerVisible(false);
 
   const onRefresh = async () => {
-    await Promise.all([feed.refetch(), submissionsResource.revalidate()]);
+    await Promise.all([feed.refetch(), submissionsResource.revalidate(), storiesResource.revalidate()]);
   };
 
   const handleCreatePost = async (
@@ -232,6 +336,13 @@ export function DiscoverFeedScreen() {
           }
           ListHeaderComponent={
             <>
+          <StoriesRow
+            groups={storyGroups}
+            userInitial={userInitial.toUpperCase()}
+            onOpenGroup={handleOpenStoryGroup}
+            onAddStory={() => handleOpenComposer('story')}
+          />
+
           <FeedFilterTabs
             selectedFilter={selectedFilter}
             onSelectFilter={setSelectedFilter}
@@ -244,14 +355,14 @@ export function DiscoverFeedScreen() {
             <Pressable
               accessibilityRole="button"
               accessibilityLabel="Create post"
-              onPress={handleOpenComposer}
+              onPress={() => handleOpenComposer()}
               style={styles.shareBarInputMock}>
               <Text style={styles.shareBarPlaceholder}>Share with your campus...</Text>
             </Pressable>
             <Pressable
               accessibilityRole="button"
               accessibilityLabel="Create post"
-              onPress={handleOpenComposer}
+              onPress={() => handleOpenComposer()}
               style={({ pressed }) => [styles.shareBarPlusBtn, pressed && styles.pressedFade]}
               hitSlop={8}>
               <LinearGradient
@@ -312,7 +423,7 @@ export function DiscoverFeedScreen() {
       <Pressable
         accessibilityRole="button"
         accessibilityLabel="Create post"
-        onPress={handleOpenComposer}
+        onPress={() => handleOpenComposer()}
         style={({ pressed }) => [styles.fabButton, { bottom: fabBottom }, pressed && styles.fabPressed]}>
         <LinearGradient
           colors={glass.buttonGradient}
@@ -329,10 +440,24 @@ export function DiscoverFeedScreen() {
           <PostComposer
             userInitial={userInitial}
             isSubmitting={isSubmittingPost}
+            initialMode={composerMode}
             onClose={() => setShowComposerModal(false)}
             onSubmit={handleCreatePost}
+            onSubmitStory={handleCreateStory}
           />
         </FeedGlassDialog>
+      )}
+
+      {storyViewer && (
+        <StoryViewerModal
+          groups={storyViewer.groups}
+          initialGroupIndex={storyViewer.groupIndex}
+          onClose={() => setStoryViewer(null)}
+          onStorySeen={handleStorySeen}
+          onDeleteStory={handleDeleteStory}
+          onToggleLike={handleToggleStoryLike}
+          onReply={handleReplyToStory}
+        />
       )}
 
       {/* Share Post Modal */}

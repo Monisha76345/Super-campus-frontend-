@@ -292,6 +292,10 @@ export type ColorTokens = {
     onImage: string;
     onImageMuted: string;
     onImageAccent: string;
+    /** Full-screen story viewer: always dark so photos and videos read the same in both themes. */
+    storyBackdrop: string;
+    storyTrack: string;
+    storyScrim: GradientStops;
   };
 };
 
@@ -589,6 +593,9 @@ export const darkColors: ColorTokens = {
     onImage: '#FFFFFF',
     onImageMuted: 'rgba(241, 245, 249, 0.9)',
     onImageAccent: '#BAE6FD',
+    storyBackdrop: '#000000',
+    storyTrack: 'rgba(255, 255, 255, 0.35)',
+    storyScrim: ['rgba(0, 0, 0, 0.55)', 'rgba(0, 0, 0, 0)', 'rgba(0, 0, 0, 0.6)'],
   },
 };
 
@@ -871,6 +878,9 @@ export const lightColors: ColorTokens = {
     onImage: '#FFFFFF',
     onImageMuted: 'rgba(241, 245, 249, 0.92)',
     onImageAccent: '#BAE6FD',
+    storyBackdrop: '#000000',
+    storyTrack: 'rgba(255, 255, 255, 0.35)',
+    storyScrim: ['rgba(0, 0, 0, 0.55)', 'rgba(0, 0, 0, 0)', 'rgba(0, 0, 0, 0.6)'],
   },
 };
 

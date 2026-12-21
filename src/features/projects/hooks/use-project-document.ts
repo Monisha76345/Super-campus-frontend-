@@ -1,27 +1,24 @@
-import { DEFAULT_PROJECT_PDF_NAME } from '@/features/projects/constants/project.constants';
 import type { ProjectDocument } from '@/features/projects/types/project.types';
+import { projectPdfFileName } from '@/features/projects/utils/project-documents';
 import { useMutation } from '@/hooks/use-mutation';
-import { mediaPreviewUrl } from '@/lib/api/media-upload';
-import { openDocument } from '@/lib/files/open-document';
+import { mediaDownloadUrl } from '@/lib/api/media-upload';
+import { saveDocumentToDevice } from '@/lib/files/save-document';
 
 const PDF_MIME_TYPE = 'application/pdf';
-const PDF_UTI = 'com.adobe.pdf';
 const DIRECT_URI_PREFIXES = ['http://', 'https://', 'file://', 'content://'];
 
 const resolveDocumentUrl = (uri: string) =>
-  DIRECT_URI_PREFIXES.some((prefix) => uri.startsWith(prefix)) ? uri : mediaPreviewUrl(uri);
+  DIRECT_URI_PREFIXES.some((prefix) => uri.startsWith(prefix)) ? uri : mediaDownloadUrl(uri);
 
-async function openProjectPdf(document: ProjectDocument): Promise<void> {
-  const name = document.name || DEFAULT_PROJECT_PDF_NAME;
-  await openDocument({
+/** Resolves with the saved local file URI; progress and "tap to open" show in the download banner. */
+async function downloadProjectPdf(document: ProjectDocument): Promise<string> {
+  return saveDocumentToDevice({
     url: resolveDocumentUrl(document.uri),
-    fileName: name.toLowerCase().endsWith('.pdf') ? name : `${name}.pdf`,
+    fileName: projectPdfFileName(document),
     mimeType: PDF_MIME_TYPE,
-    uti: PDF_UTI,
-    dialogTitle: name,
   });
 }
 
 export function useProjectDocument() {
-  return useMutation(openProjectPdf, 'Could not download or open the project PDF document.');
+  return useMutation(downloadProjectPdf, 'Could not download the project PDF document.');
 }

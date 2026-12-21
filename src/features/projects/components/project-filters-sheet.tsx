@@ -138,7 +138,10 @@ function createStyles(Colors: ColorTokens) {
       paddingHorizontal: CenteredDialog.screenInset,
     },
     modalSheet: {
-      backgroundColor: Colors.campusGlass.canvas,
+      backgroundColor: Colors.campusGlass.dialogFill,
+      borderWidth: 1,
+      borderColor: Colors.campusGlass.modalBorder,
+      boxShadow: Colors.campusGlass.shadowModal,
       borderRadius: 24,
       maxHeight: CenteredDialog.maxHeight,
       padding: 20,

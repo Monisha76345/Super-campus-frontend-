@@ -1,5 +1,10 @@
-import { IMAGE_SEARCH_MAX_DEPTH, IMAGE_URL_KEYS, PAISE_PER_RUPEE } from '@/features/food/constants/food.constants';
-import type { FoodProduct } from '@/features/food/types/food.types';
+import {
+  IMAGE_SEARCH_MAX_DEPTH,
+  IMAGE_URL_KEYS,
+  ORDER_SHORT_ID_LENGTH,
+  PAISE_PER_RUPEE,
+} from '@/features/food/constants/food.constants';
+import type { FoodCartItem, FoodOrder, FoodProduct, LocalCartLine } from '@/features/food/types/food.types';
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null;
@@ -58,6 +63,40 @@ export function resolveProductImage(product: FoodProduct): string | null {
 export function formatPaise(paise?: number | null): string {
   if (paise == null || Number.isNaN(paise)) return '—';
   return `₹${(paise / PAISE_PER_RUPEE).toFixed(2)}`;
+}
+
+export function foodOrderNumber(order: FoodOrder): string {
+  return order.order_short_number || order.order_id.slice(0, ORDER_SHORT_ID_LENGTH);
+}
+
+export function foodLineTotalPaise(item: FoodCartItem): number | null {
+  return item.unit_price == null ? null : item.unit_price * item.quantity;
+}
+
+/** `CUSTOMER_PENDING` → `Customer pending`. */
+export function foodStatusLabel(code?: string | null): string {
+  if (!code) return 'Unknown';
+  const words = code.replace(/_/g, ' ').toLowerCase();
+  return words.charAt(0).toUpperCase() + words.slice(1);
+}
+
+/** ChangePay may omit names or prices on order lines; fill them from the cart the student just paid for. */
+export function withCartItemDetails(order: FoodOrder, cart: LocalCartLine[]): FoodOrder {
+  const cartBySku = new Map(cart.map((line) => [line.skuId, line]));
+  const items: FoodCartItem[] = order.order_items?.length
+    ? order.order_items
+    : cart.map((line) => ({ sku_id: line.skuId, quantity: line.quantity }));
+  return {
+    ...order,
+    order_items: items.map((item) => {
+      const line = cartBySku.get(item.sku_id);
+      return {
+        ...item,
+        product_name: item.product_name || line?.productName,
+        unit_price: item.unit_price ?? line?.unitPricePaise,
+      };
+    }),
+  };
 }
 
 /** RFC 4122 UUID v4 — required by ChangePay / Nest `@IsUUID()` on checkout_id. */

@@ -16,6 +16,7 @@ import type {
   ProjectContribution,
   ProjectFilterParams,
   ProjectStatus,
+  UpdateProjectPayload,
 } from '@/features/projects/types/project.types';
 import { attachedProjectPdf } from '@/features/projects/utils/project-documents';
 import { apiRequest } from '@/lib/api/api-client';
@@ -39,6 +40,11 @@ export const projectApi = {
 
   async create(body: CreateProjectPayload): Promise<Project> {
     return projectSchema.parse(await apiRequest<unknown>('/projects', { method: 'POST', body }));
+  },
+
+  async update(projectId: string, body: UpdateProjectPayload): Promise<Project> {
+    const project = projectSchema.parse(await apiRequest<unknown>(projectPath(projectId), { method: 'PATCH', body }));
+    return { ...project, pdfDocument: attachedProjectPdf(project) };
   },
 
   async updateStatus(projectId: string, status: ProjectStatus): Promise<Project> {

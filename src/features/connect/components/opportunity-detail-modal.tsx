@@ -19,6 +19,7 @@ import { GlowBackground, useAppAlert } from '@/components/ui';
 import type { ColorTokens } from '@/constants/colors';
 import { Typography } from '@/constants/fonts';
 import type { CampusOpportunity } from '@/features/connect/types/connect.types';
+import { errorMessage } from '@/lib/api/error-message';
 import { mediaPreviewUrl } from '@/lib/api/media-upload';
 import { openDocument } from '@/lib/files/open-document';
 import { useAppTheme } from '@/theme/app-theme';
@@ -119,8 +120,8 @@ export function OpportunityDetailModal({
         mimeType: guessMimeType(opportunity.documentName || opportunity.documentUrl),
         dialogTitle: fileName,
       });
-    } catch {
-      showAlert('Unable to Open Document', 'Could not open the attached document right now.', 'error');
+    } catch (err) {
+      showAlert('Unable to Open Document', errorMessage(err, 'Could not open the attached document right now.'), 'error');
     }
   };
 

@@ -9,7 +9,7 @@ const VIDEO_EXTENSION = /\.(mp4|mov|m4v|webm)$/i;
 const uploadedDocumentSchema = z.object({
   key: z.string().nullish(),
   url: z.string().nullish(),
-  documentId: z.string().nullish(),
+  documentId: z.number().nullish(),
 });
 
 export type MediaUploadOptions = {
@@ -34,6 +34,12 @@ export function mediaPreviewUrl(key: string, isVideo: boolean = false): string {
     params.set('type', 'video');
     params.set('ext', '.mp4');
   }
+  return `${publicEnv.apiUrl}/document-uploader/preview?${params.toString()}`;
+}
+
+/** URL that makes browsers save the stored file (server sends it as an attachment) instead of displaying it. */
+export function mediaDownloadUrl(key: string): string {
+  const params = new URLSearchParams({ key, download: '1' });
   return `${publicEnv.apiUrl}/document-uploader/preview?${params.toString()}`;
 }
 

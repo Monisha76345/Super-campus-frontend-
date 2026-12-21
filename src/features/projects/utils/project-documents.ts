@@ -15,3 +15,9 @@ export function attachedProjectPdf(project: Project): ProjectDocument | null {
 }
 
 export const isLocalFileUri = (uri: string) => uri.startsWith('file://');
+
+/** Display / save name for the project PDF, always ending in `.pdf`. */
+export function projectPdfFileName(document: ProjectDocument): string {
+  const name = document.name || DEFAULT_PROJECT_PDF_NAME;
+  return name.toLowerCase().endsWith('.pdf') ? name : `${name}.pdf`;
+}

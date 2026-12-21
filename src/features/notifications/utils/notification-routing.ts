@@ -1,6 +1,6 @@
 import { useRouter } from 'expo-router';
 
-import { openService } from '@/lib/navigation/app-navigation';
+import { openService, openTab } from '@/lib/navigation/app-navigation';
 
 type AppRouter = ReturnType<typeof useRouter>;
 
@@ -28,6 +28,9 @@ export function routeFromNotificationData(
       return;
     case 'connect':
       openService(router, 'connect');
+      return;
+    case 'discover':
+      openTab(router, 'discover');
       return;
     default:
       router.push('/notifications');

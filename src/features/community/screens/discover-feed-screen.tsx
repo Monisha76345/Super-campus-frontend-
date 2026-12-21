@@ -6,7 +6,7 @@ import { useMemo, useState } from 'react';
 import { ActivityIndicator, FlatList, Pressable, RefreshControl, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { GlassSheet, notifyVideoFeedScrolled, pauseAllVideos, useAppAlert } from '@/components/ui';
+import { notifyVideoFeedScrolled, pauseAllVideos, useAppAlert } from '@/components/ui';
 import type { ColorTokens } from '@/constants/colors';
 import { Typography } from '@/constants/fonts';
 import { FloatingTabBar, GlassSheetLayout } from '@/constants/theme';
@@ -199,7 +199,7 @@ export function DiscoverFeedScreen() {
         onConnectPress={() => router.push('/connect')}
       />
 
-      <GlassSheet style={styles.sheet} contentStyle={styles.sheetBody}>
+      <View style={styles.sheet}>
         <FlatList
           data={feed.isLoading ? [] : posts}
           keyExtractor={(post) => post.id}
@@ -307,7 +307,7 @@ export function DiscoverFeedScreen() {
           }
           ListFooterComponent={<CampusPollsCard />}
         />
-      </GlassSheet>
+      </View>
 
       <Pressable
         accessibilityRole="button"
@@ -393,12 +393,7 @@ function createStyles(Colors: ColorTokens) {
     },
     sheet: {
       flex: 1,
-    },
-    sheetBody: {
-      flex: 1,
-      paddingTop: 0,
-      paddingHorizontal: 0,
-      paddingBottom: 0,
+      marginHorizontal: GlassSheetLayout.screenInset,
     },
     scrollContent: {
       paddingTop: GlassSheetLayout.paddingTop,

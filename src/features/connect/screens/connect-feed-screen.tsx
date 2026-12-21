@@ -23,6 +23,7 @@ import { hasAnyRole, useAuthSession } from '@/features/auth';
 import { useChatActions } from '@/features/chat';
 import { ClubProfileModal } from '@/features/connect/components/club-profile-modal';
 import { EventDetailModal } from '@/features/connect/components/event-detail-modal';
+import { OpportunityDetailModal } from '@/features/connect/components/opportunity-detail-modal';
 import {
   CAREER_CELL_USER_ID,
   CLUB_CREATOR_ROLES,
@@ -99,6 +100,7 @@ export function ConnectFeedScreen({
   const [selectedClubId, setSelectedClubId] = useState<string | null>(null);
   const selectedClub = clubsResource.data?.find((club) => club.id === selectedClubId) ?? null;
   const [selectedEvent, setSelectedEvent] = useState<CampusEvent | null>(null);
+  const [selectedOpportunity, setSelectedOpportunity] = useState<CampusOpportunity | null>(null);
   const [applyingOpportunity, setApplyingOpportunity] = useState<CampusOpportunity | null>(null);
   const [applicantUsn, setApplicantUsn] = useState('');
   const [applicantNote, setApplicantNote] = useState('');
@@ -265,7 +267,11 @@ export function ConnectFeedScreen({
   );
 
   const renderOpportunityItem = ({ item }: { item: CampusOpportunity }) => (
-    <View style={styles.card}>
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={`View full details for ${item.title} at ${item.company}`}
+      onPress={() => setSelectedOpportunity(item)}
+      style={({ pressed }) => [styles.card, pressed && styles.cardPressed]}>
       <View style={styles.cardHeaderRow}>
         <View style={styles.eventBadge}>
           <Text style={styles.eventBadgeText}>{item.type}</Text>
@@ -274,7 +280,9 @@ export function ConnectFeedScreen({
       </View>
 
       <Text style={styles.cardTitle}>{item.title}</Text>
-      <Text style={styles.cardDescription}>{item.description}</Text>
+      <Text style={styles.cardDescription} numberOfLines={3}>
+        {item.description}
+      </Text>
 
       {/* Poster Attribution Row */}
       <View style={styles.posterRow}>
@@ -292,7 +300,10 @@ export function ConnectFeedScreen({
         <Pressable
           accessibilityRole="button"
           accessibilityLabel={`Message ${item.creatorName || item.company}`}
-          onPress={() => handleMessagePoster(item)}
+          onPress={(e) => {
+            e.stopPropagation();
+            void handleMessagePoster(item);
+          }}
           hitSlop={8}
           style={styles.posterChatIconBtn}>
           <Ionicons name="chatbubble-ellipses" size={17} color="#38BDF8" />
@@ -302,7 +313,8 @@ export function ConnectFeedScreen({
       {/* Attached Document Pill if available */}
       {item.documentName ? (
         <Pressable
-          onPress={() => {
+          onPress={(e) => {
+            e.stopPropagation();
             showAlert(
               'Attached JD / Criteria 📄',
               `File: ${item.documentName}\n\nDocument is attached and ready for viewing.`,
@@ -325,7 +337,12 @@ export function ConnectFeedScreen({
         </View>
         {item.stipendOrSalary ? (
           <Text style={styles.stipendText}>{item.stipendOrSalary}</Text>
-        ) : null}
+        ) : (
+          <View style={styles.viewFullPill}>
+            <Text style={styles.viewFullPillText}>Full Details</Text>
+            <Ionicons name="chevron-forward" size={13} color="#38BDF8" />
+          </View>
+        )}
       </View>
 
       {/* Action Buttons: Message Poster & Apply Now */}
@@ -333,7 +350,10 @@ export function ConnectFeedScreen({
         <Pressable
           accessibilityRole="button"
           accessibilityLabel="Message owner or recruiter"
-          onPress={() => handleMessagePoster(item)}
+          onPress={(e) => {
+            e.stopPropagation();
+            void handleMessagePoster(item);
+          }}
           disabled={messagingOpportunityId === item.id}
           style={({ pressed }) => [styles.messagePosterBtn, pressed && { opacity: 0.8 }]}>
           {messagingOpportunityId === item.id ? (
@@ -347,7 +367,8 @@ export function ConnectFeedScreen({
         <Pressable
           accessibilityRole="button"
           accessibilityLabel="Apply to opportunity"
-          onPress={() => {
+          onPress={(e) => {
+            e.stopPropagation();
             setApplicantUsn(user?.email?.split('@')[0]?.toUpperCase() || '');
             setApplyingOpportunity(item);
           }}
@@ -356,7 +377,7 @@ export function ConnectFeedScreen({
           <Text style={styles.applyBtnText}>Apply Now</Text>
         </Pressable>
       </View>
-    </View>
+    </Pressable>
   );
 
   const currentList: FeedItem[] =
@@ -505,6 +526,24 @@ export function ConnectFeedScreen({
 
       {/* 7. Comprehensive Event Details Modal */}
       {selectedEvent && <EventDetailModal event={selectedEvent} onClose={() => setSelectedEvent(null)} />}
+
+      {/* 7b. Comprehensive Internship & Job Details Modal */}
+      {selectedOpportunity && (
+        <OpportunityDetailModal
+          opportunity={selectedOpportunity}
+          isMessaging={messagingOpportunityId === selectedOpportunity.id}
+          onClose={() => setSelectedOpportunity(null)}
+          onMessage={(opp) => {
+            setSelectedOpportunity(null);
+            void handleMessagePoster(opp);
+          }}
+          onApply={(opp) => {
+            setSelectedOpportunity(null);
+            setApplicantUsn(user?.email?.split('@')[0]?.toUpperCase() || '');
+            setApplyingOpportunity(opp);
+          }}
+        />
+      )}
 
       {/* 8. Opportunity Application Modal */}
       <Modal

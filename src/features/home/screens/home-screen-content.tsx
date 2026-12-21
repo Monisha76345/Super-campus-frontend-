@@ -16,7 +16,6 @@ import { useUnreadNotificationCount } from '@/features/notifications';
 import { useActiveOutpass } from '@/features/outpass';
 import { useMyProfile } from '@/features/profile';
 import { AdminActionRow } from '@/features/home/components/admin-action-row';
-import { CommunityHeroCard } from '@/features/home/components/community-hero-card';
 import { FoodDiningSection } from '@/features/home/components/food-dining-section';
 import { GreetingBanner } from '@/features/home/components/greeting-banner';
 import { HomeHeader } from '@/features/home/components/home-header';
@@ -180,13 +179,6 @@ export function HomeScreenContent() {
           ) : null}
 
           {!isSuperAdmin && canEditParentPhone ? <View style={styles.wardenAction}>{parentPhoneAction}</View> : null}
-
-          <CommunityHeroCard
-            category="FROM YOUR COMMUNITY"
-            title={`Around campus with ${displayName}`}
-            campusName={campusDisplayName}
-            description="Find your community, projects, and campus updates in one place."
-          />
 
           <QuickActionCategories />
 

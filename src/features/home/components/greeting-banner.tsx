@@ -59,7 +59,7 @@ export function GreetingBanner({
 
         <View style={styles.mottoCard}>
           <LinearGradient
-            colors={glass.buttonGradient}
+            colors={glass.mottoBadgeGradient}
             start={{ x: 0, y: 0 }}
             end={{ x: 1, y: 1 }}
             style={StyleSheet.absoluteFill}
@@ -127,13 +127,13 @@ function createStyles(colors: ColorTokens) {
     },
     mottoCard: {
       borderWidth: 1,
-      borderColor: glass.avatarBorder,
+      borderColor: glass.mottoBadgeBorder,
       borderRadius: 20,
       paddingHorizontal: 14,
       paddingVertical: 11,
       overflow: 'hidden',
       transform: [{ rotate: '3deg' }],
-      boxShadow: glass.shadowFab,
+      boxShadow: glass.shadowMottoBadge,
     },
     sparkleRow: {
       flexDirection: 'row',

@@ -37,6 +37,16 @@ type MarketplaceDetailModalProps = {
   isAdmin: boolean;
 };
 
+function formatSubmittedDate(iso?: string | null): string | null {
+  if (!iso) return null;
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return null;
+  const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  const hours = String(date.getHours()).padStart(2, '0');
+  const minutes = String(date.getMinutes()).padStart(2, '0');
+  return `${date.getDate()} ${months[date.getMonth()]} ${date.getFullYear()}, ${hours}:${minutes}`;
+}
+
 export function MarketplaceDetailModal({
   visible,
   item,
@@ -66,6 +76,15 @@ export function MarketplaceDetailModal({
 
   const isSeller = currentUserId === item.sellerId;
   const hasPhotos = Array.isArray(item.images) && item.images.length > 0;
+  const submittedLabel = formatSubmittedDate(item.createdAt);
+
+  const handleClose = () => {
+    setRejectPrompt(false);
+    setRejectReason('');
+    setContactSheetVisible(false);
+    setFullscreenPhotoIndex(null);
+    onClose();
+  };
 
   const runAction = async (
     loadingText: string,
@@ -77,7 +96,7 @@ export function MarketplaceDetailModal({
       setLoadingActionText(loadingText);
       setLoadingAction(true);
       await work();
-      showAlert(success.title, success.message, 'success', [{ text: 'OK', onPress: onClose }]);
+      showAlert(success.title, success.message, 'success', [{ text: 'OK', onPress: handleClose }]);
       return true;
     } catch (err) {
       showAlert('Error', errorMessage(err, fallbackError), 'error');
@@ -207,7 +226,7 @@ export function MarketplaceDetailModal({
         <View style={styles.modalContainer}>
           {/* Header */}
           <View style={styles.header}>
-            <Pressable onPress={onClose} hitSlop={12} style={styles.closeBtn}>
+            <Pressable onPress={handleClose} hitSlop={12} style={styles.closeBtn}>
               <Ionicons name="close" size={24} color={Colors.text.primary} />
             </Pressable>
             <Text style={styles.headerTitle} numberOfLines={1}>
@@ -334,6 +353,9 @@ export function MarketplaceDetailModal({
                 <Text style={styles.sellerRole}>
                   {isOfficialAdmin ? 'Campus Admin (Official)' : 'Student Seller'}
                 </Text>
+                {submittedLabel ? (
+                  <Text style={styles.submittedDateText}>Submitted on {submittedLabel}</Text>
+                ) : null}
                 {(item.contactPhone || item.contactEmail) && (
                   <View style={styles.sellerContactChipsRow}>
                     {item.contactPhone && (
@@ -360,18 +382,22 @@ export function MarketplaceDetailModal({
             {/* Rejection input box if triggered */}
             {rejectPrompt && (
               <View style={styles.rejectInputCard}>
-                <Text style={styles.rejectLabel}>Reason for rejection:</Text>
+                <Text style={styles.rejectLabel}>Confirm Rejection — Reason (optional):</Text>
                 <TextInput
                   style={styles.rejectInput}
                   placeholder="e.g. Prohibited item or inappropriate content"
                   placeholderTextColor={Colors.text.tertiary}
                   value={rejectReason}
                   onChangeText={setRejectReason}
+                  multiline
                 />
                 <View style={styles.rejectActionsRow}>
                   <Pressable
                     style={[styles.smallBtn, { backgroundColor: Colors.background.elevated }]}
-                    onPress={() => setRejectPrompt(false)}
+                    onPress={() => {
+                      setRejectPrompt(false);
+                      setRejectReason('');
+                    }}
                   >
                     <Text style={styles.smallBtnText}>Cancel</Text>
                   </Pressable>
@@ -607,6 +633,7 @@ function createStyles(Colors: ColorTokens) {
       paddingHorizontal: CenteredDialog.screenInset,
     },
     modalContainer: {
+      height: '88%',
       backgroundColor: Colors.campusGlass.canvas,
       borderRadius: 24,
       maxHeight: CenteredDialog.maxHeight,
@@ -797,6 +824,12 @@ function createStyles(Colors: ColorTokens) {
       fontFamily: Typography.regular,
       fontSize: 12,
       color: Colors.text.secondary,
+    },
+    submittedDateText: {
+      fontFamily: Typography.regular,
+      fontSize: 11,
+      color: Colors.text.tertiary,
+      marginTop: 2,
     },
     likesBadge: {
       flexDirection: 'row',

@@ -23,7 +23,6 @@ import { Typography } from '@/constants/fonts';
 import { FloatingTabBar } from '@/constants/theme';
 import { useAuthedImageSource, useSessionAuth } from '@/features/auth';
 import { CreateGroupModal } from '@/features/chat/components/create-group-modal';
-import { MovingGlassBorder } from '@/features/chat/components/moving-glass-border';
 import { INBOX_GLASS } from '@/features/chat/constants/inbox-glass.constants';
 import { useChatActions } from '@/features/chat/hooks/use-chat-actions';
 import { useChatThreads } from '@/features/chat/hooks/use-chat-threads';
@@ -201,8 +200,6 @@ export function InboxScreen() {
     );
   }
 
-  const blurIntensity = glassBlurIntensity();
-
   const renderThreadCard = ({ item }: { item: ChatThread }) => {
     const isGroup = item.type === 'GROUP';
     const subtitle = item.lastMessageText
@@ -333,15 +330,8 @@ export function InboxScreen() {
           </View>
         </View>
 
-        {/* Glass sheet sits fully above the floating bottom tab bar */}
-        <MovingGlassBorder
-          style={[styles.glassSheet, { marginBottom: glassSheetBottom }]}
-          contentStyle={styles.glassSheetInner}
-          radius={INBOX_GLASS.sheetRadius}>
-          <BlurView intensity={blurIntensity} tint={scheme} style={StyleSheet.absoluteFill} />
-          <View style={styles.glassSheetFill} pointerEvents="none" />
-          <View style={styles.glassSheetRim} pointerEvents="none" />
-
+        {/* Search bar and chat list sit directly on the screen background above the tab bar */}
+        <View style={[styles.glassSheet, { marginBottom: glassSheetBottom }]}>
           <View style={styles.searchBarWrapper}>
             <View style={styles.searchBar}>
               <BlurView
@@ -429,7 +419,7 @@ export function InboxScreen() {
               refreshControl={listRefreshControl}
             />
           )}
-        </MovingGlassBorder>
+        </View>
       </View>
 
       {session && createGroupModalVisible ? (
@@ -516,27 +506,6 @@ function createStyles(Colors: ColorTokens) {
     glassSheet: {
       flex: 1,
       marginHorizontal: 14,
-      borderRadius: INBOX_GLASS.sheetRadius,
-      shadowColor: glass.shadow,
-      shadowOffset: { width: 0, height: 12 },
-      shadowOpacity: 0.35,
-      shadowRadius: 24,
-      elevation: 8,
-    },
-    glassSheetInner: {
-      flex: 1,
-    },
-    glassSheetFill: {
-      ...StyleSheet.absoluteFill,
-      backgroundColor: glass.fillStrong,
-    },
-    glassSheetRim: {
-      ...StyleSheet.absoluteFill,
-      borderRadius: INBOX_GLASS.sheetRadius,
-      borderWidth: StyleSheet.hairlineWidth,
-      borderColor: glass.borderHighlight,
-      borderBottomColor: glass.rimLow,
-      borderRightColor: glass.rimSide,
     },
 
     searchBarWrapper: {

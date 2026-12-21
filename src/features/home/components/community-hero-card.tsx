@@ -71,7 +71,7 @@ export function CommunityHeroCard({
           onPress={() => router.push('/connect')}
           style={({ pressed }) => [styles.exploreBtn, pressed && styles.pressed]}>
           <LinearGradient
-            colors={glass.buttonGradient}
+            colors={glass.exploreButtonGradient}
             start={{ x: 0, y: 0 }}
             end={{ x: 1, y: 1 }}
             style={StyleSheet.absoluteFill}
@@ -190,7 +190,7 @@ function createStyles(colors: ColorTokens) {
       paddingHorizontal: 16,
       paddingVertical: 9,
       overflow: 'hidden',
-      boxShadow: glass.shadowFab,
+      boxShadow: glass.shadowExploreButton,
     },
     exploreText: {
       fontFamily: Typography.bold,

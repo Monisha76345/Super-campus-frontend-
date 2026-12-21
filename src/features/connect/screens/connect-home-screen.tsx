@@ -1,4 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
+import { Image, type ImageSource } from 'expo-image';
+import { LinearGradient } from 'expo-linear-gradient';
 import { useMemo, useState } from 'react';
 import {
   ActivityIndicator,
@@ -60,6 +62,60 @@ const SEARCH_PLACEHOLDERS: Record<DirectoryRole, string> = {
   Connections: 'Search connections',
   Students: 'Search students by name',
 };
+
+type CategoryCardConfig = {
+  tab: ConnectTab;
+  title: string;
+  subtitle: string;
+  icon: keyof typeof Ionicons.glyphMap;
+  iconColor: string;
+  borderColor: string;
+  gradient: readonly [string, string];
+  image: ImageSource;
+};
+
+const CATEGORY_CARDS: readonly CategoryCardConfig[] = [
+  {
+    tab: 'events',
+    title: 'Events',
+    subtitle: 'Upcoming',
+    icon: 'calendar',
+    iconColor: '#C4B5FD',
+    borderColor: 'rgba(139, 92, 246, 0.45)',
+    gradient: ['#2A1D4D', '#1B1536'],
+    image: require('../../../../assets/images/connect/events.png'),
+  },
+  {
+    tab: 'clubs',
+    title: 'Clubs',
+    subtitle: 'Community',
+    icon: 'people',
+    iconColor: '#5EEAD4',
+    borderColor: 'rgba(20, 184, 166, 0.45)',
+    gradient: ['#0F3338', '#0D2229'],
+    image: require('../../../../assets/images/connect/clubs.png'),
+  },
+  {
+    tab: 'internships',
+    title: 'Internships',
+    subtitle: 'Explore',
+    icon: 'briefcase',
+    iconColor: '#86EFAC',
+    borderColor: 'rgba(34, 197, 94, 0.42)',
+    gradient: ['#103626', '#0D241C'],
+    image: require('../../../../assets/images/connect/internships.png'),
+  },
+  {
+    tab: 'jobs',
+    title: 'Jobs',
+    subtitle: 'Careers',
+    icon: 'bag',
+    iconColor: '#FCD34D',
+    borderColor: 'rgba(245, 158, 11, 0.45)',
+    gradient: ['#3D2B12', '#261B0D'],
+    image: require('../../../../assets/images/connect/jobs.png'),
+  },
+];
 
 export function ConnectHomeScreen({
   campusName,
@@ -176,51 +232,43 @@ export function ConnectHomeScreen({
         </Text>
       </View>
 
-      {/* 4. Four Action Tiles matching Image 1: Events, Clubs, Internships, Jobs */}
-      <View style={styles.tilesRow}>
-        <Pressable
-          accessibilityRole="button"
-          onPress={() => onSelectCategory('events')}
-          style={({ pressed }) => [styles.tileCard, pressed && styles.cardPressed]}>
-          <View style={styles.tileIconWrap}>
-            <Ionicons name="calendar-outline" size={22} color={Colors.primary.cyan} />
-          </View>
-          <Text style={styles.tileTitle}>Events</Text>
-          <Text style={styles.tileSub}>Upcoming</Text>
-        </Pressable>
-
-        <Pressable
-          accessibilityRole="button"
-          onPress={() => onSelectCategory('clubs')}
-          style={({ pressed }) => [styles.tileCard, pressed && styles.cardPressed]}>
-          <View style={styles.tileIconWrap}>
-            <Ionicons name="people-outline" size={22} color={Colors.primary.cyan} />
-          </View>
-          <Text style={styles.tileTitle}>Clubs</Text>
-          <Text style={styles.tileSub}>Community</Text>
-        </Pressable>
-
-        <Pressable
-          accessibilityRole="button"
-          onPress={() => onSelectCategory('internships')}
-          style={({ pressed }) => [styles.tileCard, pressed && styles.cardPressed]}>
-          <View style={styles.tileIconWrap}>
-            <Ionicons name="briefcase-outline" size={22} color={Colors.primary.cyan} />
-          </View>
-          <Text style={styles.tileTitle}>Internships</Text>
-          <Text style={styles.tileSub}>Explore</Text>
-        </Pressable>
-
-        <Pressable
-          accessibilityRole="button"
-          onPress={() => onSelectCategory('jobs')}
-          style={({ pressed }) => [styles.tileCard, pressed && styles.cardPressed]}>
-          <View style={styles.tileIconWrap}>
-            <Ionicons name="bag-outline" size={22} color={Colors.primary.cyan} />
-          </View>
-          <Text style={styles.tileTitle}>Jobs</Text>
-          <Text style={styles.tileSub}>Careers</Text>
-        </Pressable>
+      {/* 4. Four Action Tiles: 2x2 Illustrated Grid (Events, Clubs / Internships, Jobs) */}
+      <View style={styles.tilesGrid}>
+        {CATEGORY_CARDS.map((card) => (
+          <Pressable
+            key={card.tab}
+            accessibilityRole="button"
+            accessibilityLabel={card.title}
+            onPress={() => onSelectCategory(card.tab)}
+            style={({ pressed }) => [
+              styles.tileCard,
+              { width: cardWidth, borderColor: card.borderColor },
+              pressed && styles.cardPressed,
+            ]}>
+            <LinearGradient
+              colors={card.gradient}
+              start={{ x: 0, y: 0 }}
+              end={{ x: 1, y: 1 }}
+              style={StyleSheet.absoluteFill}
+              pointerEvents="none"
+            />
+            <Image
+              source={card.image}
+              style={styles.tileIllustration}
+              contentFit="contain"
+              pointerEvents="none"
+            />
+            <View style={styles.tileTextCol}>
+              <Ionicons name={card.icon} size={18} color={card.iconColor} style={styles.tileTopIcon} />
+              <Text style={styles.tileTitle} numberOfLines={1}>
+                {card.title}
+              </Text>
+              <Text style={styles.tileSub} numberOfLines={1}>
+                {card.subtitle}
+              </Text>
+            </View>
+          </Pressable>
+        ))}
       </View>
 
       {/* 5. Section "Upcoming events" with banner teaser matching Image 1 */}
@@ -714,49 +762,56 @@ function createStyles(Colors: ColorTokens, isDark: boolean) {
       color: isDark ? Colors.text.onBrandMuted : '#E2E8F0',
     },
 
-    // 4. Four Tiles
-    tilesRow: {
+    // 4. Four Tiles (2x2 Illustrated Grid)
+    tilesGrid: {
       flexDirection: 'row',
+      flexWrap: 'wrap',
       justifyContent: 'space-between',
-      gap: 8,
+      rowGap: GRID_GAP,
       marginVertical: 12,
     },
     tileCard: {
-      flex: 1,
-      alignItems: 'center',
-      backgroundColor: Colors.background.surface,
+      height: 112,
       borderRadius: 18,
-      paddingVertical: 14,
-      paddingHorizontal: 6,
+      overflow: 'hidden',
       borderWidth: 1,
-      borderColor: Colors.border.subtle,
-      shadowColor: '#0F172A',
-      shadowOffset: { width: 0, height: 2 },
-      shadowOpacity: isDark ? 0 : 0.06,
-      shadowRadius: 6,
-      elevation: isDark ? 0 : 2,
-    },
-    tileIconWrap: {
-      width: 44,
-      height: 44,
-      borderRadius: 14,
-      alignItems: 'center',
+      paddingHorizontal: 14,
+      paddingVertical: 12,
       justifyContent: 'center',
+      position: 'relative',
+      shadowColor: '#000',
+      shadowOffset: { width: 0, height: 4 },
+      shadowOpacity: isDark ? 0.28 : 0.08,
+      shadowRadius: 8,
+      elevation: 3,
+    },
+    tileIllustration: {
+      position: 'absolute',
+      right: 4,
+      bottom: 4,
+      width: 82,
+      height: 82,
+      zIndex: 1,
+    },
+    tileTextCol: {
+      maxWidth: '58%',
+      zIndex: 2,
+      justifyContent: 'center',
+    },
+    tileTopIcon: {
       marginBottom: 8,
-      backgroundColor: isDark ? 'rgba(99, 102, 241, 0.18)' : 'rgba(49, 52, 145, 0.08)',
     },
     tileTitle: {
       fontFamily: Typography.bold,
-      fontSize: 12.5,
-      color: Colors.text.primary,
-      textAlign: 'center',
+      fontSize: 15,
+      fontWeight: '800',
+      color: '#FFFFFF',
     },
     tileSub: {
-      fontFamily: Typography.regular,
-      fontSize: 10.5,
-      color: Colors.text.secondary,
+      fontFamily: Typography.medium,
+      fontSize: 11.5,
+      color: 'rgba(226, 232, 240, 0.8)',
       marginTop: 2,
-      textAlign: 'center',
     },
 
     // 5. Section Headers & Teaser Cards

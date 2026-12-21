@@ -20,7 +20,6 @@ import { LogoLoader, useAppAlert } from '@/components/ui';
 import { useAuthSession } from '@/features/auth';
 import { useColors } from '@/theme/app-theme';
 
-import { CampusStoreShop } from '@/features/marketplace/components/campus-store-shop';
 import { CreateListingModal } from '@/features/marketplace/components/create-listing-modal';
 import { MarketplaceDetailModal } from '@/features/marketplace/components/marketplace-detail-modal';
 import { MarketplaceItemCard } from '@/features/marketplace/components/marketplace-item-card';
@@ -28,6 +27,7 @@ import { BUY_SELL_FILTER_CATEGORIES } from '@/features/marketplace/constants/mar
 import { useMarketplaceActions } from '@/features/marketplace/hooks/use-marketplace-actions';
 import {
   useBuySellListings,
+  useCampusStoreListings,
   useMyListings,
   usePendingListings,
 } from '@/features/marketplace/hooks/use-marketplace-listings';
@@ -59,6 +59,7 @@ export function MarketplaceScreen() {
   const [buySellSearch, setBuySellSearch] = useState<string>('');
   const [buySellCategory, setBuySellCategory] = useState<MarketplaceCategory>('All');
 
+  const campusStoreResource = useCampusStoreListings(activeSection === 'campus_store');
   const buySellResource = useBuySellListings(buySellCategory, buySellSearch, activeSection === 'buy_sell');
   const myResource = useMyListings(activeSection === 'my');
   const pendingResource = usePendingListings(isAdmin);
@@ -66,10 +67,15 @@ export function MarketplaceScreen() {
   const pendingCount = pendingResource.data?.length ?? 0;
 
   const sectionResource =
-    activeSection === 'buy_sell' ? buySellResource : activeSection === 'my' ? myResource : pendingResource;
-  const loading = activeSection !== 'campus_store' && sectionResource.isLoading;
-  const [storeRefreshing, setStoreRefreshing] = useState(false);
-  const refreshing = activeSection === 'campus_store' ? storeRefreshing : sectionResource.isRefreshing;
+    activeSection === 'campus_store'
+      ? campusStoreResource
+      : activeSection === 'buy_sell'
+        ? buySellResource
+        : activeSection === 'my'
+          ? myResource
+          : pendingResource;
+  const loading = sectionResource.isLoading;
+  const refreshing = sectionResource.isRefreshing;
 
   // Overlay loader for screen-level actions
   const [actionLoading, setActionLoading] = useState<boolean>(false);
@@ -80,16 +86,11 @@ export function MarketplaceScreen() {
   const [selectedItem, setSelectedItem] = useState<MarketplaceItem | null>(null);
 
   const reloadSection = async () => {
-    if (activeSection === 'campus_store') return;
     await sectionResource.refetch();
     if (isAdmin && activeSection !== 'pending') void pendingResource.refetch();
   };
 
   const onRefresh = () => {
-    if (activeSection === 'campus_store') {
-      setStoreRefreshing(true);
-      return;
-    }
     void reloadSection();
   };
 
@@ -101,8 +102,10 @@ export function MarketplaceScreen() {
   const patchItem = (itemId: string, patch: Partial<MarketplaceItem>) => {
     const apply = (list: MarketplaceItem[] | undefined) =>
       list?.map((it) => (it.id === itemId ? { ...it, ...patch } : it));
+    campusStoreResource.setData(apply);
     buySellResource.setData(apply);
     myResource.setData(apply);
+    pendingResource.setData(apply);
     setSelectedItem((curr) => (curr?.id === itemId ? { ...curr, ...patch } : curr));
   };
 
@@ -150,7 +153,14 @@ export function MarketplaceScreen() {
 
     if (created.status === 'APPROVED') {
       showAlert('Published!', 'Your item is now live on the campus marketplace.', 'success');
-      setActiveSection(listingType === 'CAMPUS_STORE' ? 'campus_store' : 'buy_sell');
+      const targetSection: MarketplaceSection = listingType === 'CAMPUS_STORE' ? 'campus_store' : 'buy_sell';
+      setActiveSection(targetSection);
+      if (targetSection === 'campus_store') {
+        void campusStoreResource.refetch();
+      } else {
+        void buySellResource.refetch();
+      }
+      if (isAdmin) void pendingResource.refetch();
     } else {
       showAlert(
         'Submitted for Review',
@@ -158,8 +168,8 @@ export function MarketplaceScreen() {
         'info',
       );
       setActiveSection('my');
+      void myResource.refetch();
     }
-    void reloadSection();
   };
 
   const handleApprove = (id: string) =>
@@ -192,7 +202,7 @@ export function MarketplaceScreen() {
     );
   };
 
-  const currentList = activeSection === 'campus_store' ? [] : (sectionResource.data ?? []);
+  const currentList = sectionResource.data ?? [];
 
   const renderItemCard = ({ item }: { item: MarketplaceItem }) => (
     <View style={styles.gridColumn}>
@@ -224,14 +234,17 @@ export function MarketplaceScreen() {
         </View>
 
         <View style={styles.headerActions}>
-          {activeSection !== 'campus_store' ? (
+          {activeSection !== 'campus_store' || isAdmin ? (
             <Pressable
               style={styles.listItemBtn}
               onPress={() => setCreateModalVisible(true)}
               accessibilityRole="button"
+              accessibilityLabel={activeSection === 'campus_store' ? 'Add Product' : 'List Item'}
             >
               <Ionicons name="add" size={18} color={Colors.primary.accent} />
-              <Text style={styles.listItemText}>List Item</Text>
+              <Text style={styles.listItemText}>
+                {activeSection === 'campus_store' ? 'Add Product' : 'List Item'}
+              </Text>
             </Pressable>
           ) : null}
 
@@ -353,11 +366,97 @@ export function MarketplaceScreen() {
         )}
       </View>
 
-      {/* SECTION 1: OFFICIAL CAMPUS STORE — ChangePay catalog + checkout (not Buy & Sell) */}
+      {/* SECTION 1: OFFICIAL CAMPUS STORE — Admin-published products + ChangePay catalog/checkout */}
       {activeSection === 'campus_store' ? (
-        <View style={{ flex: 1 }}>
-          <CampusStoreShop refreshing={storeRefreshing} onRefreshDone={() => setStoreRefreshing(false)} />
-        </View>
+        <ScrollView
+          style={{ flex: 1 }}
+          contentContainerStyle={{ paddingBottom: 40 }}
+          refreshControl={
+            <RefreshControl
+              refreshing={refreshing}
+              onRefresh={onRefresh}
+              tintColor={Colors.primary.accent}
+              colors={[Colors.primary.accent]}
+            />
+          }
+          showsVerticalScrollIndicator={false}
+        >
+          <View style={styles.storeHeroBanner}>
+            <View style={styles.storeHeroLeft}>
+              <View style={styles.storeVerifiedTag}>
+                <Ionicons name="shield-checkmark" size={13} color="#2563EB" />
+                <Text style={styles.storeVerifiedText}>Official Campus Store</Text>
+              </View>
+              <Text style={styles.storeHeroTitle}>Campus Admin Catalog</Text>
+              <Text style={styles.storeHeroSubtitle}>
+                {isAdmin
+                  ? 'Add and publish official campus products visible to all students.'
+                  : 'Official merchandise, essentials & items published by Campus Admin.'}
+              </Text>
+            </View>
+            {isAdmin ? (
+              <Pressable
+                style={styles.storeAddBtn}
+                onPress={() => setCreateModalVisible(true)}
+                accessibilityRole="button"
+                accessibilityLabel="Add Product to Official Campus Store"
+              >
+                <Ionicons name="add" size={16} color="#FFFFFF" />
+                <Text style={styles.storeAddBtnText}>Add Product</Text>
+              </Pressable>
+            ) : null}
+          </View>
+
+          {loading && !refreshing ? (
+            <View style={styles.loaderCenter}>
+              <LogoLoader size={44} text="Loading store products..." />
+            </View>
+          ) : currentList.length > 0 ? (
+            <View style={styles.storeGridWrap}>
+              {currentList.map((item) => (
+                <View key={item.id} style={styles.gridColumn}>
+                  <MarketplaceItemCard
+                    item={item}
+                    onPress={() => setSelectedItem(item)}
+                    onLikeToggle={() => handleLikeToggle(item)}
+                    showStatusBadge={false}
+                    isAdmin={isAdmin}
+                    onAdminDelete={isAdmin ? () => handleAdminDelete(item) : undefined}
+                  />
+                </View>
+              ))}
+            </View>
+          ) : campusStoreResource.error ? (
+            <View style={styles.storeEmptyInline}>
+              <Text style={styles.emptyTitle}>{campusStoreResource.error}</Text>
+              <Pressable style={styles.emptyAddBtn} onPress={() => void reloadSection()}>
+                <Ionicons name="refresh" size={18} color="#FFFFFF" />
+                <Text style={styles.emptyAddBtnText}>Try again</Text>
+              </Pressable>
+            </View>
+          ) : (
+            <View style={styles.storeEmptyInline}>
+              <View style={styles.emptyIconCircle}>
+                <Ionicons name="storefront-outline" size={32} color={Colors.text.tertiary} />
+              </View>
+              <Text style={styles.emptyTitle}>No official store products yet</Text>
+              <Text style={styles.emptySubtitle}>
+                {isAdmin
+                  ? 'Tap "Add Product" to publish your first item to the Official Campus Store.'
+                  : 'Check back soon for official campus merchandise and essentials.'}
+              </Text>
+              {isAdmin ? (
+                <Pressable
+                  style={styles.emptyAddBtn}
+                  onPress={() => setCreateModalVisible(true)}
+                >
+                  <Ionicons name="add" size={18} color="#FFFFFF" />
+                  <Text style={styles.emptyAddBtnText}>Add Product</Text>
+                </Pressable>
+              ) : null}
+            </View>
+          )}
+        </ScrollView>
       ) : null}
 
       {/* SECTION 2: BUY & SELL (OLX style) */}
@@ -782,6 +881,35 @@ function createStyles(Colors: ColorTokens) {
       fontSize: 10,
       color: '#D97706',
       fontWeight: '800',
+    },
+    storeAddBtn: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 4,
+      backgroundColor: '#2563EB',
+      paddingHorizontal: 12,
+      paddingVertical: 8,
+      borderRadius: 10,
+      marginLeft: 10,
+    },
+    storeAddBtnText: {
+      fontFamily: Typography.bold,
+      fontSize: 12,
+      fontWeight: '700',
+      color: '#FFFFFF',
+    },
+    storeGridWrap: {
+      flexDirection: 'row',
+      flexWrap: 'wrap',
+      justifyContent: 'space-between',
+      paddingHorizontal: 12,
+      paddingTop: 6,
+    },
+    storeEmptyInline: {
+      alignItems: 'center',
+      justifyContent: 'center',
+      paddingHorizontal: 24,
+      paddingVertical: 20,
     },
     // Buy & Sell Hero Banner
     buySellHeroBanner: {

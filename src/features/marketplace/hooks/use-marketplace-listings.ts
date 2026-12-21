@@ -6,6 +6,14 @@ import type { MarketplaceCategory, MarketplaceItem } from '@/features/marketplac
 import { studentListings } from '@/features/marketplace/utils/marketplace-filters';
 import { type AsyncResource, useAsyncResource } from '@/hooks/use-async-resource';
 
+/** Official Campus Store listings published by administrators (marketplace_items). */
+export function useCampusStoreListings(enabled: boolean): AsyncResource<MarketplaceItem[]> {
+  const load = useCallback(async () => {
+    return marketplaceApi.listItems({ listingType: 'CAMPUS_STORE' });
+  }, []);
+  return useAsyncResource(useSignedInLoader(load, enabled), 'Could not load campus store products');
+}
+
 /** Student Buy & Sell listings for the chosen category / search. */
 export function useBuySellListings(
   category: MarketplaceCategory,

@@ -358,7 +358,7 @@ function createStyles(Colors: ColorTokens) {
   return StyleSheet.create({
     container: {
       flex: 1,
-      backgroundColor: '#080B11',
+      backgroundColor: '#080F1E',
     },
     header: {
       flexDirection: 'row',

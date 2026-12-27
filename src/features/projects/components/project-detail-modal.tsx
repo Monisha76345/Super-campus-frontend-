@@ -15,7 +15,7 @@ import { ProjectFundSheet } from '@/features/projects/components/project-fund-sh
 import { DEFAULT_PROJECT_PDF_NAME } from '@/features/projects/constants/project.constants';
 import { useProjectDocument } from '@/features/projects/hooks/use-project-document';
 import type { FundingType, Project, ProjectStatus } from '@/features/projects/types/project.types';
-import { attachedProjectPdf } from '@/features/projects/utils/project-documents';
+import { attachedProjectPdf, isLocalFileUri } from '@/features/projects/utils/project-documents';
 import { creatorRoleBadge, projectStatusBadge, supportNeed } from '@/features/projects/utils/project-display';
 import { errorMessage } from '@/lib/api/error-message';
 import { useColors } from '@/theme/app-theme';
@@ -89,6 +89,14 @@ export function ProjectDetailModal({
       await pdfDocument.mutate(attachedPdf);
     } catch (err) {
       console.error('[project-pdf] Download failed', err);
+      if (isLocalFileUri(attachedPdf.uri) || attachedPdf.uri.startsWith('content://')) {
+        showAlert(
+          'Document Unavailable',
+          'This PDF was saved as a local device path before cloud upload was enabled. Ask the project owner to edit the project and re-attach the PDF.',
+          'warning',
+        );
+        return;
+      }
       showAlert('Download Failed', errorMessage(err, 'Could not download the project PDF document.'), 'error');
     }
   };

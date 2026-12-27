@@ -52,17 +52,17 @@ export function CreateOpportunityScreen({
   const { showAlert } = useAppAlert();
   const { createOpportunity } = useConnectActions();
 
-  // Role restriction for jobs: only alumni, admin, and faculty can post
+  // Role restriction for internships and jobs: only alumni, admin, and faculty can post
   useEffect(() => {
-    if (type === 'JOB' && !canPostJob) {
+    if (!canPostJob) {
       showAlert(
         'Posting Restricted 🔒',
-        'Only Alumni, Faculty, and Campus Administrators are authorized to post job openings. Students can browse and apply directly.',
+        `Only Alumni, Faculty, and Campus Administrators are authorized to post ${isInternship ? 'internship' : 'job'} openings. Students can browse and apply directly.`,
         'warning',
         [{ text: 'Understood', onPress: onBack }],
       );
     }
-  }, [type, canPostJob, onBack, showAlert]);
+  }, [canPostJob, isInternship, onBack, showAlert]);
 
   const [title, setTitle] = useState('');
   const [company, setCompany] = useState('');

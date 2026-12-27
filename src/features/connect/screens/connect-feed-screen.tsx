@@ -8,6 +8,7 @@ import {
   Modal,
   Pressable,
   RefreshControl,
+  ScrollView,
   StyleSheet,
   Text,
   TextInput,
@@ -15,7 +16,7 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { GlassSheet, useAppAlert } from '@/components/ui';
+import { GlassSheet, ReportContentModal, useAppAlert } from '@/components/ui';
 import type { ColorTokens } from '@/constants/colors';
 import { GlassSheetLayout } from '@/constants/theme';
 import { Typography } from '@/constants/fonts';
@@ -57,12 +58,58 @@ type ConnectFeedScreenProps = {
   onOpenCreateOpportunity: (type: OpportunityType) => void;
 };
 
-const TABS: { key: ConnectTab; label: string }[] = [
-  { key: 'events', label: 'Events' },
-  { key: 'clubs', label: 'Clubs' },
-  { key: 'internships', label: 'Internships' },
-  { key: 'jobs', label: 'Jobs' },
+const TAB_LABELS: Record<ConnectTab, string> = {
+  events: 'Events',
+  clubs: 'Clubs',
+  internships: 'Internships',
+  jobs: 'Jobs',
+};
+
+type EventDateFilter = 'all' | 'today' | 'tomorrow' | 'completed';
+
+const EVENT_FILTERS: { key: EventDateFilter; label: string }[] = [
+  { key: 'all', label: 'All' },
+  { key: 'today', label: 'Today' },
+  { key: 'tomorrow', label: 'Tomorrow' },
+  { key: 'completed', label: 'Completed' },
 ];
+
+type OpportunityFilter = 'all' | 'remote' | 'hybrid' | 'onsite' | 'paid' | 'alumni';
+
+const OPPORTUNITY_FILTERS: { key: OpportunityFilter; label: string }[] = [
+  { key: 'all', label: 'All' },
+  { key: 'remote', label: 'Remote' },
+  { key: 'hybrid', label: 'Hybrid' },
+  { key: 'onsite', label: 'On-site' },
+  { key: 'paid', label: 'Paid / Stipend' },
+  { key: 'alumni', label: 'By Alumni' },
+];
+
+function isEventCompleted(event: CampusEvent, now = Date.now()): boolean {
+  if (event.status === 'COMPLETED') return true;
+  const endMs = Date.parse(event.endsAt || event.startsAt);
+  if (Number.isNaN(endMs)) return false;
+  return endMs < now;
+}
+
+function getEffectiveEventStatus(event: CampusEvent): CampusEvent['status'] {
+  return isEventCompleted(event) ? 'COMPLETED' : event.status;
+}
+
+function isEventOnDay(event: CampusEvent, offsetDays: number): boolean {
+  const start = new Date(event.startsAt);
+  if (Number.isNaN(start.getTime())) return false;
+  const end = event.endsAt ? new Date(event.endsAt) : start;
+  const endTime = Number.isNaN(end.getTime()) ? start : end;
+
+  const dayStart = new Date();
+  dayStart.setHours(0, 0, 0, 0);
+  dayStart.setDate(dayStart.getDate() + offsetDays);
+  const dayEnd = new Date(dayStart);
+  dayEnd.setHours(23, 59, 59, 999);
+
+  return start <= dayEnd && endTime >= dayStart;
+}
 
 export function ConnectFeedScreen({
   campusName,
@@ -83,7 +130,11 @@ export function ConnectFeedScreen({
   const { showAlert } = useAppAlert();
   const { startDirect } = useChatActions();
 
-  const [activeTab, setActiveTab] = useState<ConnectTab>(initialTab);
+  const activeTab: ConnectTab = initialTab;
+  const [eventFilter, setEventFilter] = useState<EventDateFilter>('all');
+  const [clubSearchQuery, setClubSearchQuery] = useState('');
+  const [opportunitySearchQuery, setOpportunitySearchQuery] = useState('');
+  const [opportunityFilter, setOpportunityFilter] = useState<OpportunityFilter>('all');
   const opportunityType: OpportunityType = activeTab === 'jobs' ? 'JOB' : 'INTERNSHIP';
   const eventsResource = useCampusEvents(activeTab === 'events');
   const clubsResource = useCampusClubs(activeTab === 'clubs');
@@ -100,6 +151,7 @@ export function ConnectFeedScreen({
   const [selectedClubId, setSelectedClubId] = useState<string | null>(null);
   const selectedClub = clubsResource.data?.find((club) => club.id === selectedClubId) ?? null;
   const [selectedEvent, setSelectedEvent] = useState<CampusEvent | null>(null);
+  const [reportingEvent, setReportingEvent] = useState<CampusEvent | null>(null);
   const [selectedOpportunity, setSelectedOpportunity] = useState<CampusOpportunity | null>(null);
   const [applyingOpportunity, setApplyingOpportunity] = useState<CampusOpportunity | null>(null);
   const [applicantUsn, setApplicantUsn] = useState('');
@@ -189,48 +241,71 @@ export function ConnectFeedScreen({
     );
   };
 
-  const renderEventItem = ({ item }: { item: CampusEvent }) => (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={`View full details for event ${item.title}`}
-      onPress={() => setSelectedEvent(item)}
-      style={({ pressed }) => [styles.card, pressed && styles.cardPressed]}>
-      {/* Banner Preview if present */}
-      {eventBannerUri(item) ? (
-        <View style={styles.eventBannerFrame}>
-          <Image
-            source={{ uri: eventBannerUri(item)! }}
-            style={styles.eventBannerImage}
-            resizeMode="cover"
-          />
-        </View>
-      ) : null}
+  const renderEventItem = ({ item }: { item: CampusEvent }) => {
+    const completed = isEventCompleted(item);
+    return (
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={`View full details for event ${item.title}`}
+        onPress={() => setSelectedEvent(item)}
+        style={({ pressed }) => [styles.card, pressed && styles.cardPressed]}>
+        {/* Banner Preview if present */}
+        {eventBannerUri(item) ? (
+          <View style={styles.eventBannerFrame}>
+            <Image
+              source={{ uri: eventBannerUri(item)! }}
+              style={styles.eventBannerImage}
+              resizeMode="cover"
+            />
+          </View>
+        ) : null}
 
-      <View style={styles.cardHeaderRow}>
-        <View style={styles.eventBadge}>
-          <Ionicons name="calendar" size={13} color="#38BDF8" style={{ marginRight: 4 }} />
-          <Text style={styles.eventBadgeText}>{item.formattedDate}</Text>
+        <View style={styles.cardHeaderRow}>
+          <View style={styles.eventBadge}>
+            <Ionicons name="calendar" size={13} color="#38BDF8" style={{ marginRight: 4 }} />
+            <Text style={styles.eventBadgeText}>{item.formattedDate}</Text>
+          </View>
+          <View style={styles.eventHeaderRight}>
+            {completed ? (
+              <View style={styles.completedBadge}>
+                <Ionicons name="checkmark-circle" size={12} color="#10B981" />
+                <Text style={styles.completedBadgeText}>Completed</Text>
+              </View>
+            ) : (
+              <Text style={styles.timeBadgeText}>{item.formattedTime}</Text>
+            )}
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={`Report event ${item.title}`}
+              hitSlop={10}
+              onPress={(e) => {
+                e.stopPropagation();
+                setReportingEvent(item);
+              }}
+              style={styles.eventMoreBtn}>
+              <Ionicons name="ellipsis-vertical" size={16} color={isDark ? '#94A3B8' : Colors.text.secondary} />
+            </Pressable>
+          </View>
         </View>
-        <Text style={styles.timeBadgeText}>{item.formattedTime}</Text>
-      </View>
 
-      <Text style={styles.cardTitle}>{item.title}</Text>
-      <Text style={styles.cardDescription} numberOfLines={2}>
-        {item.description}
-      </Text>
+        <Text style={styles.cardTitle}>{item.title}</Text>
+        <Text style={styles.cardDescription} numberOfLines={2}>
+          {item.description}
+        </Text>
 
-      <View style={styles.cardFooterRow}>
-        <View style={styles.venueRow}>
-          <Ionicons name="location-outline" size={15} color={isDark ? '#94A3B8' : Colors.text.secondary} />
-          <Text style={styles.venueText}>{item.venue}</Text>
+        <View style={styles.cardFooterRow}>
+          <View style={styles.venueRow}>
+            <Ionicons name="location-outline" size={15} color={isDark ? '#94A3B8' : Colors.text.secondary} />
+            <Text style={styles.venueText}>{item.venue}</Text>
+          </View>
+          <View style={styles.viewFullPill}>
+            <Text style={styles.viewFullPillText}>{completed ? 'View Details' : 'Full Details & RSVP'}</Text>
+            <Ionicons name="chevron-forward" size={13} color="#38BDF8" />
+          </View>
         </View>
-        <View style={styles.viewFullPill}>
-          <Text style={styles.viewFullPillText}>Full Details & RSVP</Text>
-          <Ionicons name="chevron-forward" size={13} color="#38BDF8" />
-        </View>
-      </View>
-    </Pressable>
-  );
+      </Pressable>
+    );
+  };
 
   const renderClubItem = ({ item }: { item: CampusClub }) => (
     <Pressable
@@ -380,18 +455,73 @@ export function ConnectFeedScreen({
     </Pressable>
   );
 
+  const filteredEvents = useMemo(() => {
+    const items = eventsResource.data ?? [];
+    if (eventFilter === 'all') return items;
+    if (eventFilter === 'today') return items.filter((e) => !isEventCompleted(e) && isEventOnDay(e, 0));
+    if (eventFilter === 'tomorrow') return items.filter((e) => !isEventCompleted(e) && isEventOnDay(e, 1));
+    return items.filter((e) => isEventCompleted(e));
+  }, [eventsResource.data, eventFilter]);
+
+  const filteredClubs = useMemo(() => {
+    const items = clubsResource.data ?? [];
+    const q = clubSearchQuery.trim().toLowerCase();
+    if (!q) return items;
+    return items.filter((club) =>
+      [club.name, club.category, club.description, club.overview, club.roomOrVenue, club.leadName]
+        .filter(Boolean)
+        .some((field) => String(field).toLowerCase().includes(q)),
+    );
+  }, [clubsResource.data, clubSearchQuery]);
+
+  const filteredOpportunities = useMemo(() => {
+    const items = opportunitiesResource.data ?? [];
+    const q = opportunitySearchQuery.trim().toLowerCase();
+
+    return items.filter((item) => {
+      const loc = (item.location || '').toLowerCase();
+      const stipend = (item.stipendOrSalary || '').trim().toLowerCase();
+      const posterRole = (item.creatorRole || '').toLowerCase();
+
+      if (opportunityFilter === 'remote' && !loc.includes('remote')) return false;
+      if (opportunityFilter === 'hybrid' && !loc.includes('hybrid')) return false;
+      if (opportunityFilter === 'onsite' && !loc.includes('on-site') && !loc.includes('onsite') && (loc.includes('remote') || loc.includes('hybrid'))) {
+        return false;
+      }
+      if (opportunityFilter === 'paid' && (!stipend || stipend.includes('unpaid') || stipend === '0')) {
+        return false;
+      }
+      if (opportunityFilter === 'alumni' && !posterRole.includes('alumni')) {
+        return false;
+      }
+
+      if (!q) return true;
+      return [
+        item.title,
+        item.company,
+        item.location,
+        item.skillsAndEligibility,
+        item.description,
+        item.stipendOrSalary,
+        item.creatorName,
+      ]
+        .filter(Boolean)
+        .some((field) => String(field).toLowerCase().includes(q));
+    });
+  }, [opportunitiesResource.data, opportunitySearchQuery, opportunityFilter]);
+
   const currentList: FeedItem[] =
     activeTab === 'events'
-      ? (eventsResource.data ?? []).map((item) => ({ kind: 'event' as const, item }))
+      ? filteredEvents.map((item) => ({ kind: 'event' as const, item }))
       : activeTab === 'clubs'
-        ? (clubsResource.data ?? []).map((item) => ({ kind: 'club' as const, item }))
-        : (opportunitiesResource.data ?? []).map((item) => ({ kind: 'opportunity' as const, item }));
+        ? filteredClubs.map((item) => ({ kind: 'club' as const, item }))
+        : filteredOpportunities.map((item) => ({ kind: 'opportunity' as const, item }));
 
   // Determine if post button should show
   const showPostButton = useMemo(() => {
-    if (activeTab === 'jobs') return canPostJob;
+    if (activeTab === 'jobs' || activeTab === 'internships') return canPostJob;
     if (activeTab === 'clubs') return canCreateClub;
-    return true; // events and internships are open to campus
+    return true; // events are open to campus
   }, [activeTab, canPostJob, canCreateClub]);
 
   return (
@@ -408,36 +538,14 @@ export function ConnectFeedScreen({
 
       {/* 2. Main Title */}
       <View style={styles.titleSection}>
-        <Text style={styles.mainTitle}>{campusName} Connect</Text>
+        <Text style={styles.mainTitle}>
+          {campusName} {TAB_LABELS[activeTab]}
+        </Text>
         <Text style={styles.mainSubtitle}>Find your community. Build your future.</Text>
       </View>
 
       <GlassSheet style={styles.sheet} contentStyle={styles.sheetBody}>
-        {/* 3. Segmented Filter Tabs: Events, Clubs, Internships, Jobs */}
-        <View style={styles.tabsRow}>
-          {TABS.map((tab) => {
-            const isActive = activeTab === tab.key;
-            return (
-              <Pressable
-                key={tab.key}
-                onPress={() => setActiveTab(tab.key)}
-                style={[
-                  styles.tabPill,
-                  isActive ? styles.tabPillActive : styles.tabPillInactive,
-                ]}>
-                <Text
-                  style={[
-                    styles.tabPillText,
-                    isActive ? styles.tabPillTextActive : styles.tabPillTextInactive,
-                  ]}>
-                  {tab.label}
-                </Text>
-              </Pressable>
-            );
-          })}
-        </View>
-
-        {/* 4. Action Row */}
+        {/* 3. Action Row (only the opened section is shown — no cross-category tab switcher) */}
         <View style={styles.actionRow}>
           {showPostButton && (
             <Pressable
@@ -475,6 +583,130 @@ export function ConnectFeedScreen({
           </Pressable>
         </View>
 
+        {/* 4.5 Events Date Filter Row */}
+        {activeTab === 'events' ? (
+          <View style={styles.eventFilterRow}>
+            {EVENT_FILTERS.map((filter) => {
+              const active = eventFilter === filter.key;
+              return (
+                <Pressable
+                  key={filter.key}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected: active }}
+                  onPress={() => setEventFilter(filter.key)}
+                  style={[
+                    styles.eventFilterChip,
+                    active ? styles.eventFilterChipActive : styles.eventFilterChipInactive,
+                  ]}>
+                  <Text
+                    style={[
+                      styles.eventFilterChipText,
+                      active ? styles.eventFilterChipTextActive : styles.eventFilterChipTextInactive,
+                    ]}>
+                    {filter.label}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </View>
+        ) : null}
+
+        {/* 4.6 Clubs Search Bar */}
+        {activeTab === 'clubs' ? (
+          <View style={styles.clubSearchBar}>
+            <Ionicons
+              name="search"
+              size={18}
+              color={isDark ? '#94A3B8' : '#64748B'}
+              style={styles.clubSearchIcon}
+            />
+            <TextInput
+              value={clubSearchQuery}
+              onChangeText={setClubSearchQuery}
+              placeholder="Search clubs by name, category, or venue..."
+              placeholderTextColor={isDark ? '#64748B' : '#94A3B8'}
+              style={styles.clubSearchInput}
+              returnKeyType="search"
+              autoCorrect={false}
+              clearButtonMode="while-editing"
+            />
+            {clubSearchQuery.length > 0 ? (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Clear club search"
+                onPress={() => setClubSearchQuery('')}
+                hitSlop={8}>
+                <Ionicons name="close-circle" size={18} color={isDark ? '#94A3B8' : '#64748B'} />
+              </Pressable>
+            ) : null}
+          </View>
+        ) : null}
+
+        {/* 4.7 Internships & Jobs Search & Filter */}
+        {activeTab === 'internships' || activeTab === 'jobs' ? (
+          <View style={styles.opportunityFilterSection}>
+            <View style={styles.clubSearchBar}>
+              <Ionicons
+                name="search"
+                size={18}
+                color={isDark ? '#94A3B8' : '#64748B'}
+                style={styles.clubSearchIcon}
+              />
+              <TextInput
+                value={opportunitySearchQuery}
+                onChangeText={setOpportunitySearchQuery}
+                placeholder={
+                  activeTab === 'internships'
+                    ? 'Search internships by role, company, skill, location...'
+                    : 'Search jobs by role, company, skill, location...'
+                }
+                placeholderTextColor={isDark ? '#64748B' : '#94A3B8'}
+                style={styles.clubSearchInput}
+                returnKeyType="search"
+                autoCorrect={false}
+                clearButtonMode="while-editing"
+              />
+              {opportunitySearchQuery.length > 0 ? (
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="Clear search"
+                  onPress={() => setOpportunitySearchQuery('')}
+                  hitSlop={8}>
+                  <Ionicons name="close-circle" size={18} color={isDark ? '#94A3B8' : '#64748B'} />
+                </Pressable>
+              ) : null}
+            </View>
+
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              contentContainerStyle={styles.opportunityFilterChipsRow}>
+              {OPPORTUNITY_FILTERS.map((filter) => {
+                const active = opportunityFilter === filter.key;
+                return (
+                  <Pressable
+                    key={filter.key}
+                    accessibilityRole="button"
+                    accessibilityState={{ selected: active }}
+                    onPress={() => setOpportunityFilter(filter.key)}
+                    style={[
+                      styles.eventFilterChip,
+                      active ? styles.eventFilterChipActive : styles.eventFilterChipInactive,
+                    ]}>
+                    <Text
+                      style={[
+                        styles.eventFilterChipText,
+                        active ? styles.eventFilterChipTextActive : styles.eventFilterChipTextInactive,
+                      ]}>
+                      {filter.label}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </ScrollView>
+          </View>
+        ) : null}
+
         {/* 5. Content Feed */}
         {loading ? (
           <View style={styles.centerBox}>
@@ -502,7 +734,15 @@ export function ConnectFeedScreen({
             ListEmptyComponent={
               <View style={styles.emptyContainer}>
                 <Text style={styles.emptyText}>
-                  {activeResource.error ?? `No ${activeTab} yet. Published campus listings will appear here.`}
+                  {activeResource.error ??
+                    (activeTab === 'events' && eventFilter !== 'all'
+                      ? `No ${eventFilter} events found.`
+                      : activeTab === 'clubs' && clubSearchQuery.trim()
+                        ? 'No matching clubs found.'
+                        : (activeTab === 'internships' || activeTab === 'jobs') &&
+                            (opportunitySearchQuery.trim() || opportunityFilter !== 'all')
+                          ? `No matching ${activeTab} found. Try clearing your search or filters.`
+                          : `No ${activeTab} yet. Published campus listings will appear here.`)}
                 </Text>
                 {activeResource.error ? (
                   <Pressable accessibilityRole="button" onPress={handleManualRefresh} style={styles.refreshBtn}>
@@ -525,7 +765,12 @@ export function ConnectFeedScreen({
       )}
 
       {/* 7. Comprehensive Event Details Modal */}
-      {selectedEvent && <EventDetailModal event={selectedEvent} onClose={() => setSelectedEvent(null)} />}
+      {selectedEvent && (
+        <EventDetailModal
+          event={{ ...selectedEvent, status: getEffectiveEventStatus(selectedEvent) }}
+          onClose={() => setSelectedEvent(null)}
+        />
+      )}
 
       {/* 7b. Comprehensive Internship & Job Details Modal */}
       {selectedOpportunity && (
@@ -623,6 +868,16 @@ export function ConnectFeedScreen({
           </View>
         </Pressable>
       </Modal>
+
+      {reportingEvent ? (
+        <ReportContentModal
+          visible={Boolean(reportingEvent)}
+          targetType="EVENT"
+          targetId={reportingEvent.id}
+          targetTitle={reportingEvent.title}
+          onClose={() => setReportingEvent(null)}
+        />
+      ) : null}
     </View>
   );
 }
@@ -639,6 +894,14 @@ function createStyles(Colors: ColorTokens, isDark: boolean) {
       alignItems: 'center',
       paddingVertical: 8,
       marginBottom: 6,
+    },
+    eventHeaderRight: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 8,
+    },
+    eventMoreBtn: {
+      padding: 4,
     },
     backText: {
       fontFamily: Typography.semiBold,
@@ -724,6 +987,36 @@ function createStyles(Colors: ColorTokens, isDark: boolean) {
       fontSize: 13,
       color: '#38BDF8',
     },
+    clubSearchBar: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      backgroundColor: Colors.campusGlass.cardFill,
+      borderRadius: 14,
+      borderWidth: 1,
+      borderColor: Colors.campusGlass.cardBorder,
+      paddingHorizontal: 12,
+      height: 44,
+      marginBottom: 14,
+    },
+    clubSearchIcon: {
+      marginRight: 8,
+    },
+    clubSearchInput: {
+      flex: 1,
+      fontFamily: Typography.regular,
+      fontSize: 14,
+      color: Colors.text.primary,
+      paddingVertical: 0,
+    },
+    opportunityFilterSection: {
+      marginBottom: 4,
+    },
+    opportunityFilterChipsRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 8,
+      paddingBottom: 12,
+    },
     btnPressed: {
       opacity: 0.8,
     },
@@ -771,6 +1064,53 @@ function createStyles(Colors: ColorTokens, isDark: boolean) {
       fontFamily: Typography.semiBold,
       fontSize: 11.5,
       color: '#38BDF8',
+    },
+    completedBadge: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 4,
+      backgroundColor: 'rgba(16, 185, 129, 0.14)',
+      borderWidth: 1,
+      borderColor: 'rgba(16, 185, 129, 0.35)',
+      paddingHorizontal: 8,
+      paddingVertical: 3,
+      borderRadius: 10,
+    },
+    completedBadgeText: {
+      fontFamily: Typography.semiBold,
+      fontSize: 11,
+      color: '#34D399',
+    },
+    eventFilterRow: {
+      flexDirection: 'row',
+      flexWrap: 'wrap',
+      gap: 8,
+      marginBottom: 14,
+    },
+    eventFilterChip: {
+      paddingHorizontal: 12,
+      paddingVertical: 6,
+      borderRadius: 14,
+      borderWidth: 1,
+    },
+    eventFilterChipActive: {
+      backgroundColor: 'rgba(37, 99, 235, 0.25)',
+      borderColor: '#3B82F6',
+    },
+    eventFilterChipInactive: {
+      backgroundColor: Colors.background.pillInactive,
+      borderColor: Colors.campusGlass.cardBorder,
+    },
+    eventFilterChipText: {
+      fontFamily: Typography.semiBold,
+      fontSize: 12,
+    },
+    eventFilterChipTextActive: {
+      color: '#93C5FD',
+      fontWeight: '700',
+    },
+    eventFilterChipTextInactive: {
+      color: Colors.text.secondary,
     },
     timeBadgeText: {
       fontFamily: Typography.regular,

@@ -39,7 +39,8 @@ export const projectApi = {
   },
 
   async create(body: CreateProjectPayload): Promise<Project> {
-    return projectSchema.parse(await apiRequest<unknown>('/projects', { method: 'POST', body }));
+    const project = projectSchema.parse(await apiRequest<unknown>('/projects', { method: 'POST', body }));
+    return { ...project, pdfDocument: attachedProjectPdf(project) };
   },
 
   async update(projectId: string, body: UpdateProjectPayload): Promise<Project> {
@@ -48,8 +49,10 @@ export const projectApi = {
   },
 
   async updateStatus(projectId: string, status: ProjectStatus): Promise<Project> {
-    const data = await apiRequest<unknown>(projectPath(projectId, '/status'), { method: 'PATCH', body: { status } });
-    return projectSchema.parse(data);
+    const project = projectSchema.parse(
+      await apiRequest<unknown>(projectPath(projectId, '/status'), { method: 'PATCH', body: { status } }),
+    );
+    return { ...project, pdfDocument: attachedProjectPdf(project) };
   },
 
   async remove(projectId: string): Promise<void> {

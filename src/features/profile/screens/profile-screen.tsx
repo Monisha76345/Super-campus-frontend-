@@ -9,7 +9,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { GlowBackground, openGlobalImageCropper, useAppAlert } from '@/components/ui';
 import type { ColorTokens } from '@/constants/colors';
 import { Typography } from '@/constants/fonts';
-import { CsvDirectoryImportModal } from '@/features/admin';
+import { CsvDirectoryImportModal, ReportedContentModal } from '@/features/admin';
 import { useAuthSession, useAuthedImageSource, useSessionAuth } from '@/features/auth';
 import { ProfileAddButton } from '@/features/profile/components/profile-add-button';
 import { ProfileEditModal } from '@/features/profile/components/profile-edit-modal';
@@ -98,6 +98,7 @@ export function ProfileScreen() {
   const [skillDraft, setSkillDraft] = useState('');
   const [skillError, setSkillError] = useState<string | undefined>(undefined);
   const [showCsvModal, setShowCsvModal] = useState(false);
+  const [showReportsModal, setShowReportsModal] = useState(false);
 
   const isAdmin = isAdminRole(user?.role);
   const auth = session;
@@ -448,6 +449,14 @@ export function ProfileScreen() {
                 subtitle="Students, faculty & hostel roster"
                 onPress={() => setShowCsvModal(true)}
               />
+              <View style={styles.menuDivider} />
+              <ProfileMenuRow
+                icon="flag-outline"
+                tone="danger"
+                title="Reported content"
+                subtitle="Review & remove flagged posts, projects & events"
+                onPress={() => setShowReportsModal(true)}
+              />
             </ProfileSectionCard>
           ) : null}
 
@@ -518,6 +527,7 @@ export function ProfileScreen() {
         onClose={closeSheet}
       />
       <CsvDirectoryImportModal visible={showCsvModal} onClose={() => setShowCsvModal(false)} />
+      <ReportedContentModal visible={showReportsModal} onClose={() => setShowReportsModal(false)} />
     </View>
   );
 }

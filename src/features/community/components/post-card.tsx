@@ -9,7 +9,7 @@ import {
   View,
 } from 'react-native';
 
-import { PostVideoPlayer } from '@/components/ui';
+import { PostVideoPlayer, ReportContentModal } from '@/components/ui';
 import type { ColorTokens } from '@/constants/colors';
 import { Typography } from '@/constants/fonts';
 import { FEED_GLASS } from '@/features/community/constants/feed-glass.constants';
@@ -44,6 +44,7 @@ export function PostCard({
   const glass = useColors().campusGlass;
 
   const [isExpanded, setIsExpanded] = useState(false);
+  const [reportVisible, setReportVisible] = useState(false);
 
   const isAuthor = currentUserId && post.authorId === currentUserId;
   const canManage = isAuthor || isAdmin;
@@ -190,6 +191,15 @@ export function PostCard({
               <Ionicons name="trash-outline" size={17} color={glass.danger} />
             </Pressable>
           )}
+
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Report post"
+            onPress={() => setReportVisible(true)}
+            hitSlop={8}
+            style={({ pressed }) => [styles.iconBtn, pressed && styles.pressed]}>
+            <Ionicons name="ellipsis-vertical" size={17} color={glass.textMuted} />
+          </Pressable>
         </View>
       </View>
 
@@ -297,6 +307,17 @@ export function PostCard({
           </Text>
         </Pressable>
       )}
+
+      {reportVisible ? (
+        <ReportContentModal
+          visible={reportVisible}
+          targetType="DISCOVER_POST"
+          targetId={post.id}
+          targetTitle={post.content?.slice(0, 140)}
+          targetAuthorName={post.authorName}
+          onClose={() => setReportVisible(false)}
+        />
+      ) : null}
     </Pressable>
   );
 }

@@ -1,6 +1,6 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { useState } from 'react';
-import { View } from 'react-native';
+import { useEffect, useState } from 'react';
+import { BackHandler, View } from 'react-native';
 
 import { useAuthSession } from '@/features/auth';
 import { DEFAULT_CAMPUS_SHORT_NAME, FULL_SCREEN_MODES } from '@/features/connect/constants/connect.constants';
@@ -53,6 +53,29 @@ export function ConnectHubScreen() {
     if (tab) setSelectedFeedTab(tab);
     setMode(nextMode);
   };
+
+  // Android hardware back returns to the Connect hub/previous sub-view instead of jumping straight to Home.
+  useEffect(() => {
+    if (mode === 'hub') return;
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      if (mode === 'feed' || mode === 'directory') {
+        setMode('hub');
+      } else if (mode === 'create_event') {
+        setSelectedFeedTab('events');
+        setMode('feed');
+      } else if (mode === 'create_club') {
+        setSelectedFeedTab('clubs');
+        setMode('feed');
+      } else if (mode === 'create_opportunity') {
+        setSelectedFeedTab(opportunityTab(opportunityType));
+        setMode('feed');
+      } else if (mode === 'member_profile') {
+        setMode(previousMode);
+      }
+      return true;
+    });
+    return () => sub.remove();
+  }, [mode, opportunityType, previousMode]);
 
   const handleOpenCreateOpportunity = (type: OpportunityType) => {
     setOpportunityType(type);

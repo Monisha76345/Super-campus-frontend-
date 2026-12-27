@@ -128,13 +128,16 @@ export function ChatDetailScreen({
   const [addingMembers, setAddingMembers] = useState(false);
   const [removingUserId, setRemovingUserId] = useState<string | null>(null);
 
-  const { dockHeight: keyboardDockHeight, visible: keyboardOpen } = useKeyboardDockHeight(insets.bottom);
-  const [composerDockHeight, setComposerDockHeight] = useState<number>(CHAT_COMPOSER.initialDockHeight);
-  /** Space the list must leave so the absolute Android composer (+ keyboard) does not cover messages. */
-  const androidComposerPad = Platform.OS === 'android' ? composerDockHeight + keyboardDockHeight : 0;
-  const composerBottomPadding = keyboardOpen
-    ? CHAT_COMPOSER.openKeyboardBottomPadding
-    : Math.max(insets.bottom, CHAT_COMPOSER.openKeyboardBottomPadding);
+  const [screenHeight, setScreenHeight] = useState(0);
+  const { dockHeight: androidKeyboardHeight, visible: keyboardOpen } = useKeyboardDockHeight(0, screenHeight);
+  const composerBottomPadding =
+    Platform.OS === 'android'
+      ? keyboardOpen
+        ? androidKeyboardHeight + CHAT_COMPOSER.openKeyboardBottomPadding
+        : Math.max(insets.bottom, CHAT_COMPOSER.openKeyboardBottomPadding)
+      : keyboardOpen
+        ? CHAT_COMPOSER.openKeyboardBottomPadding
+        : Math.max(insets.bottom, CHAT_COMPOSER.openKeyboardBottomPadding);
 
   const photoUri = !isGroup ? profilePhotoUri(recipient.photoKey ?? null) : null;
   const displayName = isGroup ? currentGroupName : recipient.fullName;
@@ -147,7 +150,7 @@ export function ChatDetailScreen({
       flatListRef.current?.scrollToEnd({ animated: true });
     });
     return () => cancelAnimationFrame(frame);
-  }, [keyboardOpen, keyboardDockHeight]);
+  }, [keyboardOpen]);
 
   const loadMessages = (isManualRefresh = false) =>
     isManualRefresh ? messagesResource.refetch() : messagesResource.revalidate();
@@ -428,12 +431,14 @@ export function ChatDetailScreen({
     [directoryUsers, existingParticipantIds, user?.id],
   );
 
-  // iOS: KeyboardAvoidingView padding. Android (pan): dock composer with bottom: keyboardHeight.
+  // Standard cross-platform flex column: iOS lifts via KeyboardAvoidingView padding;
+  // Android resizes via softwareKeyboardLayoutMode: "resize" (no manual absolute bottom offset).
   return (
     <KeyboardAvoidingView
       style={styles.screen}
       behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-      keyboardVerticalOffset={0}>
+      keyboardVerticalOffset={0}
+      onLayout={(e) => setScreenHeight(Math.round(e.nativeEvent.layout.height))}>
       <StatusBar style={isDark ? 'light' : 'dark'} />
       <GlowBackground />
 
@@ -502,7 +507,7 @@ export function ChatDetailScreen({
         </View>
       </View>
 
-      <View style={[styles.messagesPane, Platform.OS === 'android' && { paddingBottom: androidComposerPad }]}>
+      <View style={styles.messagesPane}>
         {loading ? (
           <View style={styles.centerBox}>
             <ActivityIndicator size="large" color={glass.accent} />
@@ -559,22 +564,8 @@ export function ChatDetailScreen({
         )}
       </View>
 
-      {/*
-        Android: absolute dock sitting on the keyboard top.
-        iOS: normal column flow; KeyboardAvoidingView handles the lift.
-      */}
-      <View
-        onLayout={(event) => {
-          const next = Math.ceil(event.nativeEvent.layout.height);
-          if (next > 0 && next !== composerDockHeight) {
-            setComposerDockHeight(next);
-          }
-        }}
-        style={[
-          styles.composerDock,
-          { paddingBottom: composerBottomPadding },
-          Platform.OS === 'android' && [styles.composerDockAndroid, { bottom: keyboardDockHeight }],
-        ]}>
+      {/* Normal flex-column composer dock — stays flush above the keyboard on both iOS and Android */}
+      <View style={[styles.composerDock, { paddingBottom: composerBottomPadding }]}>
         <MovingGlassBorder
           style={styles.composerOuter}
           contentStyle={styles.composerInner}
@@ -1080,13 +1071,6 @@ function createStyles(Colors: ColorTokens) {
       paddingHorizontal: 12,
       paddingTop: 4,
       backgroundColor: 'transparent',
-    },
-    composerDockAndroid: {
-      position: 'absolute',
-      left: 0,
-      right: 0,
-      zIndex: 20,
-      elevation: 20,
     },
     header: {
       minHeight: 64,

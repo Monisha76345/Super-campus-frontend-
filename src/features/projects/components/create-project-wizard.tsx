@@ -33,6 +33,7 @@ import type {
   ProjectVisibility,
 } from '@/features/projects/types/project.types';
 import { errorMessage } from '@/lib/api/error-message';
+import { uploadMediaAsset } from '@/lib/api/media-upload';
 import { type FieldErrors, fieldErrors } from '@/lib/validation/field-errors';
 import { useColors } from '@/theme/app-theme';
 
@@ -284,6 +285,21 @@ export function CreateProjectWizard({
         return { serviceType: srv };
       });
 
+      let resolvedPdfDocument = pdfFile;
+      if (pdfFile?.uri && (pdfFile.uri.startsWith('file://') || pdfFile.uri.startsWith('content://'))) {
+        const uploaded = await uploadMediaAsset({
+          uri: pdfFile.uri,
+          mimeType: 'application/pdf',
+          entityType: 'project',
+          entityId: initialProject?.id || 'document',
+        });
+        resolvedPdfDocument = {
+          name: pdfFile.name,
+          size: pdfFile.size,
+          uri: uploaded.key,
+        };
+      }
+
       await onSubmit({
         title: title.trim(),
         shortDescription: shortDesc.trim(),
@@ -295,7 +311,7 @@ export function CreateProjectWizard({
         visibility,
         skills,
         supportNeeds: supportNeedsPayload,
-        pdfDocument: pdfFile,
+        pdfDocument: resolvedPdfDocument,
       });
     } catch (err) {
       showAlert('Error', errorMessage(err, 'Could not publish project'), 'error');

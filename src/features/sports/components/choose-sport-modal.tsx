@@ -1,12 +1,8 @@
 import { Ionicons } from '@expo/vector-icons';
-import { StatusBar } from 'expo-status-bar';
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import {
   ActivityIndicator,
-  Animated,
   Modal,
-  type NativeScrollEvent,
-  type NativeSyntheticEvent,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -17,7 +13,7 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { GlowBackground, useAppAlert } from '@/components/ui';
+import { useAppAlert } from '@/components/ui';
 import type { ColorTokens } from '@/constants/colors';
 import { CenteredDialog } from '@/constants/theme';
 import { useAuthSession } from '@/features/auth';
@@ -26,11 +22,7 @@ import { errorMessage } from '@/lib/api/error-message';
 import { useAppTheme } from '@/theme/app-theme';
 
 import { AdminSportsControlsModal } from '@/features/sports/components/admin-sports-controls-modal';
-import {
-  CAMPUS_SPORTS_LIST,
-  type SportCardItem,
-  type SportVenueFilter,
-} from '@/features/sports/constants/campus-sports.constants';
+import { CAMPUS_SPORTS_LIST } from '@/features/sports/constants/campus-sports.constants';
 import { useSlotAvailability } from '@/features/sports/hooks/use-slot-availability';
 import { useCreateSportsBooking } from '@/features/sports/hooks/use-sports-booking-actions';
 import { useSportsFacilities } from '@/features/sports/hooks/use-sports-facilities';
@@ -43,12 +35,6 @@ import type {
 import { placeholderFacility } from '@/features/sports/utils/sports-fallbacks';
 import { isoDateFromToday } from '@/features/sports/utils/sports-time';
 
-/** Slot lists taller than this many rows show the "scroll for more" cue. */
-const VISIBLE_SLOT_ROWS = 4;
-const SLOT_LIST_VISIBLE_HEIGHT = 185;
-const SCROLL_END_TOLERANCE = 20;
-const SCROLL_CUE_OFFSET = 4;
-const SCROLL_CUE_DURATION_MS = 750;
 const MAX_TEAMMATE_RESULTS = 12;
 const DEFAULT_ROSTER_SIZE = 4;
 
@@ -71,15 +57,7 @@ export function ChooseSportModal({
   const styles = useMemo(() => createStyles(Colors, isDark), [Colors, isDark]);
 
   const { showAlert } = useAppAlert();
-  const [search, setSearch] = useState('');
-  const [selectedFilter, setSelectedFilter] = useState<SportVenueFilter>('All');
-  const facilitiesResource = useSportsFacilities(
-    {
-      venueType: selectedFilter === 'All' ? undefined : selectedFilter === 'Indoor' ? 'INDOOR' : 'OUTDOOR',
-      search: search.trim() || undefined,
-    },
-    visible,
-  );
+  const facilitiesResource = useSportsFacilities({}, visible);
   const facilities = useMemo(() => facilitiesResource.data ?? [], [facilitiesResource.data]);
 
   // Slot booking sheet state
@@ -90,47 +68,6 @@ export function ChooseSportModal({
   const slots = useMemo(() => slotsResource.data?.slots ?? [], [slotsResource.data]);
   const loadingSlots = slotsResource.isLoading;
   const [selectedSlot, setSelectedSlot] = useState<SlotAvailability | null>(null);
-  const [hasMoreSlotsToScroll, setHasMoreSlotsToScroll] = useState(false);
-  const [slotsShown, setSlotsShown] = useState(slots);
-  const scrollCueAnim = useState(() => new Animated.Value(0))[0];
-
-  useEffect(() => {
-    const anim = Animated.loop(
-      Animated.sequence([
-        Animated.timing(scrollCueAnim, {
-          toValue: SCROLL_CUE_OFFSET,
-          duration: SCROLL_CUE_DURATION_MS,
-          useNativeDriver: true,
-        }),
-        Animated.timing(scrollCueAnim, {
-          toValue: 0,
-          duration: SCROLL_CUE_DURATION_MS,
-          useNativeDriver: true,
-        }),
-      ]),
-    );
-    anim.start();
-    return () => anim.stop();
-  }, [scrollCueAnim]);
-
-  if (slotsShown !== slots) {
-    setSlotsShown(slots);
-    setHasMoreSlotsToScroll(slots.length > VISIBLE_SLOT_ROWS);
-  }
-
-  const handleSlotsContentSizeChange = (_: number, h: number) => {
-    setHasMoreSlotsToScroll(h > SLOT_LIST_VISIBLE_HEIGHT);
-  };
-
-  const handleSlotsScroll = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
-    const { layoutMeasurement, contentOffset, contentSize } = e.nativeEvent;
-    const isNearBottom = layoutMeasurement.height + contentOffset.y >= contentSize.height - SCROLL_END_TOLERANCE;
-    if (isNearBottom) {
-      if (hasMoreSlotsToScroll) setHasMoreSlotsToScroll(false);
-    } else if (contentSize.height > layoutMeasurement.height + SCROLL_END_TOLERANCE) {
-      if (!hasMoreSlotsToScroll) setHasMoreSlotsToScroll(true);
-    }
-  };
   const [isOpenGame, setIsOpenGame] = useState(false);
   const createBooking = useCreateSportsBooking();
   const bookingInProgress = createBooking.isPending;
@@ -177,7 +114,7 @@ export function ChooseSportModal({
     resetSlotSelection();
   };
 
-  // Preselect the requested sport whenever the sheet opens or courts reload; clear it on close.
+  // Open directly to the requested sport's court drawer (skip the intermediate picker screen).
   const [syncedWith, setSyncedWith] = useState<{
     visible: boolean;
     initialSport: SportType | null | undefined;
@@ -189,41 +126,22 @@ export function ChooseSportModal({
     syncedWith.facilities !== facilities
   ) {
     setSyncedWith({ visible, initialSport, facilities });
-    if (visible && initialSport) {
-      setSelectedSportType(initialSport);
-      const match = facilities.find((f) => f.sportType === initialSport);
-      if (match) changeFacility(match);
-    } else if (!visible) {
+    if (visible) {
+      const targetSport = initialSport ?? CAMPUS_SPORTS_LIST[0].sportType;
+      const sportCard =
+        CAMPUS_SPORTS_LIST.find((s) => s.sportType === targetSport) ?? CAMPUS_SPORTS_LIST[0];
+      setSelectedSportType(targetSport);
+      const match =
+        facilities.find((f) => f.sportType === targetSport) ||
+        facilities.find((f) => f.name.toLowerCase().includes(sportCard.title.toLowerCase())) ||
+        facilities[0] ||
+        placeholderFacility(sportCard);
+      changeFacility(match);
+    } else {
       setActiveFacility(null);
       setSelectedSportType(null);
     }
   }
-
-  const filteredSports = useMemo(() => {
-    return CAMPUS_SPORTS_LIST.filter((item) => {
-      if (selectedFilter !== 'All' && item.tag !== selectedFilter) {
-        return false;
-      }
-      if (search.trim()) {
-        const q = search.trim().toLowerCase();
-        return (
-          item.title.toLowerCase().includes(q) ||
-          item.subtitle.toLowerCase().includes(q) ||
-          item.tag.toLowerCase().includes(q)
-        );
-      }
-      return true;
-    });
-  }, [selectedFilter, search]);
-
-  const handleSelectSportCard = (sport: SportCardItem) => {
-    setSelectedSportType(sport.sportType);
-    changeFacility(
-      facilities.find((f) => f.sportType === sport.sportType) ||
-        facilities.find((f) => f.name.toLowerCase().includes(sport.title.toLowerCase())) ||
-        placeholderFacility(sport),
-    );
-  };
 
   const availableCourtsForSport = useMemo(() => {
     if (!selectedSportType) return [];
@@ -292,137 +210,62 @@ export function ChooseSportModal({
     }
   };
 
+  const handleClose = () => {
+    setActiveFacility(null);
+    onClose();
+  };
+
+  if (!visible) return null;
+
   return (
-    <Modal visible={visible} animationType="fade" onRequestClose={onClose}>
-      <View style={[styles.container, { paddingTop: insets.top + 8 }]}>
-        <GlowBackground />
-        <StatusBar style="light" />
-
-        {/* Top Bar matching Screenshot 5 */}
-        <View style={styles.topBar}>
-          <Pressable onPress={onClose} style={styles.backBtn} hitSlop={10}>
-            <Ionicons name="arrow-back" size={24} color={Colors.text.primary} />
-          </Pressable>
-          <Text style={styles.topBarTitle}>Choose a Sport</Text>
-        </View>
-
-        <Text style={styles.topSubtitle}>Pick a game. Find a court. Get playing.</Text>
-
-        {/* Search Bar matching Screenshot 5 */}
-        <View style={styles.searchBarBox}>
-          <Ionicons name="search-outline" size={18} color={Colors.text.secondary} />
-          <TextInput
-            style={styles.searchInput}
-            placeholder="Search sports, venues"
-            placeholderTextColor={Colors.text.tertiary}
-            value={search}
-            onChangeText={setSearch}
-          />
-          {search ? (
-            <Pressable onPress={() => setSearch('')}>
-              <Ionicons name="close-circle" size={16} color={Colors.text.secondary} />
-            </Pressable>
-          ) : null}
-        </View>
-
-        {/* Filter Pills matching Screenshot 5 */}
-        <View style={styles.filterRow}>
-          {(['All', 'Indoor', 'Outdoor'] as const).map((filter) => {
-            const active = selectedFilter === filter;
-            return (
-              <Pressable
-                key={filter}
-                onPress={() => setSelectedFilter(filter)}
-                style={[styles.filterChip, active && styles.filterChipActive]}
-              >
-                <Text style={[styles.filterChipText, active && styles.filterChipTextActive]}>
-                  {filter}
-                </Text>
-              </Pressable>
-            );
-          })}
-        </View>
-
-        {/* Sports List matching Screenshot 5 */}
-        {filteredSports.length === 0 ? (
-          <View style={styles.emptyCard}>
-            <Text style={styles.emptyTitle}>No matching sports</Text>
-            <Text style={styles.emptyBody}>
-              Try another search or change your filter.
-            </Text>
-          </View>
-        ) : (
-          <ScrollView
-            showsVerticalScrollIndicator={false}
-            contentContainerStyle={styles.facilityList}
-          >
-            {filteredSports.map((sport) => (
-              <Pressable
-                key={sport.sportType}
-                onPress={() => handleSelectSportCard(sport)}
-                style={styles.sportItemCard}
-              >
-                <View style={styles.sportItemIconCircle}>
-                  <Ionicons name={sport.icon} size={22} color="#FFFFFF" />
+    <>
+      {/* Slot Selection Modal Drawer — opens directly over the Sports screen */}
+      {activeFacility && (
+        <Modal
+          visible={visible && Boolean(activeFacility)}
+          transparent
+          animationType="fade"
+          onRequestClose={handleClose}
+        >
+          <View style={styles.drawerOverlay}>
+            <Pressable
+              style={StyleSheet.absoluteFill}
+              onPress={handleClose}
+              accessibilityLabel="Close booking sheet"
+            />
+            <View style={styles.drawerContent}>
+              <View style={styles.drawerHandle} />
+              <View style={styles.drawerHeader}>
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.drawerCourtTitle}>{activeFacility.name}</Text>
+                  <Text style={styles.drawerCourtSubtitle}>
+                    {activeFacility.venueType} · {activeFacility.location}
+                  </Text>
                 </View>
-                <View style={styles.sportItemMeta}>
-                  <Text style={styles.sportItemTitle}>{sport.title}</Text>
-                  <Text style={styles.sportItemSubtitle}>{sport.subtitle}</Text>
-                  <Text style={styles.sportItemTag}>{sport.tag}</Text>
-                </View>
-                <Ionicons name="chevron-forward" size={18} color="#94A3B8" />
-              </Pressable>
-            ))}
-          </ScrollView>
-        )}
-
-        {/* Slot Selection Modal Drawer */}
-        {activeFacility && (
-          <Modal
-            visible={Boolean(activeFacility)}
-            transparent
-            animationType="fade"
-            onRequestClose={() => setActiveFacility(null)}
-          >
-            <View style={styles.drawerOverlay}>
-              <Pressable
-                style={StyleSheet.absoluteFill}
-                onPress={() => setActiveFacility(null)}
-                accessibilityLabel="Close booking sheet"
-              />
-              <View style={styles.drawerContent}>
-                <View style={styles.drawerHandle} />
-                <View style={styles.drawerHeader}>
-                  <View style={{ flex: 1 }}>
-                    <Text style={styles.drawerCourtTitle}>{activeFacility.name}</Text>
-                    <Text style={styles.drawerCourtSubtitle}>
-                      {activeFacility.venueType} · {activeFacility.location}
-                    </Text>
-                  </View>
-                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-                    {isAdmin && (
-                      <Pressable
-                        onPress={() => setAdminModalVisible(true)}
-                        style={styles.adminActionPill}
-                      >
-                        <Ionicons name="shield-checkmark" size={13} color="#38BDF8" />
-                        <Text style={styles.adminActionPillText}>Admin</Text>
-                      </Pressable>
-                    )}
-                    <Pressable onPress={() => setActiveFacility(null)} style={styles.drawerCloseBtn}>
-                      <Ionicons name="close" size={20} color={Colors.text.secondary} />
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                  {isAdmin && (
+                    <Pressable
+                      onPress={() => setAdminModalVisible(true)}
+                      style={styles.adminActionPill}
+                    >
+                      <Ionicons name="shield-checkmark" size={13} color="#38BDF8" />
+                      <Text style={styles.adminActionPillText}>Admin</Text>
                     </Pressable>
-                  </View>
+                  )}
+                  <Pressable onPress={handleClose} style={styles.drawerCloseBtn}>
+                    <Ionicons name="close" size={20} color={Colors.text.secondary} />
+                  </Pressable>
                 </View>
+              </View>
 
-                <ScrollView
-                  style={styles.drawerBody}
-                  contentContainerStyle={styles.drawerBodyContent}
-                  keyboardShouldPersistTaps="handled"
-                  showsVerticalScrollIndicator
-                  bounces
-                  nestedScrollEnabled
-                >
+              <ScrollView
+                style={styles.drawerBody}
+                contentContainerStyle={styles.drawerBodyContent}
+                keyboardShouldPersistTaps="handled"
+                showsVerticalScrollIndicator
+                bounces
+                nestedScrollEnabled
+              >
                 {/* 2-Day Booking Window Notice */}
                 <View style={styles.windowNoticeRow}>
                   <Ionicons name="time-outline" size={14} color="#38BDF8" />
@@ -531,76 +374,53 @@ export function ChooseSportModal({
                   </View>
                 ) : (
                   <View style={styles.slotsWrapper}>
-                    <ScrollView
-                      style={styles.slotsScroll}
-                      showsVerticalScrollIndicator={false}
-                      scrollEventThrottle={16}
-                      onScroll={handleSlotsScroll}
-                      onContentSizeChange={handleSlotsContentSizeChange}
-                    >
-                      <View style={styles.slotsGrid}>
-                        {slots.map((slot) => {
-                          const isSelected = selectedSlot?.startTime === slot.startTime;
-                          const isAvailable = slot.status === 'AVAILABLE';
-                          const isBlocked = slot.status === 'BLOCKED';
-                          return (
-                            <Pressable
-                              key={slot.startTime}
-                              disabled={!isAvailable}
-                              onPress={() => setSelectedSlot(slot)}
+                    <View style={styles.slotsGrid}>
+                      {slots.map((slot) => {
+                        const isSelected = selectedSlot?.startTime === slot.startTime;
+                        const isAvailable = slot.status === 'AVAILABLE';
+                        const isBlocked = slot.status === 'BLOCKED';
+                        return (
+                          <Pressable
+                            key={slot.startTime}
+                            disabled={!isAvailable}
+                            onPress={() => setSelectedSlot(slot)}
+                            style={[
+                              styles.slotBox,
+                              isAvailable && styles.slotBoxAvailable,
+                              isSelected && styles.slotBoxSelected,
+                              !isAvailable && styles.slotBoxUnavailable,
+                              isBlocked && styles.slotBoxBlocked,
+                            ]}
+                          >
+                            <Text
                               style={[
-                                styles.slotBox,
-                                isAvailable && styles.slotBoxAvailable,
-                                isSelected && styles.slotBoxSelected,
-                                !isAvailable && styles.slotBoxUnavailable,
-                                isBlocked && styles.slotBoxBlocked,
+                                styles.slotTimeText,
+                                isSelected && styles.slotTimeTextSelected,
+                                !isAvailable && styles.slotTimeTextMuted,
                               ]}
                             >
-                              <Text
-                                style={[
-                                  styles.slotTimeText,
-                                  isSelected && styles.slotTimeTextSelected,
-                                  !isAvailable && styles.slotTimeTextMuted,
-                                ]}
-                              >
-                                {slot.startTime.slice(0, 5)} - {slot.endTime.slice(0, 5)}
-                              </Text>
-                              <Text
-                                style={[
-                                  styles.slotStatusSub,
-                                  isSelected && styles.slotStatusSubSelected,
-                                  isBlocked && styles.slotStatusBlocked,
-                                ]}
-                                numberOfLines={1}
-                              >
-                                {slot.status === 'AVAILABLE'
-                                  ? 'Available'
-                                  : slot.status === 'BOOKED'
-                                  ? 'Booked'
-                                  : isBlocked
-                                  ? 'Called Off'
-                                  : 'Past'}
-                              </Text>
-                            </Pressable>
-                          );
-                        })}
-                      </View>
-                    </ScrollView>
-
-                    {hasMoreSlotsToScroll && (
-                      <Animated.View
-                        pointerEvents="none"
-                        style={[
-                          styles.scrollCueOverlay,
-                          { transform: [{ translateY: scrollCueAnim }] },
-                        ]}
-                      >
-                        <View style={styles.scrollCuePill}>
-                          <Ionicons name="chevron-down" size={13} color={isDark ? '#38BDF8' : '#2563EB'} />
-                          <Text style={styles.scrollCueText}>Scroll for more timings</Text>
-                        </View>
-                      </Animated.View>
-                    )}
+                              {slot.startTime.slice(0, 5)} - {slot.endTime.slice(0, 5)}
+                            </Text>
+                            <Text
+                              style={[
+                                styles.slotStatusSub,
+                                isSelected && styles.slotStatusSubSelected,
+                                isBlocked && styles.slotStatusBlocked,
+                              ]}
+                              numberOfLines={1}
+                            >
+                              {slot.status === 'AVAILABLE'
+                                ? 'Available'
+                                : slot.status === 'BOOKED'
+                                ? 'Booked'
+                                : isBlocked
+                                ? 'Called Off'
+                                : 'Past'}
+                            </Text>
+                          </Pressable>
+                        );
+                      })}
+                    </View>
                   </View>
                 )}
 
@@ -754,18 +574,17 @@ export function ChooseSportModal({
           </Modal>
         )}
 
-        {/* Admin Controls Modal for Timings & Day Call-offs */}
-        <AdminSportsControlsModal
-          visible={adminModalVisible}
-          onClose={() => setAdminModalVisible(false)}
-          initialFacilityId={activeFacility?.id}
-          onUpdated={() => {
-            void facilitiesResource.refetch();
-            void slotsResource.refetch();
-          }}
-        />
-      </View>
-    </Modal>
+      {/* Admin Controls Modal for Timings & Day Call-offs */}
+      <AdminSportsControlsModal
+        visible={adminModalVisible}
+        onClose={() => setAdminModalVisible(false)}
+        initialFacilityId={activeFacility?.id}
+        onUpdated={() => {
+          void facilitiesResource.refetch();
+          void slotsResource.refetch();
+        }}
+      />
+    </>
   );
 }
 
@@ -1045,38 +864,7 @@ function createStyles(Colors: ColorTokens, isDark: boolean) {
     },
     slotsWrapper: {
       position: 'relative',
-    },
-    slotsScroll: {
-      maxHeight: 180,
       marginBottom: 14,
-    },
-    scrollCueOverlay: {
-      position: 'absolute',
-      bottom: 20,
-      left: 0,
-      right: 0,
-      alignItems: 'center',
-    },
-    scrollCuePill: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: 4,
-      backgroundColor: isDark ? 'rgba(15, 23, 42, 0.92)' : 'rgba(255, 255, 255, 0.95)',
-      paddingHorizontal: 10,
-      paddingVertical: 3,
-      borderRadius: 12,
-      borderWidth: 1,
-      borderColor: isDark ? 'rgba(56, 189, 248, 0.3)' : 'rgba(37, 99, 235, 0.2)',
-      shadowColor: '#000',
-      shadowOffset: { width: 0, height: 2 },
-      shadowOpacity: 0.15,
-      shadowRadius: 3,
-      elevation: 3,
-    },
-    scrollCueText: {
-      fontSize: 11,
-      fontWeight: '600',
-      color: isDark ? '#38BDF8' : '#2563EB',
     },
     slotsGrid: {
       flexDirection: 'row',

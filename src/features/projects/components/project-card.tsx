@@ -1,6 +1,8 @@
 import { Ionicons } from '@expo/vector-icons';
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
+
+import { ReportContentModal } from '@/components/ui';
 
 import { type ColorTokens, withAlpha } from '@/constants/colors';
 import { Typography } from '@/constants/fonts';
@@ -20,6 +22,7 @@ type ProjectCardProps = {
 export function ProjectCard({ project, onPress, onEdit }: ProjectCardProps) {
   const Colors = useColors();
   const styles = useMemo(() => createStyles(Colors), [Colors]);
+  const [reportVisible, setReportVisible] = useState(false);
 
   const statusBadge = projectStatusBadge(project.status, Colors);
   const roleBadge = creatorRoleBadge(project.creatorRole, Colors);
@@ -48,21 +51,46 @@ export function ProjectCard({ project, onPress, onEdit }: ProjectCardProps) {
           </View>
         </View>
 
-        {onEdit && (
+        <View style={styles.topActionsRow}>
+          {onEdit && (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Edit Project"
+              hitSlop={10}
+              onPress={(e) => {
+                e?.stopPropagation?.();
+                onEdit();
+              }}
+              style={({ pressed }) => [styles.editBtn, pressed && styles.editBtnPressed]}
+            >
+              <Ionicons name="pencil" size={14} color={Colors.primary.accent} />
+            </Pressable>
+          )}
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel="Edit Project"
+            accessibilityLabel="Report Project"
             hitSlop={10}
             onPress={(e) => {
               e?.stopPropagation?.();
-              onEdit();
+              setReportVisible(true);
             }}
             style={({ pressed }) => [styles.editBtn, pressed && styles.editBtnPressed]}
           >
-            <Ionicons name="pencil" size={14} color={Colors.primary.accent} />
+            <Ionicons name="ellipsis-vertical" size={14} color={Colors.text.secondary} />
           </Pressable>
-        )}
+        </View>
       </View>
+
+      {reportVisible ? (
+        <ReportContentModal
+          visible={reportVisible}
+          targetType="PROJECT"
+          targetId={project.id}
+          targetTitle={project.title}
+          targetAuthorName={project.creatorName}
+          onClose={() => setReportVisible(false)}
+        />
+      ) : null}
 
       <Text style={styles.title} numberOfLines={1}>
         {project.title}
@@ -179,6 +207,11 @@ function createStyles(Colors: ColorTokens) {
     editBtnPressed: {
       opacity: 0.7,
       transform: [{ scale: 0.92 }],
+    },
+    topActionsRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 6,
     },
     badge: {
       paddingHorizontal: 12,

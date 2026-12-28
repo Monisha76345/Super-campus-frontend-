@@ -12,52 +12,99 @@ import {
 } from 'react-native';
 
 import { useAppAlert } from '@/components/ui/alert-modal-provider';
+import { Checkbox } from '@/components/ui/checkbox';
 import { type ColorTokens } from '@/constants/colors';
 import { Typography } from '@/constants/fonts';
-import { moderationApi, type ReportTargetType } from '@/features/admin/api/moderation-api';
+import {
+  moderationApi,
+  type ReportReasonCode,
+  type ReportTargetType,
+} from '@/features/admin/api/moderation-api';
 import { errorMessage } from '@/lib/api/error-message';
 import { useColors } from '@/theme/app-theme';
 
-const REPORT_REASONS = [
-  'Spam or misleading',
-  'Inappropriate or offensive content',
-  'Harassment or hate speech',
-  'Fake information or scam',
-  'Other',
-] as const;
+const REPORT_REASONS: readonly { code: ReportReasonCode; label: string }[] = [
+  { code: 'SPAM', label: 'Spam or misleading' },
+  { code: 'INAPPROPRIATE_CONTENT', label: 'Inappropriate or offensive content' },
+  { code: 'HARASSMENT', label: 'Harassment or bullying' },
+  { code: 'HATE_SPEECH', label: 'Hate speech or discrimination' },
+  { code: 'SCAM', label: 'Fake information or scam' },
+  { code: 'PRIVACY_VIOLATION', label: 'Privacy violation' },
+  { code: 'OTHER', label: 'Other' },
+];
+
+function formatTargetLabel(targetType: ReportTargetType): string {
+  switch (targetType) {
+    case 'POST':
+    case 'DISCOVER_POST':
+      return 'Post';
+    case 'COMMENT':
+      return 'Comment';
+    case 'STORY':
+      return 'Story';
+    case 'CHAT_MESSAGE':
+      return 'Message';
+    case 'CLUB':
+      return 'Club';
+    case 'EVENT':
+      return 'Event';
+    case 'OPPORTUNITY':
+      return 'Opportunity';
+    case 'MARKETPLACE_ITEM':
+      return 'Listing';
+    case 'PROJECT':
+      return 'Project';
+    case 'USER':
+      return 'User';
+    default:
+      return 'Content';
+  }
+}
 
 type ReportContentModalProps = {
   visible: boolean;
   targetType: ReportTargetType;
   targetId: string;
+  parentTargetId?: string;
   targetTitle?: string | null;
+  targetAuthorId?: string | null;
   targetAuthorName?: string | null;
   onClose: () => void;
+  onSubmitted?: (outcome: { blockedUser: boolean }) => void;
 };
 
 export function ReportContentModal({
   visible,
   targetType,
   targetId,
+  parentTargetId,
   targetTitle,
+  targetAuthorId,
   targetAuthorName,
   onClose,
+  onSubmitted,
 }: ReportContentModalProps) {
   const Colors = useColors();
   const styles = useMemo(() => createStyles(Colors), [Colors]);
   const { showAlert } = useAppAlert();
 
-  const [selectedReason, setSelectedReason] = useState<string>(REPORT_REASONS[0]);
+  const [selectedReason, setSelectedReason] = useState<ReportReasonCode>(REPORT_REASONS[0].code);
   const [details, setDetails] = useState('');
+  const [blockAuthor, setBlockAuthor] = useState(false);
   const [submitting, setSubmitting] = useState(false);
 
-  const label =
-    targetType === 'DISCOVER_POST' ? 'Post' : targetType === 'PROJECT' ? 'Project' : 'Event';
+  const label = formatTargetLabel(targetType);
+  const canBlockAuthor = Boolean(targetAuthorId && targetAuthorId !== 'system');
+
+  const resetForm = () => {
+    setSelectedReason(REPORT_REASONS[0].code);
+    setDetails('');
+    setBlockAuthor(false);
+  };
 
   const handleClose = () => {
     if (submitting) return;
-    setSelectedReason(REPORT_REASONS[0]);
-    setDetails('');
+    resetForm();
     onClose();
   };
 
@@ -65,20 +112,23 @@ export function ReportContentModal({
     if (submitting) return;
     try {
       setSubmitting(true);
+      const shouldBlock = canBlockAuthor && blockAuthor;
       await moderationApi.createReport({
         targetType,
         targetId,
+        parentTargetId,
         reason: selectedReason,
         details: details.trim() || undefined,
-        targetTitle: targetTitle || undefined,
-        targetAuthorName: targetAuthorName || undefined,
+        blockUser: shouldBlock,
       });
-      setDetails('');
-      setSelectedReason(REPORT_REASONS[0]);
+      resetForm();
       onClose();
+      onSubmitted?.({ blockedUser: shouldBlock });
       showAlert(
         'Report Submitted',
-        `Thank you. This ${label.toLowerCase()} has been sent to Campus & Super Admins for review.`,
+        shouldBlock
+          ? `Thank you. This ${label.toLowerCase()} has been reported to moderators, and ${targetAuthorName || 'the user'} has been blocked.`
+          : `Thank you. This ${label.toLowerCase()} has been sent to Campus & Super Admins for review.`,
         'success',
       );
     } catch (err) {
@@ -108,16 +158,16 @@ export function ReportContentModal({
             </Text>
           ) : null}
 
-          <ScrollView showsVerticalScrollIndicator={false} style={styles.scroll}>
+          <ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" style={styles.scroll}>
             <Text style={styles.label}>Why are you reporting this {label.toLowerCase()}?</Text>
             <View style={styles.reasonsList}>
               {REPORT_REASONS.map((reason) => {
-                const active = selectedReason === reason;
+                const active = selectedReason === reason.code;
                 return (
                   <Pressable
-                    key={reason}
+                    key={reason.code}
                     accessibilityRole="button"
-                    onPress={() => setSelectedReason(reason)}
+                    onPress={() => setSelectedReason(reason.code)}
                     style={[styles.reasonRow, active && styles.reasonRowActive]}>
                     <Ionicons
                       name={active ? 'radio-button-on' : 'radio-button-off'}
@@ -125,7 +175,7 @@ export function ReportContentModal({
                       color={active ? Colors.primary.main : Colors.text.tertiary}
                     />
                     <Text style={[styles.reasonText, active && styles.reasonTextActive]}>
-                      {reason}
+                      {reason.label}
                     </Text>
                   </Pressable>
                 );
@@ -143,6 +193,16 @@ export function ReportContentModal({
               maxLength={500}
               textAlignVertical="top"
             />
+
+            {canBlockAuthor ? (
+              <View style={styles.blockBox}>
+                <Checkbox
+                  label={`Also block ${targetAuthorName || 'this user'} & hide their content`}
+                  checked={blockAuthor}
+                  onToggle={setBlockAuthor}
+                />
+              </View>
+            ) : null}
           </ScrollView>
 
           <View style={styles.actions}>
@@ -199,7 +259,7 @@ function createStyles(Colors: ColorTokens) {
     },
     title: {
       fontFamily: Typography.bold,
-      fontSize: 17,
+      fontSize: 18,
       color: Colors.text.primary,
     },
     previewText: {
@@ -207,7 +267,7 @@ function createStyles(Colors: ColorTokens) {
       fontSize: 13,
       color: Colors.text.secondary,
       fontStyle: 'italic',
-      marginBottom: 12,
+      marginBottom: 10,
     },
     scroll: {
       flexGrow: 0,
@@ -217,10 +277,11 @@ function createStyles(Colors: ColorTokens) {
       fontSize: 13,
       color: Colors.text.secondary,
       marginBottom: 8,
+      marginTop: 4,
     },
     reasonsList: {
       gap: 8,
-      marginBottom: 14,
+      marginBottom: 12,
     },
     reasonRow: {
       flexDirection: 'row',
@@ -235,27 +296,33 @@ function createStyles(Colors: ColorTokens) {
     },
     reasonRowActive: {
       borderColor: Colors.primary.main,
+      backgroundColor: 'rgba(37, 99, 235, 0.12)',
     },
     reasonText: {
-      flex: 1,
       fontFamily: Typography.medium,
       fontSize: 13.5,
-      color: Colors.text.primary,
+      color: Colors.text.secondary,
+      flex: 1,
     },
     reasonTextActive: {
+      color: Colors.text.primary,
       fontFamily: Typography.semiBold,
     },
     input: {
-      minHeight: 84,
-      borderRadius: 12,
+      backgroundColor: Colors.background.input,
       borderWidth: 1,
       borderColor: Colors.border.subtle,
-      backgroundColor: Colors.background.input,
+      borderRadius: 12,
       padding: 12,
+      minHeight: 82,
       color: Colors.text.primary,
       fontFamily: Typography.regular,
       fontSize: 13.5,
+      marginBottom: 12,
+    },
+    blockBox: {
       marginBottom: 14,
+      paddingHorizontal: 4,
     },
     actions: {
       flexDirection: 'row',

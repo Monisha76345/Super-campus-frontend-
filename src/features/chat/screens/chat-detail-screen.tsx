@@ -20,7 +20,7 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { GlowBackground, PostVideoPlayer, useAppAlert } from '@/components/ui';
+import { GlowBackground, PostVideoPlayer, ReportContentModal, useAppAlert } from '@/components/ui';
 import type { ColorTokens } from '@/constants/colors';
 import { Typography } from '@/constants/fonts';
 import { useAuthSession, useAuthedImageSource } from '@/features/auth';
@@ -118,6 +118,8 @@ export function ChatDetailScreen({
   const [isEditingName, setIsEditingName] = useState(false);
   const [editNameText, setEditNameText] = useState(currentGroupName);
   const [savingName, setSavingName] = useState(false);
+
+  const [reportingMember, setReportingMember] = useState<ParticipantSummary | null>(null);
 
   // Add Members Modal
   const [addMembersModalVisible, setAddMembersModalVisible] = useState(false);
@@ -847,8 +849,44 @@ export function ChatDetailScreen({
       <ChatContactInfoModal
         visible={Boolean(contactInfoMember)}
         member={contactInfoMember}
+        currentUserId={user?.id}
         onClose={() => setContactInfoMember(null)}
+        onRequestReport={(member) => {
+          setContactInfoMember(null);
+          setReportingMember(member);
+        }}
+        onUserBlocked={() => {
+          setContactInfoMember(null);
+          if (!isGroup) {
+            onBack();
+          } else {
+            void groupDetails.mutate(threadId).then(setThreadDetails).catch(() => undefined);
+            void messagesResource.refetch();
+          }
+        }}
       />
+
+      {reportingMember ? (
+        <ReportContentModal
+          visible
+          targetType="USER"
+          targetId={reportingMember.userId}
+          targetTitle={reportingMember.fullName}
+          targetAuthorId={reportingMember.userId}
+          targetAuthorName={reportingMember.fullName}
+          onClose={() => setReportingMember(null)}
+          onSubmitted={({ blockedUser }) => {
+            setReportingMember(null);
+            if (blockedUser) {
+              if (!isGroup) {
+                onBack();
+              } else {
+                void messagesResource.refetch();
+              }
+            }
+          }}
+        />
+      ) : null}
 
       {/* Add Members Sub-Modal */}
       <Modal

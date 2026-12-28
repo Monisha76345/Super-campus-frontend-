@@ -311,7 +311,19 @@ export function ProjectsScreen() {
         data={projects}
         keyExtractor={(project) => project.id}
         renderItem={({ item }) => (
-          <ProjectCard project={item} onPress={() => setSelectedProjectId(item.id)} onEdit={() => openWizard(item)} />
+          <ProjectCard
+            project={item}
+            currentUserId={user?.id}
+            onPress={() => setSelectedProjectId(item.id)}
+            onEdit={() => openWizard(item)}
+            onModerationHidden={(projectId, blockedCreatorId) => {
+              setProjects((current) =>
+                (current ?? []).filter((candidate) =>
+                  blockedCreatorId ? candidate.creatorId !== blockedCreatorId : candidate.id !== projectId,
+                ),
+              );
+            }}
+          />
         )}
         ListHeaderComponent={listHeader}
         ListEmptyComponent={listEmpty}

@@ -317,6 +317,19 @@ export function DiscoverFeedScreen() {
               onSharePress={handleOpenShare}
               onDeletePress={handleDeletePost}
               onImagePress={handleOpenImageViewer}
+              onPostHidden={(postId, blockedAuthorId) => {
+                setPosts((prev) =>
+                  (prev ?? []).filter((candidate) =>
+                    blockedAuthorId ? candidate.authorId !== blockedAuthorId : candidate.id !== postId,
+                  ),
+                );
+                if (blockedAuthorId) {
+                  setStoryGroups((prev) =>
+                    (prev ?? []).filter((candidate) => candidate.authorId !== blockedAuthorId),
+                  );
+                }
+                void revalidateStories();
+              }}
             />
           )}
           showsVerticalScrollIndicator={false}
@@ -457,6 +470,13 @@ export function DiscoverFeedScreen() {
           onDeleteStory={handleDeleteStory}
           onToggleLike={handleToggleStoryLike}
           onReply={handleReplyToStory}
+          onModerationApplied={(blockedAuthorId) => {
+            if (blockedAuthorId) {
+              setPosts((prev) => (prev ?? []).filter((candidate) => candidate.authorId !== blockedAuthorId));
+              setStoryGroups((prev) => (prev ?? []).filter((candidate) => candidate.authorId !== blockedAuthorId));
+            }
+            void revalidateStories();
+          }}
         />
       )}
 

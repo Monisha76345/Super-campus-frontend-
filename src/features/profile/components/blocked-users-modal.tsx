@@ -1,0 +1,279 @@
+import { Ionicons } from '@expo/vector-icons';
+import { Image } from 'expo-image';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import {
+  ActivityIndicator,
+  FlatList,
+  Modal,
+  Pressable,
+  RefreshControl,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+
+import { useAppAlert } from '@/components/ui';
+import type { ColorTokens } from '@/constants/colors';
+import { Typography } from '@/constants/fonts';
+import { type BlockedUser, moderationApi } from '@/features/admin/api/moderation-api';
+import { useAuthedImageSource } from '@/features/auth';
+import { errorMessage } from '@/lib/api/error-message';
+import { profilePhotoUri } from '@/lib/api/media-upload';
+import { useColors } from '@/theme/app-theme';
+
+type BlockedUsersModalProps = {
+  visible: boolean;
+  onClose: () => void;
+};
+
+export function BlockedUsersModal({ visible, onClose }: BlockedUsersModalProps) {
+  const Colors = useColors();
+  const styles = useMemo(() => createStyles(Colors), [Colors]);
+  const insets = useSafeAreaInsets();
+  const imageSource = useAuthedImageSource();
+  const { showAlert } = useAppAlert();
+
+  const [blockedUsers, setBlockedUsers] = useState<BlockedUser[]>([]);
+  const [loading, setLoading] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
+  const [busyId, setBusyId] = useState<string | null>(null);
+
+  const loadBlocked = useCallback(
+    async (isRefresh = false) => {
+      try {
+        if (isRefresh) setRefreshing(true);
+        else setLoading(true);
+        const list = await moderationApi.listBlockedUsers();
+        setBlockedUsers(list);
+      } catch (err) {
+        showAlert('Blocked Users', errorMessage(err, 'Could not load blocked users.'), 'error');
+      } finally {
+        setLoading(false);
+        setRefreshing(false);
+      }
+    },
+    [showAlert],
+  );
+
+  useEffect(() => {
+    if (visible) {
+      void loadBlocked(false);
+    }
+  }, [visible, loadBlocked]);
+
+  const handleUnblock = (item: BlockedUser) => {
+    showAlert(
+      'Unblock User',
+      `Unblock ${item.blockedUserName}? Their posts and messages will become visible again.`,
+      'warning',
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Unblock',
+          onPress: async () => {
+            try {
+              setBusyId(item.blockedUserId);
+              await moderationApi.unblockUser(item.blockedUserId);
+              setBlockedUsers((prev) => prev.filter((row) => row.blockedUserId !== item.blockedUserId));
+            } catch (err) {
+              showAlert('Error', errorMessage(err, 'Could not unblock user.'), 'error');
+            } finally {
+              setBusyId(null);
+            }
+          },
+        },
+      ],
+    );
+  };
+
+  return (
+    <Modal visible={visible} animationType="slide" onRequestClose={onClose}>
+      <View style={[styles.screen, { paddingTop: insets.top + 8, paddingBottom: insets.bottom + 8 }]}>
+        <View style={styles.header}>
+          <Pressable accessibilityRole="button" onPress={onClose} hitSlop={10} style={styles.backBtn}>
+            <Ionicons name="arrow-back" size={20} color={Colors.text.primary} />
+          </Pressable>
+          <View style={styles.headerTextWrap}>
+            <Text style={styles.title}>Blocked Users</Text>
+            <Text style={styles.subtitle}>Blocked users cannot message you and their posts are hidden</Text>
+          </View>
+        </View>
+
+        {loading ? (
+          <View style={styles.centerBox}>
+            <ActivityIndicator size="large" color={Colors.primary.main} />
+          </View>
+        ) : (
+          <FlatList
+            data={blockedUsers}
+            keyExtractor={(item) => item.id}
+            contentContainerStyle={styles.listContent}
+            refreshControl={
+              <RefreshControl
+                refreshing={refreshing}
+                onRefresh={() => void loadBlocked(true)}
+                tintColor={Colors.primary.main}
+              />
+            }
+            ListEmptyComponent={
+              <View style={styles.centerBox}>
+                <Ionicons name="shield-checkmark-outline" size={40} color={Colors.text.tertiary} />
+                <Text style={styles.emptyText}>You haven’t blocked anyone.</Text>
+              </View>
+            }
+            renderItem={({ item }) => {
+              const photoUri = profilePhotoUri(item.blockedUserPhotoKey ?? null);
+              const isBusy = busyId === item.blockedUserId;
+              return (
+                <View style={styles.rowCard}>
+                  <View style={styles.avatar}>
+                    {photoUri ? (
+                      <Image source={imageSource(photoUri)} style={styles.avatarImg} contentFit="cover" />
+                    ) : (
+                      <Text style={styles.avatarText}>
+                        {(item.blockedUserName || 'U').charAt(0).toUpperCase()}
+                      </Text>
+                    )}
+                  </View>
+                  <View style={styles.rowInfo}>
+                    <Text style={styles.userName} numberOfLines={1}>
+                      {item.blockedUserName}
+                    </Text>
+                    <Text style={styles.metaText}>
+                      Blocked on {new Date(item.createdAt).toLocaleDateString()}
+                    </Text>
+                  </View>
+                  <Pressable
+                    accessibilityRole="button"
+                    disabled={isBusy}
+                    onPress={() => handleUnblock(item)}
+                    style={styles.unblockBtn}>
+                    {isBusy ? (
+                      <ActivityIndicator size="small" color={Colors.primary.main} />
+                    ) : (
+                      <Text style={styles.unblockText}>Unblock</Text>
+                    )}
+                  </Pressable>
+                </View>
+              );
+            }}
+          />
+        )}
+      </View>
+    </Modal>
+  );
+}
+
+function createStyles(Colors: ColorTokens) {
+  return StyleSheet.create({
+    screen: {
+      flex: 1,
+      backgroundColor: Colors.background.canvas,
+      paddingHorizontal: 16,
+    },
+    header: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 12,
+      marginBottom: 16,
+    },
+    backBtn: {
+      width: 38,
+      height: 38,
+      borderRadius: 19,
+      alignItems: 'center',
+      justifyContent: 'center',
+      backgroundColor: Colors.background.surface,
+      borderWidth: 1,
+      borderColor: Colors.border.subtle,
+    },
+    headerTextWrap: {
+      flex: 1,
+    },
+    title: {
+      fontFamily: Typography.bold,
+      fontSize: 20,
+      color: Colors.text.primary,
+    },
+    subtitle: {
+      fontFamily: Typography.regular,
+      fontSize: 12.5,
+      color: Colors.text.secondary,
+    },
+    centerBox: {
+      flex: 1,
+      alignItems: 'center',
+      justifyContent: 'center',
+      paddingVertical: 60,
+      gap: 10,
+    },
+    emptyText: {
+      fontFamily: Typography.medium,
+      fontSize: 14,
+      color: Colors.text.secondary,
+    },
+    listContent: {
+      paddingBottom: 24,
+      gap: 10,
+    },
+    rowCard: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 12,
+      backgroundColor: Colors.background.surface,
+      borderRadius: 14,
+      borderWidth: 1,
+      borderColor: Colors.border.subtle,
+      padding: 12,
+    },
+    avatar: {
+      width: 42,
+      height: 42,
+      borderRadius: 21,
+      backgroundColor: Colors.background.input,
+      alignItems: 'center',
+      justifyContent: 'center',
+      overflow: 'hidden',
+    },
+    avatarImg: {
+      width: '100%',
+      height: '100%',
+    },
+    avatarText: {
+      fontFamily: Typography.bold,
+      fontSize: 16,
+      color: Colors.primary.main,
+    },
+    rowInfo: {
+      flex: 1,
+      minWidth: 0,
+    },
+    userName: {
+      fontFamily: Typography.semiBold,
+      fontSize: 15,
+      color: Colors.text.primary,
+    },
+    metaText: {
+      fontFamily: Typography.regular,
+      fontSize: 12,
+      color: Colors.text.tertiary,
+      marginTop: 2,
+    },
+    unblockBtn: {
+      paddingHorizontal: 14,
+      paddingVertical: 8,
+      borderRadius: 10,
+      backgroundColor: Colors.background.input,
+      borderWidth: 1,
+      borderColor: Colors.border.subtle,
+      minWidth: 78,
+      alignItems: 'center',
+    },
+    unblockText: {
+      fontFamily: Typography.semiBold,
+      fontSize: 13,
+      color: Colors.primary.main,
+    },
+  });
+}

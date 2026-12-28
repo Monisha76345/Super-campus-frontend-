@@ -29,7 +29,7 @@ export function FeedGlassDialog({ visible, onClose, title, subtitle, icon, heigh
 
   return (
     <Modal visible={visible} animationType="fade" transparent statusBarTranslucent onRequestClose={onClose}>
-      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={styles.backdrop}>
+      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={styles.backdrop}>
         <Pressable
           style={StyleSheet.absoluteFill}
           onPress={onClose}

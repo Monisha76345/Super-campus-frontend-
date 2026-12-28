@@ -3,7 +3,7 @@ import * as ImagePicker from 'expo-image-picker';
 import { useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useState } from 'react';
-import { ActivityIndicator, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Linking, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { GlowBackground, openGlobalImageCropper, useAppAlert } from '@/components/ui';
@@ -11,6 +11,7 @@ import type { ColorTokens } from '@/constants/colors';
 import { Typography } from '@/constants/fonts';
 import { CsvDirectoryImportModal, ReportedContentModal } from '@/features/admin';
 import { useAuthSession, useAuthedImageSource, useSessionAuth } from '@/features/auth';
+import { BlockedUsersModal } from '@/features/profile/components/blocked-users-modal';
 import { ProfileAddButton } from '@/features/profile/components/profile-add-button';
 import { ProfileEditModal } from '@/features/profile/components/profile-edit-modal';
 import { ProfileEducationModal } from '@/features/profile/components/profile-education-modal';
@@ -99,10 +100,29 @@ export function ProfileScreen() {
   const [skillError, setSkillError] = useState<string | undefined>(undefined);
   const [showCsvModal, setShowCsvModal] = useState(false);
   const [showReportsModal, setShowReportsModal] = useState(false);
+  const [showBlockedModal, setShowBlockedModal] = useState(false);
 
   const isAdmin = isAdminRole(user?.role);
   const auth = session;
   const closeSheet = () => setSheet(null);
+
+  const handleSupportPress = () => {
+    const supportEmail = 'support@nmit.ac.in';
+    showAlert(
+      'Help & Support',
+      `Need help or want to report a safety issue? Reach our campus moderation & support team at ${supportEmail}.`,
+      'info',
+      [
+        { text: 'Close', style: 'cancel' },
+        {
+          text: 'Email Support',
+          onPress: () => {
+            void Linking.openURL(`mailto:${supportEmail}?subject=SuperCampus%20Support`);
+          },
+        },
+      ],
+    );
+  };
 
   const handleLogout = () => {
     showAlert('Log Out', 'Are you sure you want to log out of Supercampus?', 'warning', [
@@ -463,6 +483,24 @@ export function ProfileScreen() {
           {auth ? (
             <ProfileSectionCard>
               <ProfileMenuRow
+                icon="ban-outline"
+                title="Blocked users"
+                subtitle="Manage users you have blocked"
+                onPress={() => setShowBlockedModal(true)}
+              />
+              <View style={styles.menuDivider} />
+              <ProfileMenuRow
+                icon="help-circle-outline"
+                title="Help & support"
+                subtitle="Contact campus moderation & app support"
+                onPress={handleSupportPress}
+              />
+            </ProfileSectionCard>
+          ) : null}
+
+          {auth ? (
+            <ProfileSectionCard>
+              <ProfileMenuRow
                 icon="log-out-outline"
                 tone="danger"
                 title="Log out"
@@ -528,6 +566,7 @@ export function ProfileScreen() {
       />
       <CsvDirectoryImportModal visible={showCsvModal} onClose={() => setShowCsvModal(false)} />
       <ReportedContentModal visible={showReportsModal} onClose={() => setShowReportsModal(false)} />
+      <BlockedUsersModal visible={showBlockedModal} onClose={() => setShowBlockedModal(false)} />
     </View>
   );
 }

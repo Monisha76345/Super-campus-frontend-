@@ -16,7 +16,8 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { GlassSheet, ReportContentModal, useAppAlert } from '@/components/ui';
+import { GlassSheet, useAppAlert } from '@/components/ui';
+import { ModerationMenuModal } from '@/components/ui/moderation-menu-modal';
 import type { ColorTokens } from '@/constants/colors';
 import { GlassSheetLayout } from '@/constants/theme';
 import { Typography } from '@/constants/fonts';
@@ -274,17 +275,19 @@ export function ConnectFeedScreen({
             ) : (
               <Text style={styles.timeBadgeText}>{item.formattedTime}</Text>
             )}
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={`Report event ${item.title}`}
-              hitSlop={10}
-              onPress={(e) => {
-                e.stopPropagation();
-                setReportingEvent(item);
-              }}
-              style={styles.eventMoreBtn}>
-              <Ionicons name="ellipsis-vertical" size={16} color={isDark ? '#94A3B8' : Colors.text.secondary} />
-            </Pressable>
+            {user?.id && item.createdBy === user.id ? null : (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={`Options for ${item.title}`}
+                hitSlop={10}
+                onPress={(e) => {
+                  e.stopPropagation();
+                  setReportingEvent(item);
+                }}
+                style={styles.eventMoreBtn}>
+                <Ionicons name="ellipsis-vertical" size={16} color={isDark ? '#94A3B8' : Colors.text.secondary} />
+              </Pressable>
+            )}
           </View>
         </View>
 
@@ -870,12 +873,20 @@ export function ConnectFeedScreen({
       </Modal>
 
       {reportingEvent ? (
-        <ReportContentModal
+        <ModerationMenuModal
           visible={Boolean(reportingEvent)}
           targetType="EVENT"
           targetId={reportingEvent.id}
           targetTitle={reportingEvent.title}
+          targetAuthorId={reportingEvent.createdBy === 'system' ? undefined : reportingEvent.createdBy}
+          targetLabel="Event"
           onClose={() => setReportingEvent(null)}
+          onReported={() => {
+            void eventsResource.refetch();
+          }}
+          onUserBlocked={() => {
+            void eventsResource.refetch();
+          }}
         />
       ) : null}
     </View>

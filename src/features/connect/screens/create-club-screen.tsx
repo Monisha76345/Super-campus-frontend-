@@ -124,30 +124,19 @@ export function CreateClubScreen({
   return (
     <KeyboardAvoidingView
       behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-      style={[styles.container, { paddingTop: insets.top + 6 }]}>
-      {/* 1. Header Navigation */}
-      <View style={styles.header}>
-        <Pressable
-          accessibilityRole="button"
-          onPress={onBack}
-          hitSlop={8}
-          style={styles.backRow}>
-          <Ionicons
-            name="arrow-back"
-            size={18}
-            color={isDark ? Colors.primary.cyan : Colors.primary.main}
-            style={{ marginRight: 6 }}
-          />
-          <Text style={styles.backText}>Back to Clubs</Text>
-        </Pressable>
-        <Text style={styles.headerTitle}>Register New Club</Text>
-      </View>
-
+      style={styles.container}>
       <ScrollView
         style={styles.scrollArea}
         contentContainerStyle={[styles.scrollContent, { paddingBottom: Math.max(insets.bottom, 24) + 80 }]}
         showsVerticalScrollIndicator={false}
         keyboardShouldPersistTaps="handled">
+        {/* Title Header */}
+        <View style={styles.header}>
+          <Text style={styles.headerTitle} accessibilityRole="header">
+            Register New Club
+          </Text>
+        </View>
+
         {/* Intro Banner */}
         <View style={styles.introCard}>
           <View style={styles.introBadgeRow}>
@@ -336,20 +325,12 @@ function createStyles(Colors: ColorTokens, isDark: boolean) {
     },
     header: {
       paddingHorizontal: 16,
+      paddingTop: 10,
       paddingBottom: 12,
+      marginHorizontal: -16,
+      marginBottom: 16,
       borderBottomWidth: 1,
       borderBottomColor: Colors.border.subtle,
-    },
-    backRow: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      marginBottom: 6,
-    },
-    backText: {
-      fontFamily: Typography.medium,
-      fontSize: 14,
-      color: isDark ? Colors.primary.cyan : Colors.primary.main,
-      fontWeight: '500',
     },
     headerTitle: {
       fontFamily: Typography.bold,

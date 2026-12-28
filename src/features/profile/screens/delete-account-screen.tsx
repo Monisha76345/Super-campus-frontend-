@@ -1,12 +1,14 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import { useMemo, useState } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Checkbox, useAppAlert } from '@/components/ui';
 import type { ColorTokens } from '@/constants/colors';
 import { Typography } from '@/constants/fonts';
 import { useAuthSession, useSessionAuth } from '@/features/auth';
+import { AppStickyHeader } from '@/layouts';
 import { errorMessage } from '@/lib/api/error-message';
 import { firstIssueMessage } from '@/lib/validation/field-errors';
 import { useColors } from '@/theme/app-theme';
@@ -24,6 +26,7 @@ const REASONS: readonly { id: AccountDeletionReason; label: string }[] = [
 export function DeleteAccountScreen() {
   const Colors = useColors();
   const styles = useMemo(() => createStyles(Colors), [Colors]);
+  const insets = useSafeAreaInsets();
   const router = useRouter();
   const { signOut } = useAuthSession();
   const session = useSessionAuth();
@@ -63,16 +66,20 @@ export function DeleteAccountScreen() {
   };
 
   return (
-    <View style={styles.container}>
-      <Pressable
-        onPress={() => (router.canGoBack() ? router.back() : router.replace('/profile'))}
-        style={({ pressed }) => [styles.backRow, pressed && styles.pressed]}
-        hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-        accessibilityRole="button"
-        accessibilityLabel="Go back">
-        <Ionicons name="chevron-back" size={22} color={Colors.text.primary} />
-        <Text style={styles.headerTitle}>Delete your account</Text>
-      </Pressable>
+    <View style={styles.root}>
+      <AppStickyHeader
+        showBackButton
+        includeTopInset={false}
+        onBackPress={() => (router.canGoBack() ? router.back() : router.replace('/profile'))}
+      />
+      <ScrollView
+        showsVerticalScrollIndicator={false}
+        keyboardShouldPersistTaps="handled"
+        contentContainerStyle={[styles.scrollContent, { paddingBottom: Math.max(insets.bottom, 24) + 16 }]}>
+        <View style={styles.container}>
+          <Text style={styles.headerTitle} accessibilityRole="header">
+            Delete your account
+          </Text>
 
       <View style={styles.warningBox}>
         <Ionicons name="alert-circle" size={22} color={Colors.status.error} style={styles.warningIcon} />
@@ -158,30 +165,35 @@ export function DeleteAccountScreen() {
             <Text style={styles.deleteText}>Delete</Text>
           )}
         </Pressable>
+        </View>
       </View>
+      </ScrollView>
     </View>
   );
 }
 
 function createStyles(Colors: ColorTokens) {
   return StyleSheet.create({
+    root: {
+      flex: 1,
+    },
+    scrollContent: {
+      flexGrow: 1,
+      paddingHorizontal: 20,
+      paddingTop: 14,
+    },
     container: {
       width: '100%',
       maxWidth: 480,
       alignSelf: 'center',
       paddingBottom: 24,
     },
-    backRow: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: 4,
-      marginBottom: 18,
-    },
     headerTitle: {
       fontFamily: Typography.bold,
-      fontSize: 20,
+      fontSize: 22,
       color: Colors.text.primary,
       fontWeight: '700',
+      marginBottom: 16,
     },
     warningBox: {
       flexDirection: 'row',

@@ -10,7 +10,7 @@ import { useMarkNotificationsRead } from '@/features/notifications/hooks/use-mar
 import { useNotifications } from '@/features/notifications/hooks/use-notifications';
 import type { AppNotificationItem } from '@/features/notifications/types/notification.types';
 import { routeFromNotificationData } from '@/features/notifications/utils/notification-routing';
-import { CampusScreen } from '@/layouts';
+import { CampusScreen, useAppHeader } from '@/layouts';
 import { useColors, useThemedStyles } from '@/theme/app-theme';
 
 export function NotificationsScreen() {
@@ -18,6 +18,7 @@ export function NotificationsScreen() {
   const styles = useThemedStyles(createStyles);
   const router = useRouter();
   const { showAlert } = useAppAlert();
+  const { refreshUnread } = useAppHeader();
   const { data: items = [], isLoading, isRefreshing, error, refetch, setData } = useNotifications();
   const { markRead, markAllRead, isMarkingAll } = useMarkNotificationsRead();
 
@@ -26,6 +27,7 @@ export function NotificationsScreen() {
   const handleOpen = async (item: AppNotificationItem) => {
     if (!item.isRead && (await markRead(item.id))) {
       setData((prev) => prev?.map((n) => (n.id === item.id ? { ...n, isRead: true } : n)));
+      void refreshUnread();
     }
     routeFromNotificationData(router, item.data);
   };
@@ -34,6 +36,7 @@ export function NotificationsScreen() {
     if (isMarkingAll) return;
     if (await markAllRead()) {
       setData((prev) => prev?.map((n) => ({ ...n, isRead: true })));
+      void refreshUnread();
     } else {
       showAlert('Could not update', 'Notifications were not marked as read. Try again.', 'error');
     }

@@ -23,14 +23,38 @@ import {
 import { errorMessage } from '@/lib/api/error-message';
 import { useColors } from '@/theme/app-theme';
 
-type FilterTab = 'PENDING' | 'REMOVED' | 'DISMISSED' | 'ALL';
+type FilterTab = 'PENDING' | 'ACTION_TAKEN' | 'DISMISSED' | 'ALL';
 
 const FILTER_TABS: { key: FilterTab; label: string }[] = [
   { key: 'PENDING', label: 'Pending' },
-  { key: 'REMOVED', label: 'Removed' },
+  { key: 'ACTION_TAKEN', label: 'Action Taken' },
   { key: 'DISMISSED', label: 'Dismissed' },
   { key: 'ALL', label: 'All' },
 ];
+
+const REASON_LABELS: Record<ContentReport['reason'], string> = {
+  SPAM: 'Spam or misleading',
+  HARASSMENT: 'Harassment or bullying',
+  HATE_SPEECH: 'Hate speech',
+  INAPPROPRIATE_CONTENT: 'Inappropriate content',
+  MISINFORMATION: 'Misinformation',
+  SCAM: 'Fake info or scam',
+  PRIVACY_VIOLATION: 'Privacy violation',
+  OTHER: 'Other',
+};
+
+const TARGET_LABELS: Record<ContentReport['targetType'], string> = {
+  POST: 'Discover Post',
+  COMMENT: 'Comment',
+  STORY: 'Story',
+  CHAT_MESSAGE: 'Chat Message',
+  CLUB: 'Club',
+  EVENT: 'Event',
+  OPPORTUNITY: 'Opportunity',
+  MARKETPLACE_ITEM: 'Marketplace',
+  PROJECT: 'Project',
+  USER: 'User Account',
+};
 
 type ReportedContentModalProps = {
   visible: boolean;
@@ -76,7 +100,7 @@ export function ReportedContentModal({ visible, onClose }: ReportedContentModalP
   const handleRemoveContent = (report: ContentReport) => {
     showAlert(
       'Remove Reported Content',
-      'This will remove the reported post/project/event from the campus feed immediately. Continue?',
+      'This will remove the reported content from the campus feed immediately. Continue?',
       'warning',
       [
         { text: 'Cancel', style: 'cancel' },
@@ -100,6 +124,34 @@ export function ReportedContentModal({ visible, onClose }: ReportedContentModalP
     );
   };
 
+  const handleSuspendUser = (report: ContentReport) => {
+    const label = report.targetAuthorName || 'this user';
+    showAlert(
+      'Suspend User Account',
+      `This will immediately disable ${label}'s account and revoke active sessions. Continue?`,
+      'warning',
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Suspend',
+          style: 'destructive',
+          onPress: async () => {
+            try {
+              setBusyId(report.id);
+              await moderationApi.suspendAuthor(report.id);
+              await loadReports(true);
+              showAlert('Suspended', `${label}'s account has been suspended.`, 'success');
+            } catch (err) {
+              showAlert('Error', errorMessage(err, 'Could not suspend user.'), 'error');
+            } finally {
+              setBusyId(null);
+            }
+          },
+        },
+      ],
+    );
+  };
+
   const handleDismiss = async (report: ContentReport) => {
     try {
       setBusyId(report.id);
@@ -111,9 +163,6 @@ export function ReportedContentModal({ visible, onClose }: ReportedContentModalP
       setBusyId(null);
     }
   };
-
-  const targetLabel = (type: ContentReport['targetType']) =>
-    type === 'DISCOVER_POST' ? 'Discover Post' : type === 'PROJECT' ? 'Project' : 'Event';
 
   return (
     <Modal visible={visible} animationType="slide" onRequestClose={onClose}>
@@ -164,50 +213,54 @@ export function ReportedContentModal({ visible, onClose }: ReportedContentModalP
             ListEmptyComponent={
               <View style={styles.centerBox}>
                 <Ionicons name="shield-checkmark-outline" size={40} color={Colors.text.tertiary} />
-                <Text style={styles.emptyText}>No {filter.toLowerCase()} reports found.</Text>
+                <Text style={styles.emptyText}>No {filter.toLowerCase().replace('_', ' ')} reports found.</Text>
               </View>
             }
             renderItem={({ item }) => {
-              const isPending = item.status === 'PENDING';
+              const isOpen = item.status === 'PENDING' || item.status === 'REVIEWING';
               const isBusy = busyId === item.id;
+              const canRemoveContent = item.targetType !== 'USER';
+              const canSuspendAuthor = Boolean(item.targetAuthorId || item.targetType === 'USER');
               return (
                 <View style={styles.card}>
                   <View style={styles.cardTop}>
                     <View style={styles.typePill}>
-                      <Text style={styles.typePillText}>{targetLabel(item.targetType)}</Text>
+                      <Text style={styles.typePillText}>{TARGET_LABELS[item.targetType] ?? item.targetType}</Text>
                     </View>
                     <View
                       style={[
                         styles.statusPill,
-                        item.status === 'REMOVED'
+                        item.status === 'ACTION_TAKEN'
                           ? styles.statusRemoved
                           : item.status === 'DISMISSED'
                             ? styles.statusDismissed
                             : styles.statusPending,
                       ]}>
-                      <Text style={styles.statusPillText}>{item.status}</Text>
+                      <Text style={styles.statusPillText}>{item.status.replace('_', ' ')}</Text>
                     </View>
                   </View>
 
-                  <Text style={styles.targetTitle} numberOfLines={2}>
-                    {item.targetTitle || `Item ID: ${item.targetId}`}
+                  <Text style={styles.targetTitle} numberOfLines={3}>
+                    {item.contentSnapshot || `Item ID: ${item.targetId}`}
                   </Text>
                   {item.targetAuthorName ? (
                     <Text style={styles.metaText}>Posted by: {item.targetAuthorName}</Text>
                   ) : null}
 
                   <View style={styles.reasonBox}>
-                    <Text style={styles.reasonLabel}>Reason: {item.reason}</Text>
+                    <Text style={styles.reasonLabel}>Reason: {REASON_LABELS[item.reason] ?? item.reason}</Text>
                     {item.details ? <Text style={styles.detailsText}>{item.details}</Text> : null}
                   </View>
 
                   <Text style={styles.metaText}>
-                    Reported by: {item.reporterName || item.reporterUserId}
-                    {item.reporterRole ? ` (${item.reporterRole})` : ''} ·{' '}
-                    {new Date(item.createdAt).toLocaleString()}
+                    Reported by: {item.reporterName || item.reporterId} · {new Date(item.createdAt).toLocaleString()}
                   </Text>
 
-                  {isPending ? (
+                  {item.status === 'ACTION_TAKEN' && item.actionTaken !== 'NONE' ? (
+                    <Text style={styles.actionTakenText}>Action: {item.actionTaken.replace('_', ' ')}</Text>
+                  ) : null}
+
+                  {isOpen ? (
                     <View style={styles.actionsRow}>
                       <Pressable
                         accessibilityRole="button"
@@ -216,20 +269,32 @@ export function ReportedContentModal({ visible, onClose }: ReportedContentModalP
                         style={[styles.actionBtn, styles.dismissBtn]}>
                         <Text style={styles.dismissBtnText}>Dismiss</Text>
                       </Pressable>
-                      <Pressable
-                        accessibilityRole="button"
-                        disabled={isBusy}
-                        onPress={() => handleRemoveContent(item)}
-                        style={[styles.actionBtn, styles.removeBtn]}>
-                        {isBusy ? (
-                          <ActivityIndicator size="small" color="#FFFFFF" />
-                        ) : (
-                          <>
-                            <Ionicons name="trash-outline" size={14} color="#FFFFFF" />
-                            <Text style={styles.removeBtnText}>Remove Content</Text>
-                          </>
-                        )}
-                      </Pressable>
+                      {canRemoveContent ? (
+                        <Pressable
+                          accessibilityRole="button"
+                          disabled={isBusy}
+                          onPress={() => handleRemoveContent(item)}
+                          style={[styles.actionBtn, styles.removeBtn]}>
+                          {isBusy ? (
+                            <ActivityIndicator size="small" color="#FFFFFF" />
+                          ) : (
+                            <>
+                              <Ionicons name="trash-outline" size={14} color="#FFFFFF" />
+                              <Text style={styles.removeBtnText}>Remove</Text>
+                            </>
+                          )}
+                        </Pressable>
+                      ) : null}
+                      {canSuspendAuthor ? (
+                        <Pressable
+                          accessibilityRole="button"
+                          disabled={isBusy}
+                          onPress={() => handleSuspendUser(item)}
+                          style={[styles.actionBtn, styles.suspendBtn]}>
+                          <Ionicons name="ban-outline" size={14} color="#FFFFFF" />
+                          <Text style={styles.removeBtnText}>Suspend</Text>
+                        </Pressable>
+                      ) : null}
                     </View>
                   ) : null}
                 </View>
@@ -282,6 +347,7 @@ function createStyles(Colors: ColorTokens) {
       flexDirection: 'row',
       gap: 8,
       marginBottom: 14,
+      flexWrap: 'wrap',
     },
     filterChip: {
       paddingHorizontal: 12,
@@ -388,9 +454,14 @@ function createStyles(Colors: ColorTokens) {
       fontSize: 12,
       color: Colors.text.tertiary,
     },
+    actionTakenText: {
+      fontFamily: Typography.semiBold,
+      fontSize: 12,
+      color: Colors.status.warning,
+    },
     actionsRow: {
       flexDirection: 'row',
-      gap: 10,
+      gap: 8,
       marginTop: 4,
     },
     actionBtn: {
@@ -400,7 +471,7 @@ function createStyles(Colors: ColorTokens) {
       flexDirection: 'row',
       alignItems: 'center',
       justifyContent: 'center',
-      gap: 6,
+      gap: 5,
     },
     dismissBtn: {
       backgroundColor: Colors.background.input,
@@ -414,6 +485,9 @@ function createStyles(Colors: ColorTokens) {
     },
     removeBtn: {
       backgroundColor: Colors.status.error,
+    },
+    suspendBtn: {
+      backgroundColor: '#B91C1C',
     },
     removeBtnText: {
       fontFamily: Typography.bold,

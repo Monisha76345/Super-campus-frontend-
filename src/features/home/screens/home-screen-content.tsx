@@ -12,7 +12,6 @@ import { Typography } from '@/constants/fonts';
 import { FloatingTabBar, GlassSheetLayout } from '@/constants/theme';
 import { AlumniApprovalModal, CsvDirectoryImportModal, ParentPhoneEditModal } from '@/features/admin';
 import { isAdminRole, useAuthSession } from '@/features/auth';
-import { useUnreadNotificationCount } from '@/features/notifications';
 import { useActiveOutpass } from '@/features/outpass';
 import { useMyProfile } from '@/features/profile';
 import { AdminActionRow } from '@/features/home/components/admin-action-row';
@@ -23,7 +22,7 @@ import { QuickActionCategories } from '@/features/home/components/quick-action-c
 import { StatusCardsGrid } from '@/features/home/components/status-cards-grid';
 import { HOME_GLASS, HOME_GRADIENT_LOCATIONS } from '@/features/home/constants/home-glass.constants';
 import { tintTile } from '@/features/home/utils/tint';
-import { AppBottomTabs } from '@/layouts';
+import { AppBottomTabs, AppStickyHeader, useAppHeader } from '@/layouts';
 import { openTab } from '@/lib/navigation/app-navigation';
 import { useAppTheme, useThemedStyles } from '@/theme/app-theme';
 import type { TabKey } from '@/types/navigation.types';
@@ -55,7 +54,7 @@ export function HomeScreenContent() {
     Math.max(insets.bottom, FloatingTabBar.minBottomInset) + FloatingTabBar.bottomGap + FloatingTabBar.height;
 
   const { user } = useAuthSession();
-  const { count: unreadCount, refresh: refreshUnread } = useUnreadNotificationCount();
+  const { refreshUnread } = useAppHeader();
   const { data: profile } = useMyProfile();
   const { activeOutpass, refetch: refetchOutpass } = useActiveOutpass();
   const [refreshing, setRefreshing] = useState(false);
@@ -81,8 +80,6 @@ export function HomeScreenContent() {
     (profile?.firstName ? `${profile.firstName} ${profile.lastName || ''}`.trim() : null) ||
     user?.fullName ||
     'Student';
-
-  const campusDisplayName = user?.campusName || 'NMIT Bengaluru';
 
   const showPassBanner =
     activeOutpass && (activeOutpass.status === 'APPROVED' || activeOutpass.status === 'ACTIVE');
@@ -110,11 +107,13 @@ export function HomeScreenContent() {
         pointerEvents="none"
       />
 
+      <AppStickyHeader onNotificationPress={() => router.push('/notifications')} />
+
       <ScrollView
         showsVerticalScrollIndicator={false}
         contentContainerStyle={[
           styles.scrollContent,
-          { paddingTop: insets.top + 8, paddingBottom: tabBarTop + HOME_GLASS.tabBarClearance },
+          { paddingTop: 8, paddingBottom: tabBarTop + HOME_GLASS.tabBarClearance },
         ]}
         refreshControl={
           <RefreshControl
@@ -122,15 +121,11 @@ export function HomeScreenContent() {
             onRefresh={onRefresh}
             tintColor={glass.accent}
             colors={[glass.accent]}
-            progressViewOffset={insets.top}
           />
         }>
         <HomeHeader
-          campusName={campusDisplayName}
           userName={displayName}
-          unreadCount={unreadCount}
           onProfilePress={() => router.push('/profile')}
-          onNotificationPress={() => router.push('/notifications')}
         />
 
         <GreetingBanner userName={displayName} subtitle="Your people. Your campus. Your next step." />

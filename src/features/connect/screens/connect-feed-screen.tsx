@@ -14,9 +14,9 @@ import {
   TextInput,
   View,
 } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { GlassSheet, ReportContentModal, useAppAlert } from '@/components/ui';
+import { GlassSheet, useAppAlert } from '@/components/ui';
+import { ModerationMenuModal } from '@/components/ui/moderation-menu-modal';
 import type { ColorTokens } from '@/constants/colors';
 import { GlassSheetLayout } from '@/constants/theme';
 import { Typography } from '@/constants/fonts';
@@ -114,7 +114,6 @@ function isEventOnDay(event: CampusEvent, offsetDays: number): boolean {
 export function ConnectFeedScreen({
   campusName,
   initialTab = 'events',
-  onBack,
   onOpenCreateEvent,
   onOpenCreateClub,
   onOpenCreateOpportunity,
@@ -122,7 +121,6 @@ export function ConnectFeedScreen({
   const { scheme, colors: Colors } = useAppTheme();
   const isDark = scheme === 'dark';
   const styles = useMemo(() => createStyles(Colors, isDark), [Colors, isDark]);
-  const insets = useSafeAreaInsets();
   const { user } = useAuthSession();
 
   const canPostJob = hasAnyRole(user?.role, JOB_POSTER_ROLES);
@@ -274,17 +272,19 @@ export function ConnectFeedScreen({
             ) : (
               <Text style={styles.timeBadgeText}>{item.formattedTime}</Text>
             )}
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={`Report event ${item.title}`}
-              hitSlop={10}
-              onPress={(e) => {
-                e.stopPropagation();
-                setReportingEvent(item);
-              }}
-              style={styles.eventMoreBtn}>
-              <Ionicons name="ellipsis-vertical" size={16} color={isDark ? '#94A3B8' : Colors.text.secondary} />
-            </Pressable>
+            {user?.id && item.createdBy === user.id ? null : (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={`Options for ${item.title}`}
+                hitSlop={10}
+                onPress={(e) => {
+                  e.stopPropagation();
+                  setReportingEvent(item);
+                }}
+                style={styles.eventMoreBtn}>
+                <Ionicons name="ellipsis-vertical" size={16} color={isDark ? '#94A3B8' : Colors.text.secondary} />
+              </Pressable>
+            )}
           </View>
         </View>
 
@@ -524,19 +524,9 @@ export function ConnectFeedScreen({
     return true; // events are open to campus
   }, [activeTab, canPostJob, canCreateClub]);
 
-  return (
-    <View style={[styles.container, { paddingTop: insets.top + 6 }]}>
-      {/* 1. Header Navigation */}
-      <Pressable
-        accessibilityRole="button"
-        onPress={onBack}
-        hitSlop={8}
-        style={styles.backRow}>
-        <Ionicons name="arrow-back" size={18} color={isDark ? Colors.primary.cyan : Colors.primary.main} style={{ marginRight: 6 }} />
-        <Text style={styles.backText}>Back to Connect</Text>
-      </Pressable>
-
-      {/* 2. Main Title */}
+  const listHeader = (
+    <>
+      {/* Main Title */}
       <View style={styles.titleSection}>
         <Text style={styles.mainTitle}>
           {campusName} {TAB_LABELS[activeTab]}
@@ -544,56 +534,150 @@ export function ConnectFeedScreen({
         <Text style={styles.mainSubtitle}>Find your community. Build your future.</Text>
       </View>
 
-      <GlassSheet style={styles.sheet} contentStyle={styles.sheetBody}>
-        {/* 3. Action Row (only the opened section is shown — no cross-category tab switcher) */}
-        <View style={styles.actionRow}>
-          {showPostButton && (
-            <Pressable
-              accessibilityRole="button"
-              onPress={() => {
-                if (activeTab === 'events') {
-                  onOpenCreateEvent();
-                } else if (activeTab === 'clubs') {
-                  onOpenCreateClub();
-                } else if (activeTab === 'internships') {
-                  onOpenCreateOpportunity('INTERNSHIP');
-                } else if (activeTab === 'jobs') {
-                  onOpenCreateOpportunity('JOB');
-                }
-              }}
-              style={({ pressed }) => [styles.postEventBtn, pressed && styles.btnPressed]}>
-              <Text style={styles.postEventText}>
-                {activeTab === 'events'
-                  ? 'Post event'
-                  : activeTab === 'clubs'
-                    ? 'Register club'
-                    : activeTab === 'internships'
-                      ? 'Post internship'
-                      : 'Post job'}
-              </Text>
-            </Pressable>
-          )}
-
+      {/* Action Row (only the opened section is shown — no cross-category tab switcher) */}
+      <View style={styles.actionRow}>
+        {showPostButton && (
           <Pressable
             accessibilityRole="button"
-            onPress={handleManualRefresh}
-            hitSlop={8}
-            style={styles.refreshBtn}>
-            <Text style={styles.refreshText}>Refresh</Text>
+            onPress={() => {
+              if (activeTab === 'events') {
+                onOpenCreateEvent();
+              } else if (activeTab === 'clubs') {
+                onOpenCreateClub();
+              } else if (activeTab === 'internships') {
+                onOpenCreateOpportunity('INTERNSHIP');
+              } else if (activeTab === 'jobs') {
+                onOpenCreateOpportunity('JOB');
+              }
+            }}
+            style={({ pressed }) => [styles.postEventBtn, pressed && styles.btnPressed]}>
+            <Text style={styles.postEventText}>
+              {activeTab === 'events'
+                ? 'Post event'
+                : activeTab === 'clubs'
+                  ? 'Register club'
+                  : activeTab === 'internships'
+                    ? 'Post internship'
+                    : 'Post job'}
+            </Text>
           </Pressable>
-        </View>
+        )}
 
-        {/* 4.5 Events Date Filter Row */}
-        {activeTab === 'events' ? (
-          <View style={styles.eventFilterRow}>
-            {EVENT_FILTERS.map((filter) => {
-              const active = eventFilter === filter.key;
+        <Pressable
+          accessibilityRole="button"
+          onPress={handleManualRefresh}
+          hitSlop={8}
+          style={styles.refreshBtn}>
+          <Text style={styles.refreshText}>Refresh</Text>
+        </Pressable>
+      </View>
+
+      {/* Events Date Filter Row */}
+      {activeTab === 'events' ? (
+        <View style={styles.eventFilterRow}>
+          {EVENT_FILTERS.map((filter) => {
+            const active = eventFilter === filter.key;
+            return (
+              <Pressable
+                key={filter.key}
+                accessibilityRole="button"
+                accessibilityState={{ selected: active }}
+                onPress={() => setEventFilter(filter.key)}
+                style={[
+                  styles.eventFilterChip,
+                  active ? styles.eventFilterChipActive : styles.eventFilterChipInactive,
+                ]}>
+                <Text
+                  style={[
+                    styles.eventFilterChipText,
+                    active ? styles.eventFilterChipTextActive : styles.eventFilterChipTextInactive,
+                  ]}>
+                  {filter.label}
+                </Text>
+              </Pressable>
+            );
+          })}
+        </View>
+      ) : null}
+
+      {/* Clubs Search Bar */}
+      {activeTab === 'clubs' ? (
+        <View style={styles.clubSearchBar}>
+          <Ionicons
+            name="search"
+            size={18}
+            color={isDark ? '#94A3B8' : '#64748B'}
+            style={styles.clubSearchIcon}
+          />
+          <TextInput
+            value={clubSearchQuery}
+            onChangeText={setClubSearchQuery}
+            placeholder="Search clubs by name, category, or venue..."
+            placeholderTextColor={isDark ? '#64748B' : '#94A3B8'}
+            style={styles.clubSearchInput}
+            returnKeyType="search"
+            autoCorrect={false}
+            clearButtonMode="while-editing"
+          />
+          {clubSearchQuery.length > 0 ? (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Clear club search"
+              onPress={() => setClubSearchQuery('')}
+              hitSlop={8}>
+              <Ionicons name="close-circle" size={18} color={isDark ? '#94A3B8' : '#64748B'} />
+            </Pressable>
+          ) : null}
+        </View>
+      ) : null}
+
+      {/* Internships & Jobs Search & Filter */}
+      {activeTab === 'internships' || activeTab === 'jobs' ? (
+        <View style={styles.opportunityFilterSection}>
+          <View style={styles.clubSearchBar}>
+            <Ionicons
+              name="search"
+              size={18}
+              color={isDark ? '#94A3B8' : '#64748B'}
+              style={styles.clubSearchIcon}
+            />
+            <TextInput
+              value={opportunitySearchQuery}
+              onChangeText={setOpportunitySearchQuery}
+              placeholder={
+                activeTab === 'internships'
+                  ? 'Search internships by role, company, skill, location...'
+                  : 'Search jobs by role, company, skill, location...'
+              }
+              placeholderTextColor={isDark ? '#64748B' : '#94A3B8'}
+              style={styles.clubSearchInput}
+              returnKeyType="search"
+              autoCorrect={false}
+              clearButtonMode="while-editing"
+            />
+            {opportunitySearchQuery.length > 0 ? (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Clear search"
+                onPress={() => setOpportunitySearchQuery('')}
+                hitSlop={8}>
+                <Ionicons name="close-circle" size={18} color={isDark ? '#94A3B8' : '#64748B'} />
+              </Pressable>
+            ) : null}
+          </View>
+
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={styles.opportunityFilterChipsRow}>
+            {OPPORTUNITY_FILTERS.map((filter) => {
+              const active = opportunityFilter === filter.key;
               return (
                 <Pressable
                   key={filter.key}
                   accessibilityRole="button"
                   accessibilityState={{ selected: active }}
-                  onPress={() => setEventFilter(filter.key)}
+                  onPress={() => setOpportunityFilter(filter.key)}
                   style={[
                     styles.eventFilterChip,
                     active ? styles.eventFilterChipActive : styles.eventFilterChipInactive,
@@ -608,130 +692,42 @@ export function ConnectFeedScreen({
                 </Pressable>
               );
             })}
-          </View>
-        ) : null}
+          </ScrollView>
+        </View>
+      ) : null}
+    </>
+  );
 
-        {/* 4.6 Clubs Search Bar */}
-        {activeTab === 'clubs' ? (
-          <View style={styles.clubSearchBar}>
-            <Ionicons
-              name="search"
-              size={18}
-              color={isDark ? '#94A3B8' : '#64748B'}
-              style={styles.clubSearchIcon}
+  return (
+    <View style={[styles.container, { paddingTop: 10 }]}>
+      <GlassSheet style={styles.sheet} contentStyle={styles.sheetBody}>
+        {/* Content Feed */}
+        <FlatList
+          data={loading ? [] : currentList}
+          keyExtractor={(entry) => `${entry.kind}-${entry.item.id}`}
+          renderItem={({ item: entry }) => {
+            if (entry.kind === 'event') return renderEventItem({ item: entry.item });
+            if (entry.kind === 'club') return renderClubItem({ item: entry.item });
+            return renderOpportunityItem({ item: entry.item });
+          }}
+          ListHeaderComponent={listHeader}
+          contentContainerStyle={styles.listContent}
+          showsVerticalScrollIndicator={false}
+          keyboardShouldPersistTaps="handled"
+          refreshControl={
+            <RefreshControl
+              refreshing={refreshing}
+              onRefresh={handleManualRefresh}
+              tintColor={Colors.primary.main}
+              colors={[Colors.primary.main]}
             />
-            <TextInput
-              value={clubSearchQuery}
-              onChangeText={setClubSearchQuery}
-              placeholder="Search clubs by name, category, or venue..."
-              placeholderTextColor={isDark ? '#64748B' : '#94A3B8'}
-              style={styles.clubSearchInput}
-              returnKeyType="search"
-              autoCorrect={false}
-              clearButtonMode="while-editing"
-            />
-            {clubSearchQuery.length > 0 ? (
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel="Clear club search"
-                onPress={() => setClubSearchQuery('')}
-                hitSlop={8}>
-                <Ionicons name="close-circle" size={18} color={isDark ? '#94A3B8' : '#64748B'} />
-              </Pressable>
-            ) : null}
-          </View>
-        ) : null}
-
-        {/* 4.7 Internships & Jobs Search & Filter */}
-        {activeTab === 'internships' || activeTab === 'jobs' ? (
-          <View style={styles.opportunityFilterSection}>
-            <View style={styles.clubSearchBar}>
-              <Ionicons
-                name="search"
-                size={18}
-                color={isDark ? '#94A3B8' : '#64748B'}
-                style={styles.clubSearchIcon}
-              />
-              <TextInput
-                value={opportunitySearchQuery}
-                onChangeText={setOpportunitySearchQuery}
-                placeholder={
-                  activeTab === 'internships'
-                    ? 'Search internships by role, company, skill, location...'
-                    : 'Search jobs by role, company, skill, location...'
-                }
-                placeholderTextColor={isDark ? '#64748B' : '#94A3B8'}
-                style={styles.clubSearchInput}
-                returnKeyType="search"
-                autoCorrect={false}
-                clearButtonMode="while-editing"
-              />
-              {opportunitySearchQuery.length > 0 ? (
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel="Clear search"
-                  onPress={() => setOpportunitySearchQuery('')}
-                  hitSlop={8}>
-                  <Ionicons name="close-circle" size={18} color={isDark ? '#94A3B8' : '#64748B'} />
-                </Pressable>
-              ) : null}
-            </View>
-
-            <ScrollView
-              horizontal
-              showsHorizontalScrollIndicator={false}
-              contentContainerStyle={styles.opportunityFilterChipsRow}>
-              {OPPORTUNITY_FILTERS.map((filter) => {
-                const active = opportunityFilter === filter.key;
-                return (
-                  <Pressable
-                    key={filter.key}
-                    accessibilityRole="button"
-                    accessibilityState={{ selected: active }}
-                    onPress={() => setOpportunityFilter(filter.key)}
-                    style={[
-                      styles.eventFilterChip,
-                      active ? styles.eventFilterChipActive : styles.eventFilterChipInactive,
-                    ]}>
-                    <Text
-                      style={[
-                        styles.eventFilterChipText,
-                        active ? styles.eventFilterChipTextActive : styles.eventFilterChipTextInactive,
-                      ]}>
-                      {filter.label}
-                    </Text>
-                  </Pressable>
-                );
-              })}
-            </ScrollView>
-          </View>
-        ) : null}
-
-        {/* 5. Content Feed */}
-        {loading ? (
-          <View style={styles.centerBox}>
-            <ActivityIndicator size="large" color={Colors.primary.main} />
-          </View>
-        ) : (
-          <FlatList
-            data={currentList}
-            keyExtractor={(entry) => `${entry.kind}-${entry.item.id}`}
-            renderItem={({ item: entry }) => {
-              if (entry.kind === 'event') return renderEventItem({ item: entry.item });
-              if (entry.kind === 'club') return renderClubItem({ item: entry.item });
-              return renderOpportunityItem({ item: entry.item });
-            }}
-            contentContainerStyle={styles.listContent}
-            showsVerticalScrollIndicator={false}
-            refreshControl={
-              <RefreshControl
-                refreshing={refreshing}
-                onRefresh={handleManualRefresh}
-                tintColor={Colors.primary.main}
-                colors={[Colors.primary.main]}
-              />
-            }
-            ListEmptyComponent={
+          }
+          ListEmptyComponent={
+            loading ? (
+              <View style={styles.centerBox}>
+                <ActivityIndicator size="large" color={Colors.primary.main} />
+              </View>
+            ) : (
               <View style={styles.emptyContainer}>
                 <Text style={styles.emptyText}>
                   {activeResource.error ??
@@ -750,9 +746,9 @@ export function ConnectFeedScreen({
                   </Pressable>
                 ) : null}
               </View>
-            }
-          />
-        )}
+            )
+          }
+        />
       </GlassSheet>
 
       {/* 6. Club Channel Modal */}
@@ -870,12 +866,20 @@ export function ConnectFeedScreen({
       </Modal>
 
       {reportingEvent ? (
-        <ReportContentModal
+        <ModerationMenuModal
           visible={Boolean(reportingEvent)}
           targetType="EVENT"
           targetId={reportingEvent.id}
           targetTitle={reportingEvent.title}
+          targetAuthorId={reportingEvent.createdBy === 'system' ? undefined : reportingEvent.createdBy}
+          targetLabel="Event"
           onClose={() => setReportingEvent(null)}
+          onReported={() => {
+            void eventsResource.refetch();
+          }}
+          onUserBlocked={() => {
+            void eventsResource.refetch();
+          }}
         />
       ) : null}
     </View>
@@ -889,12 +893,6 @@ function createStyles(Colors: ColorTokens, isDark: boolean) {
       backgroundColor: 'transparent',
       paddingHorizontal: FEED_SCREEN_PADDING,
     },
-    backRow: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      paddingVertical: 8,
-      marginBottom: 6,
-    },
     eventHeaderRight: {
       flexDirection: 'row',
       alignItems: 'center',
@@ -902,11 +900,6 @@ function createStyles(Colors: ColorTokens, isDark: boolean) {
     },
     eventMoreBtn: {
       padding: 4,
-    },
-    backText: {
-      fontFamily: Typography.semiBold,
-      fontSize: 14.5,
-      color: isDark ? Colors.primary.cyan : Colors.primary.main,
     },
     titleSection: {
       marginBottom: 16,

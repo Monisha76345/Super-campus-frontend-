@@ -20,7 +20,8 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { GlowBackground, PostVideoPlayer, useAppAlert } from '@/components/ui';
+import { GlowBackground, PostVideoPlayer, ReportContentModal, useAppAlert } from '@/components/ui';
+import { AppStickyHeader } from '@/layouts';
 import type { ColorTokens } from '@/constants/colors';
 import { Typography } from '@/constants/fonts';
 import { useAuthSession, useAuthedImageSource } from '@/features/auth';
@@ -118,6 +119,8 @@ export function ChatDetailScreen({
   const [isEditingName, setIsEditingName] = useState(false);
   const [editNameText, setEditNameText] = useState(currentGroupName);
   const [savingName, setSavingName] = useState(false);
+
+  const [reportingMember, setReportingMember] = useState<ParticipantSummary | null>(null);
 
   // Add Members Modal
   const [addMembersModalVisible, setAddMembersModalVisible] = useState(false);
@@ -442,19 +445,12 @@ export function ChatDetailScreen({
       <StatusBar style={isDark ? 'light' : 'dark'} />
       <GlowBackground />
 
-      <View style={[styles.headerFixed, { paddingTop: insets.top }]}>
+      <AppStickyHeader showBackButton onBackPress={onBack} />
+
+      <View style={styles.headerFixed}>
         <View style={styles.header}>
           <BlurView intensity={blurIntensity} tint={scheme} style={StyleSheet.absoluteFill} />
           <View style={styles.headerFill} pointerEvents="none" />
-
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Back to messages"
-            onPress={onBack}
-            hitSlop={12}
-            style={styles.headerCircleBtn}>
-            <Ionicons name="arrow-back" size={22} color={glass.textPrimary} />
-          </Pressable>
 
           <Pressable
             accessibilityRole="button"
@@ -847,8 +843,44 @@ export function ChatDetailScreen({
       <ChatContactInfoModal
         visible={Boolean(contactInfoMember)}
         member={contactInfoMember}
+        currentUserId={user?.id}
         onClose={() => setContactInfoMember(null)}
+        onRequestReport={(member) => {
+          setContactInfoMember(null);
+          setReportingMember(member);
+        }}
+        onUserBlocked={() => {
+          setContactInfoMember(null);
+          if (!isGroup) {
+            onBack();
+          } else {
+            void groupDetails.mutate(threadId).then(setThreadDetails).catch(() => undefined);
+            void messagesResource.refetch();
+          }
+        }}
       />
+
+      {reportingMember ? (
+        <ReportContentModal
+          visible
+          targetType="USER"
+          targetId={reportingMember.userId}
+          targetTitle={reportingMember.fullName}
+          targetAuthorId={reportingMember.userId}
+          targetAuthorName={reportingMember.fullName}
+          onClose={() => setReportingMember(null)}
+          onSubmitted={({ blockedUser }) => {
+            setReportingMember(null);
+            if (blockedUser) {
+              if (!isGroup) {
+                onBack();
+              } else {
+                void messagesResource.refetch();
+              }
+            }
+          }}
+        />
+      ) : null}
 
       {/* Add Members Sub-Modal */}
       <Modal
@@ -1057,6 +1089,7 @@ function createStyles(Colors: ColorTokens) {
     },
     headerFixed: {
       zIndex: 10,
+      paddingTop: 6,
       paddingBottom: 6,
     },
     messagesPane: {

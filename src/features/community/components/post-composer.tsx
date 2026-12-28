@@ -299,6 +299,10 @@ export function PostComposer({
 
   return (
     <View style={styles.card}>
+      <ScrollView
+        keyboardShouldPersistTaps="handled"
+        bounces={false}
+        showsVerticalScrollIndicator={false}>
       <View style={styles.headerRow}>
         <View style={styles.avatarCircle}>
           <Text style={styles.avatarText}>{userInitial.toUpperCase()}</Text>
@@ -456,6 +460,7 @@ export function PostComposer({
           )}
         </Pressable>
       </View>
+      </ScrollView>
 
       {showMediaChoiceModal ? (
         <FeedGlassDialog

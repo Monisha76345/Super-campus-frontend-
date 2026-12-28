@@ -11,7 +11,6 @@ import {
   TextInput,
   View,
 } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import type { ColorTokens } from '@/constants/colors';
 import { Typography } from '@/constants/fonts';
@@ -28,7 +27,6 @@ type ConnectDirectoryScreenProps = {
 
 const ROLES = DIRECTORY_ROLES;
 const BATCHES = DIRECTORY_BATCHES;
-const HEADER_SPACER_WIDTH = 32;
 
 const SEARCH_PLACEHOLDERS: Record<DirectoryRole, string> = {
   Alumni: 'Search alumni by name',
@@ -37,11 +35,10 @@ const SEARCH_PLACEHOLDERS: Record<DirectoryRole, string> = {
   Students: 'Search students by name',
 };
 
-export function ConnectDirectoryScreen({ onBack, onViewMemberProfile }: ConnectDirectoryScreenProps) {
+export function ConnectDirectoryScreen({ onViewMemberProfile }: ConnectDirectoryScreenProps) {
   const { scheme, colors: Colors } = useAppTheme();
   const isDark = scheme === 'dark';
   const styles = useMemo(() => createStyles(Colors, isDark), [Colors, isDark]);
-  const insets = useSafeAreaInsets();
 
   const [selectedRole, setSelectedRole] = useState<DirectoryRole>('Alumni');
   const [selectedBatch, setSelectedBatch] = useState<string>(ALL_BATCHES);
@@ -52,21 +49,7 @@ export function ConnectDirectoryScreen({ onBack, onViewMemberProfile }: ConnectD
   const searchPlaceholder = SEARCH_PLACEHOLDERS[selectedRole];
 
   return (
-    <View style={[styles.container, { paddingTop: insets.top }]}>
-      {/* Top Header Bar */}
-      <View style={styles.header}>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Back"
-          onPress={onBack}
-          hitSlop={10}
-          style={styles.backBtn}>
-          <Ionicons name="arrow-back" size={24} color={Colors.text.primary} />
-        </Pressable>
-        <Text style={styles.headerTitle}>Discover Campus</Text>
-        <View style={{ width: HEADER_SPACER_WIDTH }} />
-      </View>
-
+    <View style={styles.container}>
       <FlatList
         data={members}
         keyExtractor={(item) => item.userId}
@@ -85,6 +68,13 @@ export function ConnectDirectoryScreen({ onBack, onViewMemberProfile }: ConnectD
         showsVerticalScrollIndicator={false}
         ListHeaderComponent={
           <>
+            {/* Top Title Bar */}
+            <View style={styles.header}>
+              <Text style={styles.headerTitle} accessibilityRole="header">
+                Discover Campus
+              </Text>
+            </View>
+
             {/* 1. Community Banner Card matching Image 2 */}
             <View style={styles.bannerCard}>
               <View style={styles.bannerIconWrap}>
@@ -225,18 +215,13 @@ function createStyles(Colors: ColorTokens, isDark: boolean) {
       backgroundColor: 'transparent',
     },
     header: {
-      height: 52,
+      height: 44,
       flexDirection: 'row',
       alignItems: 'center',
-      justifyContent: 'space-between',
-      paddingHorizontal: 16,
-    },
-    backBtn: {
-      padding: 6,
     },
     headerTitle: {
       fontFamily: Typography.bold,
-      fontSize: 18,
+      fontSize: 20,
       fontWeight: '700',
       color: Colors.text.primary,
     },

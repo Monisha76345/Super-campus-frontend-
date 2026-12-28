@@ -2,7 +2,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useMemo, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
-import { ReportContentModal } from '@/components/ui';
+import { ModerationMenuModal } from '@/components/ui/moderation-menu-modal';
 
 import { type ColorTokens, withAlpha } from '@/constants/colors';
 import { Typography } from '@/constants/fonts';
@@ -15,11 +15,14 @@ const PREVIEW_SKILL_COUNT = 2;
 
 type ProjectCardProps = {
   project: Project;
+  currentUserId?: string;
   onPress: () => void;
   onEdit?: () => void;
+  onModerationHidden?: (projectId: string, blockedCreatorId: string | null) => void;
 };
 
-export function ProjectCard({ project, onPress, onEdit }: ProjectCardProps) {
+export function ProjectCard({ project, currentUserId, onPress, onEdit, onModerationHidden }: ProjectCardProps) {
+  const isCreator = Boolean(currentUserId && project.creatorId === currentUserId);
   const Colors = useColors();
   const styles = useMemo(() => createStyles(Colors), [Colors]);
   const [reportVisible, setReportVisible] = useState(false);
@@ -66,29 +69,37 @@ export function ProjectCard({ project, onPress, onEdit }: ProjectCardProps) {
               <Ionicons name="pencil" size={14} color={Colors.primary.accent} />
             </Pressable>
           )}
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Report Project"
-            hitSlop={10}
-            onPress={(e) => {
-              e?.stopPropagation?.();
-              setReportVisible(true);
-            }}
-            style={({ pressed }) => [styles.editBtn, pressed && styles.editBtnPressed]}
-          >
-            <Ionicons name="ellipsis-vertical" size={14} color={Colors.text.secondary} />
-          </Pressable>
+          {!isCreator ? (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Project options"
+              hitSlop={10}
+              onPress={(e) => {
+                e?.stopPropagation?.();
+                setReportVisible(true);
+              }}
+              style={({ pressed }) => [styles.editBtn, pressed && styles.editBtnPressed]}
+            >
+              <Ionicons name="ellipsis-vertical" size={14} color={Colors.text.secondary} />
+            </Pressable>
+          ) : null}
         </View>
       </View>
 
       {reportVisible ? (
-        <ReportContentModal
+        <ModerationMenuModal
           visible={reportVisible}
           targetType="PROJECT"
           targetId={project.id}
           targetTitle={project.title}
+          targetAuthorId={project.creatorId}
           targetAuthorName={project.creatorName}
+          targetLabel="Project"
           onClose={() => setReportVisible(false)}
+          onReported={({ blockedUser }) =>
+            onModerationHidden?.(project.id, blockedUser ? project.creatorId : null)
+          }
+          onUserBlocked={(blockedCreatorId) => onModerationHidden?.(project.id, blockedCreatorId)}
         />
       ) : null}
 

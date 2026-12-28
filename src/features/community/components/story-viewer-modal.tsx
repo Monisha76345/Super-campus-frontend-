@@ -24,8 +24,10 @@ import Animated, {
 } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { ReportContentModal } from '@/components/ui';
 import type { ColorTokens } from '@/constants/colors';
 import { Typography } from '@/constants/fonts';
+import { moderationApi } from '@/features/admin/api/moderation-api';
 import { useAuthedImageSource } from '@/features/auth';
 import { StoryReplyBar } from '@/features/community/components/story-reply-bar';
 import { StoryVideo } from '@/features/community/components/story-video';
@@ -46,6 +48,7 @@ import {
   withoutStory,
   withStoryLiked,
 } from '@/features/community/utils/story-utils';
+import { errorMessage } from '@/lib/api/error-message';
 import { useColors, useThemedStyles } from '@/theme/app-theme';
 
 type StoryViewerModalProps = {
@@ -57,10 +60,11 @@ type StoryViewerModalProps = {
   onDeleteStory: (story: CommunityStory) => Promise<boolean>;
   onToggleLike: (story: CommunityStory, liked: boolean) => Promise<boolean>;
   onReply: (story: CommunityStory, message: string) => Promise<boolean>;
+  onModerationApplied?: (blockedAuthorId: string | null) => void;
 };
 
 type StoryPosition = { groupIndex: number; storyIndex: number };
-type ViewerOverlay = 'none' | 'viewers' | 'confirm-delete';
+type ViewerOverlay = 'none' | 'viewers' | 'confirm-delete' | 'options' | 'confirm-block' | 'report';
 
 export function StoryViewerModal({
   groups: initialGroups,
@@ -70,6 +74,7 @@ export function StoryViewerModal({
   onDeleteStory,
   onToggleLike,
   onReply,
+  onModerationApplied,
 }: StoryViewerModalProps) {
   const styles = useThemedStyles(createStyles);
   const glass = useColors().campusGlass;
@@ -87,6 +92,8 @@ export function StoryViewerModal({
   const [overlay, setOverlay] = useState<ViewerOverlay>('none');
   const [isDeleting, setIsDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
+  const [isBlocking, setIsBlocking] = useState(false);
+  const [blockError, setBlockError] = useState<string | null>(null);
 
   const progress = useSharedValue(0);
   const durationMsRef = useRef(0);
@@ -231,6 +238,42 @@ export function StoryViewerModal({
   const closeOverlay = () => {
     setOverlay('none');
     setDeleteError(null);
+    setBlockError(null);
+  };
+
+  const removeAfterModeration = (blockedAuthorId: string | null) => {
+    if (!story || !group) return;
+    onModerationApplied?.(blockedAuthorId);
+    const remaining = blockedAuthorId
+      ? groups.filter((candidate) => candidate.authorId !== blockedAuthorId)
+      : withoutStory(groups, story.id);
+    setOverlay('none');
+    setBlockError(null);
+    if (!remaining.length) {
+      onClose();
+      return;
+    }
+    const nextGroupIndex = Math.min(position.groupIndex, remaining.length - 1);
+    const lastIndex = Math.max(0, remaining[nextGroupIndex].stories.length - 1);
+    setGroups(remaining);
+    setPosition({
+      groupIndex: nextGroupIndex,
+      storyIndex: blockedAuthorId ? 0 : Math.min(position.storyIndex, lastIndex),
+    });
+  };
+
+  const handleConfirmBlock = async () => {
+    if (!group || isBlocking) return;
+    setIsBlocking(true);
+    setBlockError(null);
+    try {
+      await moderationApi.blockUser(group.authorId, 'Blocked from story viewer');
+      removeAfterModeration(group.authorId);
+    } catch (err) {
+      setBlockError(errorMessage(err, 'Could not block this user. Please try again.'));
+    } finally {
+      setIsBlocking(false);
+    }
   };
 
   if (!group || !story) return null;
@@ -239,7 +282,8 @@ export function StoryViewerModal({
   const mediaKey = `${story.id}-${restartToken}`;
 
   return (
-    <Modal visible animationType="fade" statusBarTranslucent onRequestClose={onClose}>
+    <>
+      <Modal visible={overlay !== 'report'} animationType="fade" statusBarTranslucent onRequestClose={onClose}>
       <StatusBar style="light" />
       <View style={styles.backdrop} {...panResponder.panHandlers}>
         <View style={styles.media}>
@@ -313,7 +357,16 @@ export function StoryViewerModal({
                 style={({ pressed }) => [styles.headerButton, pressed && styles.pressed]}>
                 <Ionicons name="trash-outline" size={20} color={glass.onImage} />
               </Pressable>
-            ) : null}
+            ) : (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Story options"
+                onPress={() => setOverlay('options')}
+                hitSlop={10}
+                style={({ pressed }) => [styles.headerButton, pressed && styles.pressed]}>
+                <Ionicons name="ellipsis-vertical" size={20} color={glass.onImage} />
+              </Pressable>
+            )}
             <Pressable
               accessibilityRole="button"
               accessibilityLabel="Close stories"
@@ -390,6 +443,84 @@ export function StoryViewerModal({
           </View>
         ) : null}
 
+        {overlay === 'options' ? (
+          <View style={styles.confirmBackdrop}>
+            <View style={styles.confirmCard}>
+              <Text style={styles.confirmTitle} accessibilityRole="header">
+                Story by {group.authorName}
+              </Text>
+              <Text style={styles.confirmBody}>Report inappropriate content or block this author.</Text>
+              <View style={styles.optionList}>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="Report story"
+                  onPress={() => setOverlay('report')}
+                  style={({ pressed }) => [styles.optionButton, pressed && styles.pressed]}>
+                  <Ionicons name="flag-outline" size={18} color={glass.textPrimary} />
+                  <Text style={styles.optionText}>Report story</Text>
+                </Pressable>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={`Block ${group.authorName}`}
+                  onPress={() => {
+                    setBlockError(null);
+                    setOverlay('confirm-block');
+                  }}
+                  style={({ pressed }) => [styles.optionButton, styles.confirmDanger, pressed && styles.pressed]}>
+                  <Ionicons name="ban-outline" size={18} color={glass.danger} />
+                  <Text style={styles.optionDangerText}>Block {group.authorName}</Text>
+                </Pressable>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="Cancel"
+                  onPress={closeOverlay}
+                  style={({ pressed }) => [styles.optionButton, pressed && styles.pressed]}>
+                  <Text style={styles.optionCancelText}>Cancel</Text>
+                </Pressable>
+              </View>
+            </View>
+          </View>
+        ) : null}
+
+        {overlay === 'confirm-block' ? (
+          <View style={styles.confirmBackdrop}>
+            <View style={styles.confirmCard}>
+              <Text style={styles.confirmTitle} accessibilityRole="header">
+                Block {group.authorName}?
+              </Text>
+              <Text style={styles.confirmBody}>
+                Posts, stories, projects, events, and direct messages from {group.authorName} will be hidden
+                immediately. You can unblock them anytime in Profile → Blocked users.
+              </Text>
+              {blockError ? <Text style={styles.confirmError}>{blockError}</Text> : null}
+              <View style={styles.confirmActions}>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="Cancel"
+                  onPress={closeOverlay}
+                  disabled={isBlocking}
+                  hitSlop={8}
+                  style={({ pressed }) => [styles.confirmButton, pressed && styles.pressed]}>
+                  <Text style={styles.confirmCancelText}>Cancel</Text>
+                </Pressable>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={`Confirm block ${group.authorName}`}
+                  onPress={handleConfirmBlock}
+                  disabled={isBlocking}
+                  hitSlop={8}
+                  style={({ pressed }) => [styles.confirmButton, styles.confirmDanger, pressed && styles.pressed]}>
+                  {isBlocking ? (
+                    <ActivityIndicator size="small" color={glass.danger} />
+                  ) : (
+                    <Text style={styles.confirmDeleteText}>Block</Text>
+                  )}
+                </Pressable>
+              </View>
+            </View>
+          </View>
+        ) : null}
+
         {overlay === 'viewers' ? (
           <StoryViewersSheet
             storyId={story.id}
@@ -400,6 +531,20 @@ export function StoryViewerModal({
         ) : null}
       </View>
     </Modal>
+
+    {overlay === 'report' ? (
+      <ReportContentModal
+        visible
+        targetType="STORY"
+        targetId={story.id}
+        targetTitle={story.caption?.slice(0, 140)}
+        targetAuthorId={group.authorId}
+        targetAuthorName={group.authorName}
+        onClose={closeOverlay}
+        onSubmitted={({ blockedUser }) => removeAfterModeration(blockedUser ? group.authorId : null)}
+      />
+    ) : null}
+    </>
   );
 }
 
@@ -590,6 +735,37 @@ function createStyles(Colors: ColorTokens) {
       fontFamily: Typography.bold,
       fontSize: 13.5,
       color: glass.danger,
+    },
+    optionList: {
+      gap: 10,
+      marginTop: 16,
+    },
+    optionButton: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'center',
+      gap: 8,
+      paddingHorizontal: 16,
+      paddingVertical: 11,
+      borderRadius: FEED_GLASS.chipRadius,
+      backgroundColor: glass.chipFill,
+      borderWidth: 1,
+      borderColor: glass.borderSoft,
+    },
+    optionText: {
+      fontFamily: Typography.semiBold,
+      fontSize: 14,
+      color: glass.textPrimary,
+    },
+    optionDangerText: {
+      fontFamily: Typography.bold,
+      fontSize: 14,
+      color: glass.danger,
+    },
+    optionCancelText: {
+      fontFamily: Typography.medium,
+      fontSize: 14,
+      color: glass.textSecondary,
     },
     pressed: {
       opacity: 0.7,

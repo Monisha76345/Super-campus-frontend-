@@ -3,7 +3,7 @@ import * as ImagePicker from 'expo-image-picker';
 import { useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useState } from 'react';
-import { ActivityIndicator, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Linking, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { GlowBackground, openGlobalImageCropper, useAppAlert } from '@/components/ui';
@@ -11,6 +11,7 @@ import type { ColorTokens } from '@/constants/colors';
 import { Typography } from '@/constants/fonts';
 import { CsvDirectoryImportModal, ReportedContentModal } from '@/features/admin';
 import { useAuthSession, useAuthedImageSource, useSessionAuth } from '@/features/auth';
+import { BlockedUsersModal } from '@/features/profile/components/blocked-users-modal';
 import { ProfileAddButton } from '@/features/profile/components/profile-add-button';
 import { ProfileEditModal } from '@/features/profile/components/profile-edit-modal';
 import { ProfileEducationModal } from '@/features/profile/components/profile-education-modal';
@@ -31,8 +32,6 @@ import {
   PHOTO_QUALITY,
 } from '@/features/profile/constants/profile.constants';
 import {
-  PROFILE_HEADER_MIN_TOP_INSET,
-  PROFILE_HEADER_TOP_PADDING,
   PROFILE_TAB_BAR_CLEARANCE,
 } from '@/features/profile/constants/profile-glass.constants';
 import { SUGGESTED_SKILLS } from '@/features/profile/constants/suggested-skills.constants';
@@ -62,7 +61,7 @@ import {
   profileIdentityRows,
 } from '@/features/profile/utils/profile-display';
 import { displayName, themeLabel } from '@/features/profile/utils/profile-labels';
-import { AppBottomTabs } from '@/layouts';
+import { AppBottomTabs, AppStickyHeader } from '@/layouts';
 import { errorMessage } from '@/lib/api/error-message';
 import { profilePhotoUri } from '@/lib/api/media-upload';
 import { openTab } from '@/lib/navigation/app-navigation';
@@ -99,10 +98,29 @@ export function ProfileScreen() {
   const [skillError, setSkillError] = useState<string | undefined>(undefined);
   const [showCsvModal, setShowCsvModal] = useState(false);
   const [showReportsModal, setShowReportsModal] = useState(false);
+  const [showBlockedModal, setShowBlockedModal] = useState(false);
 
   const isAdmin = isAdminRole(user?.role);
   const auth = session;
   const closeSheet = () => setSheet(null);
+
+  const handleSupportPress = () => {
+    const supportEmail = 'support@nmit.ac.in';
+    showAlert(
+      'Help & Support',
+      `Need help or want to report a safety issue? Reach our campus moderation & support team at ${supportEmail}.`,
+      'info',
+      [
+        { text: 'Close', style: 'cancel' },
+        {
+          text: 'Email Support',
+          onPress: () => {
+            void Linking.openURL(`mailto:${supportEmail}?subject=SuperCampus%20Support`);
+          },
+        },
+      ],
+    );
+  };
 
   const handleLogout = () => {
     showAlert('Log Out', 'Are you sure you want to log out of Supercampus?', 'warning', [
@@ -338,6 +356,8 @@ export function ProfileScreen() {
       <StatusBar style={scheme === 'dark' ? 'light' : 'dark'} />
       <GlowBackground />
 
+      <AppStickyHeader includeTopInset={false} onNotificationPress={() => router.push('/notifications')} />
+
       <ScrollView
         showsVerticalScrollIndicator={false}
         contentContainerStyle={styles.scroll}
@@ -351,13 +371,12 @@ export function ProfileScreen() {
           />
         }>
         <ProfileHero
-          topInset={Math.max(insets.top, PROFILE_HEADER_MIN_TOP_INSET) + PROFILE_HEADER_TOP_PADDING}
+          topInset={10}
           name={name}
           initial={initial}
           meta={profileHeroMeta(profile, user)}
           handleLabel={profile?.handle || profile?.collegeEmail || 'Campus Member'}
           photoSource={photoSource}
-          onNotifications={() => router.push('/notifications')}
           onAppearance={() => setSheet('theme')}
           onChangePhoto={() => setSheet('photo')}
           onEditProfile={openEditProfile}
@@ -463,6 +482,24 @@ export function ProfileScreen() {
           {auth ? (
             <ProfileSectionCard>
               <ProfileMenuRow
+                icon="ban-outline"
+                title="Blocked users"
+                subtitle="Manage users you have blocked"
+                onPress={() => setShowBlockedModal(true)}
+              />
+              <View style={styles.menuDivider} />
+              <ProfileMenuRow
+                icon="help-circle-outline"
+                title="Help & support"
+                subtitle="Contact campus moderation & app support"
+                onPress={handleSupportPress}
+              />
+            </ProfileSectionCard>
+          ) : null}
+
+          {auth ? (
+            <ProfileSectionCard>
+              <ProfileMenuRow
                 icon="log-out-outline"
                 tone="danger"
                 title="Log out"
@@ -528,6 +565,7 @@ export function ProfileScreen() {
       />
       <CsvDirectoryImportModal visible={showCsvModal} onClose={() => setShowCsvModal(false)} />
       <ReportedContentModal visible={showReportsModal} onClose={() => setShowReportsModal(false)} />
+      <BlockedUsersModal visible={showBlockedModal} onClose={() => setShowBlockedModal(false)} />
     </View>
   );
 }

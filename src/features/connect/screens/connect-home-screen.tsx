@@ -14,7 +14,6 @@ import {
   useWindowDimensions,
   View,
 } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useAppAlert } from '@/components/ui';
 import { type ColorTokens, withAlpha } from '@/constants/colors';
@@ -40,8 +39,6 @@ import { errorMessage } from '@/lib/api/error-message';
 import { useAppTheme } from '@/theme/app-theme';
 
 type ConnectHomeScreenProps = {
-  campusName: string;
-  onOpenNotifications: () => void;
   onSelectCategory: (tab: ConnectTab) => void;
   onOpenClubsFeed: () => void;
   onOpenEventsFeed: () => void;
@@ -118,8 +115,6 @@ const CATEGORY_CARDS: readonly CategoryCardConfig[] = [
 ];
 
 export function ConnectHomeScreen({
-  campusName,
-  onOpenNotifications,
   onSelectCategory,
   onOpenClubsFeed,
   onOpenEventsFeed,
@@ -128,7 +123,6 @@ export function ConnectHomeScreen({
   const { scheme, colors: Colors } = useAppTheme();
   const isDark = scheme === 'dark';
   const styles = useMemo(() => createStyles(Colors, isDark), [Colors, isDark]);
-  const insets = useSafeAreaInsets();
   const { showAlert } = useAppAlert();
   const { width: windowWidth } = useWindowDimensions();
   const cardWidth = Math.max(
@@ -174,36 +168,7 @@ export function ConnectHomeScreen({
 
   const listHeader = (
     <>
-      {/* 1. Top Bar matching Image 1: SuperCampus logo, campus pill, bell */}
-      <View style={styles.topBar}>
-        <View style={styles.brandRow}>
-          <Ionicons name="school" size={26} color={Colors.primary.cyan} />
-          <Text style={styles.brandText}>SuperCampus</Text>
-        </View>
-
-        <View style={styles.topRightRow}>
-          <View style={styles.campusPill}>
-            <Ionicons
-              name="location-sharp"
-              size={13}
-              color={isDark ? Colors.primary.cyan : Colors.primary.main}
-              style={{ marginRight: 4 }}
-            />
-            <Text style={styles.campusPillText}>{campusName} campus</Text>
-          </View>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Notifications"
-            onPress={onOpenNotifications}
-            hitSlop={8}
-            style={styles.bellBtn}>
-            <Ionicons name="notifications-outline" size={22} color={Colors.text.primary} />
-            {incomingRequests.length > 0 && <View style={styles.bellBadgeDot} />}
-          </Pressable>
-        </View>
-      </View>
-
-      {/* 2. Title Section: "Connect / People. Community. Possibilities." + Refresh */}
+      {/* 1. Title Section: "Connect / People. Community. Possibilities." + Refresh */}
       <View style={styles.titleSection}>
         <View style={{ flex: 1 }}>
           <Text style={styles.mainTitle}>Connect</Text>
@@ -587,7 +552,7 @@ export function ConnectHomeScreen({
   );
 
   return (
-    <View style={[styles.container, { paddingTop: insets.top + 6 }]}>
+    <View style={styles.container}>
       <FlatList
         data={people}
         keyExtractor={(member) => member.userId}
@@ -639,63 +604,11 @@ function createStyles(Colors: ColorTokens, isDark: boolean) {
     },
     contentContainer: {
       paddingHorizontal: 16,
+      paddingTop: 6,
       paddingBottom: 180, // Generous padding so content sits above floating bottom navigation bar
     },
 
-    // 1. Top Bar
-    topBar: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      justifyContent: 'space-between',
-      paddingVertical: 10,
-      marginBottom: 6,
-    },
-    brandRow: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: 8,
-    },
-    brandText: {
-      fontFamily: Typography.bold,
-      fontSize: 22,
-      fontWeight: '800',
-      color: Colors.text.primary,
-    },
-    topRightRow: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: 10,
-    },
-    campusPill: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      backgroundColor: isDark ? 'rgba(79, 70, 229, 0.16)' : 'rgba(49, 52, 145, 0.08)',
-      paddingHorizontal: 10,
-      paddingVertical: 5,
-      borderRadius: 16,
-      borderWidth: 1,
-      borderColor: isDark ? 'rgba(99, 102, 241, 0.28)' : 'rgba(49, 52, 145, 0.2)',
-    },
-    campusPillText: {
-      fontFamily: Typography.medium,
-      fontSize: 12,
-      color: isDark ? Colors.primary.cyan : Colors.primary.main,
-    },
-    bellBtn: {
-      padding: 4,
-      position: 'relative',
-    },
-    bellBadgeDot: {
-      position: 'absolute',
-      top: 3,
-      right: 3,
-      width: 8,
-      height: 8,
-      borderRadius: 4,
-      backgroundColor: '#EF4444',
-    },
-
-    // 2. Title Section
+    // Title Section
     titleSection: {
       flexDirection: 'row',
       alignItems: 'center',

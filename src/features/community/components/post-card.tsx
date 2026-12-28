@@ -9,7 +9,8 @@ import {
   View,
 } from 'react-native';
 
-import { PostVideoPlayer, ReportContentModal } from '@/components/ui';
+import { PostVideoPlayer } from '@/components/ui';
+import { ModerationMenuModal } from '@/components/ui/moderation-menu-modal';
 import type { ColorTokens } from '@/constants/colors';
 import { Typography } from '@/constants/fonts';
 import { FEED_GLASS } from '@/features/community/constants/feed-glass.constants';
@@ -28,6 +29,7 @@ type PostCardProps = {
   onSharePress?: (post: CommunityPost) => void;
   onDeletePress?: (postId: string) => void;
   onImagePress?: (imageUrls: string[], initialIndex: number) => void;
+  onPostHidden?: (postId: string, blockedAuthorId: string | null) => void;
 }
 
 export function PostCard({
@@ -39,6 +41,7 @@ export function PostCard({
   onSharePress,
   onDeletePress,
   onImagePress,
+  onPostHidden,
 }: PostCardProps) {
   const styles = useThemedStyles(createStyles);
   const glass = useColors().campusGlass;
@@ -46,7 +49,7 @@ export function PostCard({
   const [isExpanded, setIsExpanded] = useState(false);
   const [reportVisible, setReportVisible] = useState(false);
 
-  const isAuthor = currentUserId && post.authorId === currentUserId;
+  const isAuthor = Boolean(currentUserId && post.authorId === currentUserId);
   const canManage = isAuthor || isAdmin;
 
   // Double tap to like handling & animation
@@ -192,14 +195,16 @@ export function PostCard({
             </Pressable>
           )}
 
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Report post"
-            onPress={() => setReportVisible(true)}
-            hitSlop={8}
-            style={({ pressed }) => [styles.iconBtn, pressed && styles.pressed]}>
-            <Ionicons name="ellipsis-vertical" size={17} color={glass.textMuted} />
-          </Pressable>
+          {!isAuthor ? (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Post options"
+              onPress={() => setReportVisible(true)}
+              hitSlop={8}
+              style={({ pressed }) => [styles.iconBtn, pressed && styles.pressed]}>
+              <Ionicons name="ellipsis-vertical" size={17} color={glass.textMuted} />
+            </Pressable>
+          ) : null}
         </View>
       </View>
 
@@ -309,13 +314,17 @@ export function PostCard({
       )}
 
       {reportVisible ? (
-        <ReportContentModal
+        <ModerationMenuModal
           visible={reportVisible}
           targetType="DISCOVER_POST"
           targetId={post.id}
           targetTitle={post.content?.slice(0, 140)}
+          targetAuthorId={post.authorId}
           targetAuthorName={post.authorName}
+          targetLabel="Post"
           onClose={() => setReportVisible(false)}
+          onReported={({ blockedUser }) => onPostHidden?.(post.id, blockedUser ? post.authorId : null)}
+          onUserBlocked={(blockedAuthorId) => onPostHidden?.(post.id, blockedAuthorId)}
         />
       ) : null}
     </Pressable>

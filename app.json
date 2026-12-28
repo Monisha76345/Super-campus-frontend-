@@ -12,6 +12,7 @@
       "icon": "./assets/images/icon.png",
       "bundleIdentifier": "com.supercampus.app",
       "supportsTablet": true,
+      "usesAppleSignIn": true,
       "infoPlist": {
         "UIStatusBarStyle": "UIStatusBarStyleLightContent",
         "UIViewControllerBasedStatusBarAppearance": false
@@ -80,7 +81,9 @@
       "expo-secure-store",
       "expo-sharing",
       "expo-status-bar",
-      "expo-web-browser"
+      "expo-web-browser",
+      "expo-apple-authentication",
+      "@react-native-google-signin/google-signin"
     ],
     "experiments": {
       "typedRoutes": true,

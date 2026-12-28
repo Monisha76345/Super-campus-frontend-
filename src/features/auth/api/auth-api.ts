@@ -1,8 +1,14 @@
 import { SUPER_ADMIN_TENANT_ID } from '@/features/auth/constants/auth.constants';
-import { loginApiDataSchema, otpDispatchSchema, resetTokenSchema } from '@/features/auth/schemas/auth.schema';
+import {
+  appleLoginApiDataSchema,
+  loginApiDataSchema,
+  otpDispatchSchema,
+  resetTokenSchema,
+} from '@/features/auth/schemas/auth.schema';
 import type {
   AlumniActivationFormValues,
   AlumniClaimFormValues,
+  AppleLoginResult,
   LoginFormValues,
   OtpDispatch,
   UserSession,
@@ -94,6 +100,69 @@ export const authApi = {
       method: 'POST',
       tenantId: publicEnv.tenantId,
       body: { resetToken: resetToken.trim(), password },
+    });
+    return toUserSession(loginApiDataSchema.parse(data));
+  },
+
+  async loginWithGoogle(idToken: string): Promise<UserSession> {
+    const tenantId = publicEnv.tenantId;
+    const data = await apiRequest<unknown>('/auth/google', {
+      method: 'POST',
+      tenantId,
+      body: { idToken, tenantId },
+    });
+    return toUserSession(loginApiDataSchema.parse(data));
+  },
+
+  async loginWithApple(payload: {
+    identityToken: string;
+    email?: string | null;
+    fullName?: string | null;
+  }): Promise<AppleLoginResult> {
+    const tenantId = publicEnv.tenantId;
+    const data = await apiRequest<unknown>('/auth/apple', {
+      method: 'POST',
+      tenantId,
+      body: {
+        identityToken: payload.identityToken,
+        ...(payload.email ? { email: payload.email.trim().toLowerCase() } : {}),
+        ...(payload.fullName ? { fullName: payload.fullName.trim() } : {}),
+        tenantId,
+      },
+    });
+    const parsed = appleLoginApiDataSchema.parse(data);
+    if (parsed.linked && parsed.session) {
+      return { linked: true, session: toUserSession(parsed.session) };
+    }
+    if (!parsed.linkToken) {
+      throw new Error('Apple sign-in could not prepare college account verification.');
+    }
+    return { linked: false, linkToken: parsed.linkToken };
+  },
+
+  async requestAppleLinkOtp(linkToken: string, collegeEmail: string): Promise<OtpDispatch> {
+    const tenantId = publicEnv.tenantId;
+    const data = await apiRequest<unknown>('/auth/apple/link/request-otp', {
+      method: 'POST',
+      tenantId,
+      body: {
+        linkToken: linkToken.trim(),
+        collegeEmail: collegeEmail.trim().toLowerCase(),
+      },
+    });
+    return otpDispatchSchema.parse(data);
+  },
+
+  async verifyAppleLink(linkToken: string, collegeEmail: string, otp: string): Promise<UserSession> {
+    const tenantId = publicEnv.tenantId;
+    const data = await apiRequest<unknown>('/auth/apple/link/verify', {
+      method: 'POST',
+      tenantId,
+      body: {
+        linkToken: linkToken.trim(),
+        collegeEmail: collegeEmail.trim().toLowerCase(),
+        otp: otp.trim(),
+      },
     });
     return toUserSession(loginApiDataSchema.parse(data));
   },

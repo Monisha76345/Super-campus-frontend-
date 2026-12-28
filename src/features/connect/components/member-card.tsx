@@ -1,16 +1,16 @@
-import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
-import { LinearGradient } from 'expo-linear-gradient';
+import { useMemo } from 'react';
 import { Pressable, type StyleProp, StyleSheet, Text, View, type ViewStyle } from 'react-native';
 
-import type { ColorTokens } from '@/constants/colors';
+import { type ColorTokens, withAlpha } from '@/constants/colors';
 import { Typography } from '@/constants/fonts';
 import { useAuthedImageSource } from '@/features/auth';
 import type { ConnectMember } from '@/features/connect/types/connect.types';
 import { titleCaseRole } from '@/features/connect/utils/connect-members';
 import { profilePhotoUri } from '@/lib/api/media-upload';
-import { useColors, useThemedStyles } from '@/theme/app-theme';
+import { useAppTheme } from '@/theme/app-theme';
 
+const SHADOW_COLOR = '#0F172A';
 const AVATAR_TRANSITION_MS = 150;
 
 type MemberCardProps = {
@@ -20,25 +20,15 @@ type MemberCardProps = {
 };
 
 export function MemberCard({ member, onViewProfile, style }: MemberCardProps) {
-  const styles = useThemedStyles(createStyles);
-  const colors = useColors();
-  const glass = colors.campusGlass;
+  const { scheme, colors: Colors } = useAppTheme();
+  const isDark = scheme === 'dark';
+  const styles = useMemo(() => createStyles(Colors, isDark), [Colors, isDark]);
   const imageSource = useAuthedImageSource();
   const photoUri = profilePhotoUri(member.photoKey);
-  const isConnected = member.connectionStatus === 'ACCEPTED';
-  const roleLabel = titleCaseRole(member.role);
-  const secondaryMeta = [member.department, member.program, member.handle]
-    .filter((value): value is string => Boolean(value && value.trim()))
-    .slice(0, 2)
-    .join(' · ');
 
   return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={`View ${member.fullName}'s profile`}
-      onPress={() => onViewProfile(member)}
-      style={({ pressed }) => [styles.card, pressed && styles.cardPressed, style]}>
-      <View style={styles.avatarRing}>
+    <View style={[styles.memberCard, style]}>
+      <View style={styles.avatarWrap}>
         {photoUri ? (
           <Image
             source={imageSource(photoUri)}
@@ -47,181 +37,108 @@ export function MemberCard({ member, onViewProfile, style }: MemberCardProps) {
             transition={AVATAR_TRANSITION_MS}
           />
         ) : (
-          <LinearGradient
-            colors={glass.buttonGradient}
-            start={{ x: 0, y: 0 }}
-            end={{ x: 1, y: 1 }}
-            style={styles.avatarFallback}>
-            <Text style={styles.avatarInitial}>{member.initials}</Text>
-          </LinearGradient>
+          <Text style={styles.avatarInitial}>{member.initials}</Text>
         )}
-        {isConnected ? <View style={styles.connectedDot} /> : null}
       </View>
 
-      <View style={styles.infoColumn}>
-        <View style={styles.nameRow}>
-          <Text style={styles.memberName} numberOfLines={1}>
-            {member.fullName}
-          </Text>
-          {roleLabel ? (
-            <View style={styles.rolePill}>
-              <Text style={styles.rolePillText} numberOfLines={1}>
-                {roleLabel}
-              </Text>
-            </View>
-          ) : null}
-        </View>
+      <Text style={styles.memberName} numberOfLines={1}>
+        {member.fullName}
+      </Text>
+      <Text style={styles.memberRole}>{titleCaseRole(member.role)}</Text>
+      {member.batch ? <Text style={styles.memberBatch}>{member.batch}</Text> : null}
 
-        {secondaryMeta ? (
-          <Text style={styles.secondaryMeta} numberOfLines={1}>
-            {secondaryMeta}
-          </Text>
-        ) : null}
-
-        {member.batch ? (
-          <View style={styles.batchRow}>
-            <Ionicons name="school-outline" size={12} color={glass.accent} />
-            <Text style={styles.memberBatch} numberOfLines={1}>
-              {member.batch}
-            </Text>
-          </View>
-        ) : null}
-      </View>
-
-      <View style={styles.actionPill}>
-        <LinearGradient
-          colors={glass.buttonGradient}
-          start={{ x: 0, y: 0 }}
-          end={{ x: 1, y: 1 }}
-          style={StyleSheet.absoluteFill}
-          pointerEvents="none"
-        />
-        <Text style={styles.actionPillText}>View</Text>
-        <Ionicons name="chevron-forward" size={13} color={glass.onButton} />
-      </View>
-    </Pressable>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={`View ${member.fullName}'s profile`}
+        onPress={() => onViewProfile(member)}
+        style={({ pressed }) => [styles.viewProfileBtn, pressed && styles.btnPressed]}
+      >
+        <Text style={styles.viewProfileText}>View profile</Text>
+      </Pressable>
+    </View>
   );
 }
 
-function createStyles(colors: ColorTokens) {
-  const glass = colors.campusGlass;
+function createStyles(Colors: ColorTokens, isDark: boolean) {
   return StyleSheet.create({
-    card: {
-      flexDirection: 'row',
+    memberCard: {
+      backgroundColor: Colors.background.surface,
+      borderRadius: 22,
+      padding: 16,
       alignItems: 'center',
-      gap: 12,
-      backgroundColor: glass.cardFill,
-      borderRadius: 20,
-      paddingHorizontal: 14,
-      paddingVertical: 12,
       borderWidth: 1,
-      borderColor: glass.cardBorder,
+      borderColor: Colors.border.subtle,
+      shadowColor: SHADOW_COLOR,
+      shadowOffset: { width: 0, height: 3 },
+      shadowOpacity: isDark ? 0 : 0.06,
+      shadowRadius: 8,
+      elevation: isDark ? 0 : 2,
+    },
+    avatarWrap: {
+      width: 58,
+      height: 58,
+      borderRadius: 29,
+      backgroundColor: isDark ? withAlpha(Colors.primary.main, 0.22) : Colors.primary.main,
+      alignItems: 'center',
+      justifyContent: 'center',
       marginBottom: 10,
-    },
-    cardPressed: {
-      opacity: 0.84,
-      transform: [{ scale: 0.99 }],
-    },
-    avatarRing: {
-      width: 50,
-      height: 50,
-      borderRadius: 25,
-      padding: 2,
-      backgroundColor: glass.pillFill,
-      borderWidth: 1.5,
-      borderColor: glass.avatarBorder,
-      position: 'relative',
-      flexShrink: 0,
+      overflow: 'hidden',
     },
     avatarImage: {
       width: '100%',
       height: '100%',
-      borderRadius: 23,
-    },
-    avatarFallback: {
-      flex: 1,
-      borderRadius: 23,
-      alignItems: 'center',
-      justifyContent: 'center',
+      borderRadius: 29,
     },
     avatarInitial: {
       fontFamily: Typography.bold,
-      fontSize: 16,
-      color: glass.onButton,
-      letterSpacing: 0.4,
-    },
-    connectedDot: {
-      position: 'absolute',
-      bottom: -1,
-      right: -1,
-      width: 12,
-      height: 12,
-      borderRadius: 6,
-      backgroundColor: colors.status.online,
-      borderWidth: 2,
-      borderColor: glass.canvas,
-    },
-    infoColumn: {
-      flex: 1,
-      minWidth: 0,
-      gap: 3,
-    },
-    nameRow: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: 6,
+      fontSize: 22,
+      color: Colors.text.onBrand,
     },
     memberName: {
       fontFamily: Typography.bold,
       fontSize: 15.5,
-      color: glass.textPrimary,
-      letterSpacing: -0.2,
-      flexShrink: 1,
+      color: Colors.text.primary,
+      marginBottom: 2,
+      textAlign: 'center',
     },
-    rolePill: {
-      paddingHorizontal: 7,
-      paddingVertical: 2,
-      borderRadius: 999,
-      backgroundColor: glass.pillFill,
-      borderWidth: 1,
-      borderColor: glass.pillBorder,
-      flexShrink: 0,
-    },
-    rolePillText: {
-      fontFamily: Typography.semiBold,
-      fontSize: 10,
-      color: glass.pillText,
-    },
-    secondaryMeta: {
+    memberRole: {
       fontFamily: Typography.regular,
       fontSize: 12,
-      color: glass.textSecondary,
-    },
-    batchRow: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: 5,
+      color: Colors.text.secondary,
+      marginBottom: 2,
+      textAlign: 'center',
     },
     memberBatch: {
       fontFamily: Typography.semiBold,
-      fontSize: 11.5,
-      color: glass.accent,
-      flexShrink: 1,
+      fontSize: 12.5,
+      color: Colors.text.primary,
+      marginBottom: 12,
+      textAlign: 'center',
     },
-    actionPill: {
-      flexDirection: 'row',
+    viewProfileBtn: {
+      backgroundColor: Colors.primary.main,
+      borderRadius: 20,
+      paddingHorizontal: 10,
+      height: 38,
+      width: '100%',
       alignItems: 'center',
-      gap: 3,
-      paddingHorizontal: 11,
-      paddingVertical: 7,
-      borderRadius: 999,
-      overflow: 'hidden',
-      flexShrink: 0,
+      justifyContent: 'center',
+      borderWidth: 1.2,
+      borderColor: withAlpha(Colors.primary.lavender, isDark ? 0.35 : 0.2),
+      shadowColor: Colors.primary.main,
+      shadowOffset: { width: 0, height: 2 },
+      shadowOpacity: isDark ? 0.35 : 0.16,
+      shadowRadius: 6,
+      elevation: 3,
     },
-    actionPillText: {
+    viewProfileText: {
       fontFamily: Typography.bold,
-      fontSize: 12,
-      color: glass.onButton,
+      fontSize: 13,
+      color: Colors.text.onBrand,
+    },
+    btnPressed: {
+      opacity: 0.85,
+      transform: [{ scale: 0.97 }],
     },
   });
 }

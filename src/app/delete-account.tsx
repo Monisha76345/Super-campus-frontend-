@@ -5,7 +5,7 @@ import { ScreenContainer } from '@/layouts';
 
 export default function DeleteAccountRoute() {
   return (
-    <ScreenContainer>
+    <ScreenContainer scrollable={false}>
       <DeleteAccountScreen />
     </ScreenContainer>
   );

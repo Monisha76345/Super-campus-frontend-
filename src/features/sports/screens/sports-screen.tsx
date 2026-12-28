@@ -12,12 +12,11 @@ import {
     Text,
     View
 } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import type { ColorTokens } from '@/constants/colors';
 import { Typography } from '@/constants/fonts';
 import { useAuthSession } from '@/features/auth';
-import { AppBottomTabs } from '@/layouts';
+import { AppBottomTabs, AppStickyHeader } from '@/layouts';
 import { useAppTheme } from '@/theme/app-theme';
 
 import { AdminSportsControlsModal } from '@/features/sports/components/admin-sports-controls-modal';
@@ -122,7 +121,6 @@ function formatPlayersSummary(booking: SportsBooking): string | null {
 
 export function SportsScreen() {
   const router = useRouter();
-  const insets = useSafeAreaInsets();
   const { user } = useAuthSession();
   const { scheme, colors: Colors } = useAppTheme();
   const isDark = scheme === 'dark';
@@ -205,25 +203,8 @@ export function SportsScreen() {
   const playersSummary = latestBooking ? formatPlayersSummary(latestBooking) : null;
 
   return (
-    <View style={[styles.screen, { paddingTop: insets.top }]}>
-      {/* Top Header Bar */}
-      <View style={styles.topNav}>
-        <Pressable onPress={() => router.back()} style={styles.backBtn} hitSlop={10} accessibilityLabel="Go back">
-          <Ionicons name="arrow-back" size={22} color={Colors.text.primary} />
-        </Pressable>
-        <Text style={styles.topNavTitle}>Sports</Text>
-        <View style={{ flex: 1 }} />
-        {isAdmin && (
-          <Pressable
-            onPress={() => setAdminControlsVisible(true)}
-            style={styles.adminNavBtn}
-            accessibilityRole="button"
-          >
-            <Ionicons name="shield-checkmark" size={13} color="#60A5FA" />
-            <Text style={styles.adminNavBtnText}>Admin Settings</Text>
-          </Pressable>
-        )}
-      </View>
+    <View style={styles.screen}>
+      <AppStickyHeader showBackButton includeTopInset={false} />
 
       <ScrollView
         showsVerticalScrollIndicator={false}
@@ -239,8 +220,24 @@ export function SportsScreen() {
       >
         {/* 1. Sports Header */}
         <View style={styles.titleSection}>
-          <Text style={styles.mainTitle}>Sports</Text>
-          <Text style={styles.mainSubtitle}>Play. Compete. Connect. ⚡</Text>
+          <View style={styles.titleRow}>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.mainTitle} accessibilityRole="header">
+                Sports
+              </Text>
+              <Text style={styles.mainSubtitle}>Play. Compete. Connect. ⚡</Text>
+            </View>
+            {isAdmin && (
+              <Pressable
+                onPress={() => setAdminControlsVisible(true)}
+                style={styles.adminNavBtn}
+                accessibilityRole="button"
+              >
+                <Ionicons name="shield-checkmark" size={13} color="#60A5FA" />
+                <Text style={styles.adminNavBtnText}>Admin Settings</Text>
+              </Pressable>
+            )}
+          </View>
         </View>
 
         {/* 2. Hero Banner */}
@@ -577,26 +574,11 @@ function createStyles(Colors: ColorTokens, isDark: boolean) {
       flex: 1,
       backgroundColor: 'transparent',
     },
-    topNav: {
-      height: 48,
+    titleRow: {
       flexDirection: 'row',
       alignItems: 'center',
-      paddingHorizontal: 16,
-    },
-    backBtn: {
-      width: 36,
-      height: 36,
-      borderRadius: 18,
-      alignItems: 'center',
-      justifyContent: 'center',
-      marginRight: 8,
-      backgroundColor: isDark ? 'rgba(255, 255, 255, 0.06)' : 'rgba(15, 23, 42, 0.05)',
-    },
-    topNavTitle: {
-      fontFamily: Typography.bold,
-      fontSize: 18,
-      fontWeight: '700',
-      color: Colors.text.primary,
+      justifyContent: 'space-between',
+      gap: 10,
     },
     adminNavBtn: {
       flexDirection: 'row',
@@ -617,6 +599,7 @@ function createStyles(Colors: ColorTokens, isDark: boolean) {
     },
     scrollBody: {
       paddingHorizontal: 16,
+      paddingTop: 8,
       paddingBottom: 110,
     },
     titleSection: {

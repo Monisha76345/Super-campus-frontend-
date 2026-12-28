@@ -21,6 +21,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { GlowBackground, PostVideoPlayer, ReportContentModal, useAppAlert } from '@/components/ui';
+import { AppStickyHeader } from '@/layouts';
 import type { ColorTokens } from '@/constants/colors';
 import { Typography } from '@/constants/fonts';
 import { useAuthSession, useAuthedImageSource } from '@/features/auth';
@@ -444,19 +445,12 @@ export function ChatDetailScreen({
       <StatusBar style={isDark ? 'light' : 'dark'} />
       <GlowBackground />
 
-      <View style={[styles.headerFixed, { paddingTop: insets.top }]}>
+      <AppStickyHeader showBackButton onBackPress={onBack} />
+
+      <View style={styles.headerFixed}>
         <View style={styles.header}>
           <BlurView intensity={blurIntensity} tint={scheme} style={StyleSheet.absoluteFill} />
           <View style={styles.headerFill} pointerEvents="none" />
-
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Back to messages"
-            onPress={onBack}
-            hitSlop={12}
-            style={styles.headerCircleBtn}>
-            <Ionicons name="arrow-back" size={22} color={glass.textPrimary} />
-          </Pressable>
 
           <Pressable
             accessibilityRole="button"
@@ -1095,6 +1089,7 @@ function createStyles(Colors: ColorTokens) {
     },
     headerFixed: {
       zIndex: 10,
+      paddingTop: 6,
       paddingBottom: 6,
     },
     messagesPane: {

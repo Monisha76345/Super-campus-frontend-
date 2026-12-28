@@ -1,5 +1,4 @@
 import { Ionicons } from '@expo/vector-icons';
-import { useRouter } from 'expo-router';
 import React, { useMemo, useState } from 'react';
 import {
   ActivityIndicator,
@@ -19,6 +18,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAppAlert } from '@/components/ui';
 import type { ColorTokens } from '@/constants/colors';
 import { Typography } from '@/constants/fonts';
+import { AppStickyHeader } from '@/layouts';
 import { errorMessage } from '@/lib/api/error-message';
 import { type FieldErrors, fieldErrors } from '@/lib/validation/field-errors';
 import { useAppTheme } from '@/theme/app-theme';
@@ -51,7 +51,6 @@ const MS_PER_HOUR = 60 * 60 * 1000;
 const ADMIN_FILTER_TABS: readonly AdminOutpassFilter[] = ['PENDING', 'APPROVED', 'REJECTED', 'ALL'];
 
 export function OutpassScreen() {
-  const router = useRouter();
   const insets = useSafeAreaInsets();
   const { user } = useAuthSession();
   const isAdmin = user?.role === 'warden' || user?.role === 'superadmin' || user?.role === 'admin';
@@ -302,39 +301,34 @@ export function OutpassScreen() {
   };
 
   return (
-    <View style={[styles.root, { paddingTop: insets.top }]}>
+    <View style={styles.root}>
+      <AppStickyHeader showBackButton includeTopInset={false} />
       <KeyboardAvoidingView
         behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
         style={styles.keyboardView}>
-        {/* Top App Bar */}
-        <View style={styles.header}>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Back"
-            onPress={() => router.back()}
-            hitSlop={12}
-            style={styles.headerBackBtn}>
-            <Ionicons name="arrow-back" size={24} color={Colors.text.primary} />
-          </Pressable>
-          <Text style={styles.headerTitle}>Hostel outpass</Text>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Refresh"
-            onPress={fetchRequests}
-            hitSlop={12}
-            style={styles.headerRefreshBtn}>
-            {refreshing ? (
-              <ActivityIndicator size="small" color={Colors.text.secondary} />
-            ) : (
-              <Ionicons name="refresh" size={22} color={Colors.text.primary} />
-            )}
-          </Pressable>
-        </View>
-
         <ScrollView
           showsVerticalScrollIndicator={false}
           contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + 40 }]}
           keyboardShouldPersistTaps="handled">
+          {/* Sub-header Bar */}
+          <View style={styles.header}>
+            <Text style={styles.headerTitle} accessibilityRole="header">
+              Hostel outpass
+            </Text>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Refresh"
+              onPress={fetchRequests}
+              hitSlop={12}
+              style={styles.headerRefreshBtn}>
+              {refreshing ? (
+                <ActivityIndicator size="small" color={Colors.text.secondary} />
+              ) : (
+                <Ionicons name="refresh" size={22} color={Colors.text.primary} />
+              )}
+            </Pressable>
+          </View>
+
           {/* If Warden (Admin): Show Approval Dashboard Banner */}
           {isAdmin ? (
             <View style={styles.adminBannerCard}>
@@ -1217,26 +1211,23 @@ function createStyles(Colors: ColorTokens, light: boolean) {
       alignItems: 'center',
       justifyContent: 'space-between',
       paddingHorizontal: 16,
-      paddingVertical: 14,
+      paddingVertical: 12,
+      marginHorizontal: -16,
+      marginBottom: 16,
       borderBottomWidth: 1,
       borderBottomColor: Colors.border.subtle,
-    },
-    headerBackBtn: {
-      padding: 4,
     },
     headerTitle: {
       fontFamily: Typography.bold,
       fontSize: 20,
       color: Colors.text.primary,
       flex: 1,
-      marginLeft: 16,
     },
     headerRefreshBtn: {
       padding: 4,
     },
     content: {
       paddingHorizontal: 16,
-      paddingTop: 16,
     },
     formCard: {
       backgroundColor: Colors.background.surface,

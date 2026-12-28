@@ -17,7 +17,6 @@ type ProfileHeroProps = {
   /** Handle (or email fallback) shown in the chip. */
   handleLabel: string;
   photoSource?: AuthedImageSource;
-  onNotifications: () => void;
   onAppearance: () => void;
   onChangePhoto: () => void;
   onEditProfile: () => void;
@@ -31,7 +30,6 @@ export function ProfileHero({
   meta,
   handleLabel,
   photoSource,
-  onNotifications,
   onAppearance,
   onChangePhoto,
   onEditProfile,
@@ -52,15 +50,6 @@ export function ProfileHero({
           </Text>
         </View>
         <View style={styles.topActions}>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Notifications"
-            hitSlop={6}
-            onPress={onNotifications}
-            style={({ pressed }) => [styles.actionButton, pressed && styles.pressed]}>
-            <Ionicons name="notifications-outline" size={19} color={glass.textPrimary} />
-            <View style={styles.notificationDot} />
-          </Pressable>
           <Pressable
             accessibilityRole="button"
             accessibilityLabel="Appearance"
@@ -187,15 +176,6 @@ function createStyles(colors: ColorTokens) {
       justifyContent: 'center',
       borderWidth: 1,
       borderColor: glass.borderSoft,
-    },
-    notificationDot: {
-      position: 'absolute',
-      top: 8,
-      right: 8,
-      width: 7,
-      height: 7,
-      borderRadius: 4,
-      backgroundColor: colors.accent.blue,
     },
     center: {
       alignItems: 'center',

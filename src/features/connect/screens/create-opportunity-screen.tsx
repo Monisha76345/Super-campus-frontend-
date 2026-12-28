@@ -12,7 +12,6 @@ import {
   TextInput,
   View,
 } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import type { ColorTokens } from '@/constants/colors';
 import { Typography } from '@/constants/fonts';
@@ -42,7 +41,6 @@ export function CreateOpportunityScreen({
   const { scheme, colors: Colors } = useAppTheme();
   const isDark = scheme === 'dark';
   const styles = createStyles(Colors, isDark);
-  const insets = useSafeAreaInsets();
   const { user } = useAuthSession();
 
   const isInternship = type === 'INTERNSHIP';
@@ -130,25 +128,19 @@ export function CreateOpportunityScreen({
 
   return (
     <KeyboardAvoidingView
-      style={[styles.container, { paddingTop: insets.top + 6 }]}
+      style={styles.container}
       behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
-      {/* 1. Header */}
-      <View style={styles.header}>
-        <Pressable
-          accessibilityRole="button"
-          onPress={onBack}
-          hitSlop={12}
-          style={styles.backBtn}>
-          <Text style={styles.backBtnText}>Back</Text>
-        </Pressable>
-        <Text style={styles.headerTitle}>{screenTitle}</Text>
-        <View style={{ width: 44 }} />
-      </View>
-
       <ScrollView
         contentContainerStyle={styles.scrollContent}
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}>
+        {/* Title Header */}
+        <View style={styles.header}>
+          <Text style={styles.headerTitle} accessibilityRole="header">
+            {screenTitle}
+          </Text>
+        </View>
+
         {/* Context Hint */}
         <Text style={styles.contextHint}>
           Visible to {campusName} campus members. Times use Asia/Kolkata.
@@ -316,19 +308,9 @@ function createStyles(Colors: ColorTokens, isDark: boolean) {
       backgroundColor: 'transparent',
     },
     header: {
-      height: 52,
+      height: 46,
       flexDirection: 'row',
       alignItems: 'center',
-      justifyContent: 'space-between',
-      paddingHorizontal: 16,
-    },
-    backBtn: {
-      padding: 6,
-    },
-    backBtnText: {
-      fontFamily: Typography.bold,
-      fontSize: 16,
-      color: isDark ? Colors.primary.cyan : Colors.primary.main,
     },
     headerTitle: {
       fontFamily: Typography.bold,

@@ -14,7 +14,6 @@ import {
   useWindowDimensions,
   View,
 } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useAppAlert } from '@/components/ui';
 import { type ColorTokens, withAlpha } from '@/constants/colors';
@@ -40,8 +39,6 @@ import { errorMessage } from '@/lib/api/error-message';
 import { useAppTheme } from '@/theme/app-theme';
 
 type ConnectHomeScreenProps = {
-  campusName: string;
-  onOpenNotifications: () => void;
   onSelectCategory: (tab: ConnectTab) => void;
   onOpenClubsFeed: () => void;
   onOpenEventsFeed: () => void;
@@ -118,8 +115,6 @@ const CATEGORY_CARDS: readonly CategoryCardConfig[] = [
 ];
 
 export function ConnectHomeScreen({
-  campusName,
-  onOpenNotifications,
   onSelectCategory,
   onOpenClubsFeed,
   onOpenEventsFeed,
@@ -128,7 +123,6 @@ export function ConnectHomeScreen({
   const { scheme, colors: Colors } = useAppTheme();
   const isDark = scheme === 'dark';
   const styles = useMemo(() => createStyles(Colors, isDark), [Colors, isDark]);
-  const insets = useSafeAreaInsets();
   const { showAlert } = useAppAlert();
   const { width: windowWidth } = useWindowDimensions();
   const cardWidth = Math.max(
@@ -174,36 +168,7 @@ export function ConnectHomeScreen({
 
   const listHeader = (
     <>
-      {/* 1. Top Bar matching Image 1: SuperCampus logo, campus pill, bell */}
-      <View style={styles.topBar}>
-        <View style={styles.brandRow}>
-          <Ionicons name="school" size={26} color={Colors.primary.cyan} />
-          <Text style={styles.brandText}>SuperCampus</Text>
-        </View>
-
-        <View style={styles.topRightRow}>
-          <View style={styles.campusPill}>
-            <Ionicons
-              name="location-sharp"
-              size={13}
-              color={isDark ? Colors.primary.cyan : Colors.primary.main}
-              style={{ marginRight: 4 }}
-            />
-            <Text style={styles.campusPillText}>{campusName} campus</Text>
-          </View>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Notifications"
-            onPress={onOpenNotifications}
-            hitSlop={8}
-            style={styles.bellBtn}>
-            <Ionicons name="notifications-outline" size={22} color={Colors.text.primary} />
-            {incomingRequests.length > 0 && <View style={styles.bellBadgeDot} />}
-          </Pressable>
-        </View>
-      </View>
-
-      {/* 2. Title Section: "Connect / People. Community. Possibilities." + Refresh */}
+      {/* 1. Title Section: "Connect / People. Community. Possibilities." + Refresh */}
       <View style={styles.titleSection}>
         <View style={{ flex: 1 }}>
           <Text style={styles.mainTitle}>Connect</Text>
@@ -358,21 +323,21 @@ export function ConnectHomeScreen({
         <View style={styles.searchBar}>
           <Ionicons
             name="search"
-            size={20}
-            color={Colors.text.secondary}
+            size={18}
+            color={Colors.campusGlass.textMuted}
             style={{ marginRight: 10 }}
           />
           <TextInput
             value={searchQuery}
             onChangeText={setSearchQuery}
             placeholder={searchPlaceholder}
-            placeholderTextColor={Colors.text.secondary}
+            placeholderTextColor={Colors.campusGlass.textMuted}
             autoCorrect={false}
             style={styles.searchInput}
           />
           {searchQuery ? (
             <Pressable onPress={() => setSearchQuery('')} hitSlop={8}>
-              <Ionicons name="close-circle" size={18} color={Colors.text.secondary} />
+              <Ionicons name="close-circle" size={18} color={Colors.campusGlass.textSecondary} />
             </Pressable>
           ) : null}
         </View>
@@ -391,9 +356,10 @@ export function ConnectHomeScreen({
                 accessibilityRole="button"
                 accessibilityState={{ selected: isActive }}
                 onPress={() => setSelectedRole(role)}
-                style={[
+                style={({ pressed }) => [
                   styles.roleChip,
                   isActive ? styles.roleChipActive : styles.roleChipInactive,
+                  pressed && styles.btnPressed,
                 ]}>
                 <Ionicons
                   name={
@@ -405,8 +371,8 @@ export function ConnectHomeScreen({
                           ? 'person-circle'
                           : 'person-add'
                   }
-                  size={16}
-                  color={isActive ? Colors.text.onBrand : Colors.text.secondary}
+                  size={15}
+                  color={isActive ? Colors.campusGlass.chipActiveText : Colors.campusGlass.textSecondary}
                   style={{ marginRight: 6 }}
                 />
                 <Text
@@ -496,11 +462,13 @@ export function ConnectHomeScreen({
             {/* 2. My Connections Section */}
             <View style={styles.resultsHeader}>
               <Text style={styles.resultsTitle}>My Connections</Text>
-              <Text style={styles.resultsCount}>
-                {directory.isLoading
-                  ? 'Loading...'
-                  : `${people.length} ${people.length === 1 ? 'connection' : 'connections'}`}
-              </Text>
+              <View style={styles.resultsCountPill}>
+                <Text style={styles.resultsCount}>
+                  {directory.isLoading
+                    ? 'Loading...'
+                    : `${people.length} ${people.length === 1 ? 'connection' : 'connections'}`}
+                </Text>
+              </View>
             </View>
 
           </>
@@ -520,9 +488,10 @@ export function ConnectHomeScreen({
                     accessibilityRole="button"
                     accessibilityState={{ selected: isActive }}
                     onPress={() => setSelectedBatch(batch)}
-                    style={[
+                    style={({ pressed }) => [
                       styles.batchChip,
                       isActive ? styles.batchChipActive : styles.batchChipInactive,
+                      pressed && styles.btnPressed,
                     ]}>
                     <Text
                       style={[
@@ -539,11 +508,13 @@ export function ConnectHomeScreen({
             {/* Results Header */}
             <View style={styles.resultsHeader}>
               <Text style={styles.resultsTitle}>Discover {selectedRole.toLowerCase()}</Text>
-              <Text style={styles.resultsCount}>
-                {directory.isLoading
-                  ? 'Searching...'
-                  : `${people.length} ${people.length === 1 ? 'person' : 'people'}`}
-              </Text>
+              <View style={styles.resultsCountPill}>
+                <Text style={styles.resultsCount}>
+                  {directory.isLoading
+                    ? 'Searching...'
+                    : `${people.length} ${people.length === 1 ? 'person' : 'people'}`}
+                </Text>
+              </View>
             </View>
 
           </>
@@ -587,14 +558,12 @@ export function ConnectHomeScreen({
   );
 
   return (
-    <View style={[styles.container, { paddingTop: insets.top + 6 }]}>
+    <View style={styles.container}>
       <FlatList
         data={people}
         keyExtractor={(member) => member.userId}
-        numColumns={GRID_COLUMNS}
-        columnWrapperStyle={styles.gridRow}
         renderItem={({ item }) => (
-          <MemberCard member={item} onViewProfile={onViewMemberProfile} style={{ width: cardWidth }} />
+          <MemberCard member={item} onViewProfile={onViewMemberProfile} />
         )}
         ListHeaderComponent={listHeader}
         ListEmptyComponent={listEmpty}
@@ -618,11 +587,8 @@ export function ConnectHomeScreen({
 }
 
 function createStyles(Colors: ColorTokens, isDark: boolean) {
+  const glass = Colors.campusGlass;
   return StyleSheet.create({
-    gridRow: {
-      gap: GRID_GAP,
-      marginBottom: GRID_GAP,
-    },
     emptyIcon: {
       marginBottom: 10,
     },
@@ -639,63 +605,11 @@ function createStyles(Colors: ColorTokens, isDark: boolean) {
     },
     contentContainer: {
       paddingHorizontal: 16,
+      paddingTop: 6,
       paddingBottom: 180, // Generous padding so content sits above floating bottom navigation bar
     },
 
-    // 1. Top Bar
-    topBar: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      justifyContent: 'space-between',
-      paddingVertical: 10,
-      marginBottom: 6,
-    },
-    brandRow: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: 8,
-    },
-    brandText: {
-      fontFamily: Typography.bold,
-      fontSize: 22,
-      fontWeight: '800',
-      color: Colors.text.primary,
-    },
-    topRightRow: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: 10,
-    },
-    campusPill: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      backgroundColor: isDark ? 'rgba(79, 70, 229, 0.16)' : 'rgba(49, 52, 145, 0.08)',
-      paddingHorizontal: 10,
-      paddingVertical: 5,
-      borderRadius: 16,
-      borderWidth: 1,
-      borderColor: isDark ? 'rgba(99, 102, 241, 0.28)' : 'rgba(49, 52, 145, 0.2)',
-    },
-    campusPillText: {
-      fontFamily: Typography.medium,
-      fontSize: 12,
-      color: isDark ? Colors.primary.cyan : Colors.primary.main,
-    },
-    bellBtn: {
-      padding: 4,
-      position: 'relative',
-    },
-    bellBadgeDot: {
-      position: 'absolute',
-      top: 3,
-      right: 3,
-      width: 8,
-      height: 8,
-      borderRadius: 4,
-      backgroundColor: '#EF4444',
-    },
-
-    // 2. Title Section
+    // Title Section
     titleSection: {
       flexDirection: 'row',
       alignItems: 'center',
@@ -951,54 +865,55 @@ function createStyles(Colors: ColorTokens, isDark: boolean) {
 
     // 7. Directory Container
     directoryContainer: {
-      marginTop: 12,
+      marginTop: 14,
     },
     searchBar: {
       flexDirection: 'row',
       alignItems: 'center',
-      backgroundColor: Colors.background.input,
-      borderRadius: 18,
-      borderWidth: 1.2,
-      borderColor: Colors.border.card,
-      paddingHorizontal: 16,
-      height: 52,
-      marginBottom: 14,
+      backgroundColor: glass.inputFill,
+      borderRadius: 16,
+      borderWidth: 1,
+      borderColor: glass.cardBorder,
+      paddingHorizontal: 14,
+      height: 46,
+      marginBottom: 12,
     },
     searchInput: {
       flex: 1,
       fontFamily: Typography.regular,
-      fontSize: 15,
-      color: Colors.text.primary,
+      fontSize: 14.5,
+      color: glass.textPrimary,
     },
     chipsRow: {
-      gap: 10,
-      paddingBottom: 6,
+      gap: 8,
+      paddingBottom: 4,
     },
     roleChip: {
       flexDirection: 'row',
       alignItems: 'center',
-      paddingHorizontal: 16,
-      paddingVertical: 10,
-      borderRadius: 22,
+      paddingHorizontal: 14,
+      paddingVertical: 8,
+      borderRadius: 18,
       borderWidth: 1,
     },
     roleChipActive: {
-      backgroundColor: Colors.primary.main,
-      borderColor: isDark ? 'rgba(129, 140, 248, 0.4)' : Colors.primary.light,
+      backgroundColor: glass.chipActiveFill,
+      borderColor: glass.chipActiveBorder,
     },
     roleChipInactive: {
-      backgroundColor: Colors.background.surface,
-      borderColor: Colors.border.subtle,
+      backgroundColor: glass.chipFill,
+      borderColor: glass.borderSoft,
     },
     roleChipText: {
-      fontFamily: Typography.bold,
-      fontSize: 13.5,
+      fontFamily: Typography.semiBold,
+      fontSize: 13,
     },
     roleChipTextActive: {
-      color: Colors.text.onBrand,
+      fontFamily: Typography.bold,
+      color: glass.chipActiveText,
     },
     roleChipTextInactive: {
-      color: Colors.text.secondary,
+      color: glass.textSecondary,
     },
     chipBadge: {
       backgroundColor: '#EF4444',
@@ -1014,52 +929,65 @@ function createStyles(Colors: ColorTokens, isDark: boolean) {
     },
 
     batchLabel: {
-      fontFamily: Typography.bold,
-      fontSize: 14.5,
-      color: Colors.text.primary,
-      marginTop: 16,
-      marginBottom: 10,
+      fontFamily: Typography.semiBold,
+      fontSize: 12.5,
+      color: glass.textMuted,
+      letterSpacing: 0.3,
+      marginTop: 14,
+      marginBottom: 8,
     },
     batchChip: {
-      paddingHorizontal: 18,
-      paddingVertical: 9,
-      borderRadius: 20,
+      paddingHorizontal: 14,
+      paddingVertical: 7,
+      borderRadius: 16,
       borderWidth: 1,
     },
     batchChipActive: {
-      backgroundColor: Colors.primary.main,
-      borderColor: isDark ? 'rgba(129, 140, 248, 0.4)' : Colors.primary.light,
+      backgroundColor: glass.chipActiveFill,
+      borderColor: glass.chipActiveBorder,
     },
     batchChipInactive: {
-      backgroundColor: Colors.background.surface,
-      borderColor: Colors.border.subtle,
+      backgroundColor: glass.chipFill,
+      borderColor: glass.borderSoft,
     },
     batchChipText: {
       fontFamily: Typography.medium,
-      fontSize: 13.5,
+      fontSize: 12.5,
     },
     batchChipTextActive: {
-      color: Colors.text.onBrand,
+      fontFamily: Typography.bold,
+      color: glass.chipActiveText,
     },
     batchChipTextInactive: {
-      color: Colors.text.secondary,
+      color: glass.textSecondary,
     },
 
     resultsHeader: {
-      marginTop: 20,
-      marginBottom: 14,
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      marginTop: 18,
+      marginBottom: 12,
+      gap: 10,
     },
     resultsTitle: {
       fontFamily: Typography.bold,
-      fontSize: 22,
-      fontWeight: '800',
-      color: Colors.text.primary,
+      fontSize: 20,
+      color: glass.textPrimary,
+      letterSpacing: -0.2,
+    },
+    resultsCountPill: {
+      paddingHorizontal: 10,
+      paddingVertical: 4,
+      borderRadius: 999,
+      backgroundColor: glass.pillFill,
+      borderWidth: 1,
+      borderColor: glass.pillBorder,
     },
     resultsCount: {
-      fontFamily: Typography.regular,
-      fontSize: 13.5,
-      color: Colors.text.secondary,
-      marginTop: 3,
+      fontFamily: Typography.semiBold,
+      fontSize: 11.5,
+      color: glass.pillText,
     },
 
 

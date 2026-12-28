@@ -1,5 +1,5 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { BackHandler, View } from 'react-native';
 
 import { useAuthSession } from '@/features/auth';
@@ -19,7 +19,7 @@ import type {
     OpportunityType,
 } from '@/features/connect/types/connect.types';
 import { GlowBackground } from '@/components/ui';
-import { AppBottomTabs } from '@/layouts';
+import { AppBottomTabs, AppStickyHeader } from '@/layouts';
 import { openTab } from '@/lib/navigation/app-navigation';
 import { GlassColorScope, useAppTheme } from '@/theme/app-theme';
 
@@ -54,28 +54,32 @@ export function ConnectHubScreen() {
     setMode(nextMode);
   };
 
+  const handleSubViewBack = useCallback(() => {
+    if (mode === 'feed' || mode === 'directory') {
+      setMode('hub');
+    } else if (mode === 'create_event') {
+      setSelectedFeedTab('events');
+      setMode('feed');
+    } else if (mode === 'create_club') {
+      setSelectedFeedTab('clubs');
+      setMode('feed');
+    } else if (mode === 'create_opportunity') {
+      setSelectedFeedTab(opportunityTab(opportunityType));
+      setMode('feed');
+    } else if (mode === 'member_profile') {
+      setMode(previousMode);
+    }
+  }, [mode, opportunityType, previousMode]);
+
   // Android hardware back returns to the Connect hub/previous sub-view instead of jumping straight to Home.
   useEffect(() => {
     if (mode === 'hub') return;
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
-      if (mode === 'feed' || mode === 'directory') {
-        setMode('hub');
-      } else if (mode === 'create_event') {
-        setSelectedFeedTab('events');
-        setMode('feed');
-      } else if (mode === 'create_club') {
-        setSelectedFeedTab('clubs');
-        setMode('feed');
-      } else if (mode === 'create_opportunity') {
-        setSelectedFeedTab(opportunityTab(opportunityType));
-        setMode('feed');
-      } else if (mode === 'member_profile') {
-        setMode(previousMode);
-      }
+      handleSubViewBack();
       return true;
     });
     return () => sub.remove();
-  }, [mode, opportunityType, previousMode]);
+  }, [mode, handleSubViewBack]);
 
   const handleOpenCreateOpportunity = (type: OpportunityType) => {
     setOpportunityType(type);
@@ -94,10 +98,13 @@ export function ConnectHubScreen() {
     <View style={{ flex: 1, backgroundColor: Colors.background.canvas }}>
       <GlowBackground />
       <GlassColorScope>
+        <AppStickyHeader
+          showBackButton={mode !== 'hub'}
+          onBackPress={handleSubViewBack}
+        />
+
         {mode === 'hub' && (
           <ConnectHomeScreen
-            campusName={campusName}
-            onOpenNotifications={() => router.push('/notifications')}
             onSelectCategory={(tab) => transitionTo('feed', tab)}
             onOpenClubsFeed={() => transitionTo('feed', 'clubs')}
             onOpenEventsFeed={() => transitionTo('feed', 'events')}

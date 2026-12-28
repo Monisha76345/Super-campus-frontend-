@@ -1,12 +1,12 @@
-import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import { ReactElement, ReactNode, useMemo } from 'react';
-import { Pressable, RefreshControlProps, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { RefreshControlProps, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { ColorTokens } from '@/constants/colors';
 import { useColors } from '@/theme/app-theme';
 import { Typography } from '@/constants/fonts';
 import { AppBottomTabs } from '@/layouts/app-bottom-tabs';
+import { AppStickyHeader } from '@/layouts/app-sticky-header';
 import type { TabKey } from '@/types/navigation.types';
 
 import { openTab } from '@/lib/navigation/app-navigation';
@@ -26,20 +26,12 @@ export function CampusScreen({ title, subtitle, activeTab, children, refreshCont
 
   return (
     <View style={styles.root}>
+      <AppStickyHeader showBackButton includeTopInset={false} />
       <ScrollView
         showsVerticalScrollIndicator={false}
         contentContainerStyle={styles.content}
         refreshControl={refreshControl}
         keyboardShouldPersistTaps="handled">
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Back to home"
-          onPress={() => router.replace('/home')}
-          hitSlop={8}
-          style={styles.back}>
-          <Ionicons name="chevron-back" size={18} color={Colors.text.accent} />
-          <Text style={styles.backText}>Home</Text>
-        </Pressable>
         <Text style={styles.title} accessibilityRole="header">
           {title}
         </Text>
@@ -63,20 +55,8 @@ function createStyles(Colors: ColorTokens) {
   },
   content: {
     paddingHorizontal: 18,
-    paddingTop: 8,
+    paddingTop: 14,
     paddingBottom: 128,
-  },
-  back: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    alignSelf: 'flex-start',
-    marginBottom: 12,
-    gap: 2,
-  },
-  backText: {
-    fontFamily: Typography.semiBold,
-    color: Colors.text.accent,
-    fontSize: 14,
   },
   title: {
     fontFamily: Typography.bold,

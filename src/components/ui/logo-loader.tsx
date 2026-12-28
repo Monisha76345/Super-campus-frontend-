@@ -14,20 +14,18 @@ import {
 import { Typography } from '@/constants/fonts';
 
 const LOGO_SOURCE = require('@/assets/images/nmit-logo-transparent.png');
+const SUPERCAMPUS_LOGO_SOURCE = require('@/assets/images/supercampus-logo.png');
 
 export type AppLogoProps = {
   size?: number;
   style?: StyleProp<ViewStyle>;
 };
 
-export function AppLogo({ size = 36, style }: AppLogoProps) {
-  const width = size;
-  const height = size * (432 / 371);
-
+export function AppLogo({ size = 32, style }: AppLogoProps) {
   return (
-    <View style={[{ width, height, justifyContent: 'center', alignItems: 'center' }, style]}>
+    <View style={[{ width: size, height: size, justifyContent: 'center', alignItems: 'center' }, style]}>
       <Image
-        source={LOGO_SOURCE}
+        source={SUPERCAMPUS_LOGO_SOURCE}
         style={{ width: '100%', height: '100%' }}
         resizeMode="contain"
       />

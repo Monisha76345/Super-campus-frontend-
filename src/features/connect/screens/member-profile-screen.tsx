@@ -2,7 +2,6 @@ import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import { useMemo, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useAppAlert } from '@/components/ui';
 import type { ColorTokens } from '@/constants/colors';
@@ -27,9 +26,8 @@ type MemberProfileScreenProps = {
   }) => void;
 };
 
-export function MemberProfileScreen({ member: initialMember, onBack, onStartChat }: MemberProfileScreenProps) {
+export function MemberProfileScreen({ member: initialMember, onStartChat }: MemberProfileScreenProps) {
   const router = useRouter();
-  const insets = useSafeAreaInsets();
   const { scheme, colors: Colors } = useAppTheme();
   const isDark = scheme === 'dark';
   const styles = useMemo(() => createStyles(Colors, isDark), [Colors, isDark]);
@@ -107,41 +105,33 @@ export function MemberProfileScreen({ member: initialMember, onBack, onStartChat
   }, [member.handle, member.email, member.usn, member.fullName]);
 
   return (
-    <View style={[styles.root, { paddingTop: insets.top }]}>
-      {/* Top Header */}
-      <View style={styles.headerBar}>
-        <Pressable
-          onPress={onBack}
-          hitSlop={12}
-          style={({ pressed }) => [styles.headerBtn, pressed && styles.pressed]}
-          accessibilityLabel="Back"
-          accessibilityRole="button"
-        >
-          <Ionicons name="arrow-back" size={24} color={Colors.text.primary} />
-        </Pressable>
-
-        <Text style={styles.headerTitle}>Member profile</Text>
-
-        <Pressable
-          onPress={loadDynamicProfile}
-          hitSlop={12}
-          disabled={refreshing}
-          style={({ pressed }) => [styles.headerBtn, pressed && styles.pressed]}
-          accessibilityLabel="Refresh profile"
-          accessibilityRole="button"
-        >
-          {refreshing ? (
-            <ActivityIndicator size="small" color={Colors.primary.accent} />
-          ) : (
-            <Ionicons name="refresh-outline" size={23} color={Colors.text.primary} />
-          )}
-        </Pressable>
-      </View>
-
+    <View style={styles.root}>
       <ScrollView
         showsVerticalScrollIndicator={false}
         contentContainerStyle={styles.scrollContent}
       >
+        {/* Top Header */}
+        <View style={styles.headerBar}>
+          <Text style={styles.headerTitle} accessibilityRole="header">
+            Member profile
+          </Text>
+
+          <Pressable
+            onPress={loadDynamicProfile}
+            hitSlop={12}
+            disabled={refreshing}
+            style={({ pressed }) => [styles.headerBtn, pressed && styles.pressed]}
+            accessibilityLabel="Refresh profile"
+            accessibilityRole="button"
+          >
+            {refreshing ? (
+              <ActivityIndicator size="small" color={Colors.primary.accent} />
+            ) : (
+              <Ionicons name="refresh-outline" size={23} color={Colors.text.primary} />
+            )}
+          </Pressable>
+        </View>
+
         {/* 1. Hero Profile Card */}
         <View style={styles.heroCard}>
           <View style={styles.avatarCircle}>
@@ -301,8 +291,8 @@ function createStyles(Colors: ColorTokens, isDark: boolean) {
       flexDirection: 'row',
       alignItems: 'center',
       justifyContent: 'space-between',
-      paddingHorizontal: 16,
-      paddingVertical: 12,
+      paddingVertical: 10,
+      marginBottom: 4,
     },
     headerBtn: {
       width: 40,

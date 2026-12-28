@@ -47,13 +47,11 @@ import {
   withStoryLiked,
   withStoryViewed,
 } from '@/features/community/utils/story-utils';
-import { AppBottomTabs } from '@/layouts';
+import { AppBottomTabs, AppStickyHeader } from '@/layouts';
 import { errorMessage } from '@/lib/api/error-message';
 import { openTab } from '@/lib/navigation/app-navigation';
 import { firstIssueMessage } from '@/lib/validation/field-errors';
 import { useAppTheme } from '@/theme/app-theme';
-
-const DEFAULT_CAMPUS_NAME = 'NMIT Campus';
 
 export function DiscoverFeedScreen() {
   const router = useRouter();
@@ -69,7 +67,6 @@ export function DiscoverFeedScreen() {
   const listBottomPadding = fabBottom + FEED_GLASS.listFabClearance;
 
   const { user } = useAuthSession();
-  const campusName = user?.campusName || DEFAULT_CAMPUS_NAME;
 
   const [selectedFilter, setSelectedFilter] = useState<FeedFilter>('campus');
   const feed = useCommunityFeed(selectedFilter);
@@ -294,14 +291,7 @@ export function DiscoverFeedScreen() {
         pointerEvents="none"
       />
 
-      <FeedHeader
-        campusName={campusName}
-        isRefreshing={refreshing}
-        onRefresh={onRefresh}
-        onProfilePress={() => router.push('/profile')}
-        onNotificationPress={() => router.push('/notifications')}
-        onConnectPress={() => router.push('/connect')}
-      />
+      <AppStickyHeader onNotificationPress={() => router.push('/notifications')} />
 
       <View style={styles.sheet}>
         <FlatList
@@ -349,7 +339,13 @@ export function DiscoverFeedScreen() {
           }
           ListHeaderComponent={
             <>
-          <StoriesRow
+              <FeedHeader
+                isRefreshing={refreshing}
+                onRefresh={onRefresh}
+                onConnectPress={() => router.push('/connect')}
+              />
+
+              <StoriesRow
             groups={storyGroups}
             userInitial={userInitial.toUpperCase()}
             onOpenGroup={handleOpenStoryGroup}
@@ -541,7 +537,7 @@ function createStyles(Colors: ColorTokens) {
       marginHorizontal: GlassSheetLayout.screenInset,
     },
     scrollContent: {
-      paddingTop: GlassSheetLayout.paddingTop,
+      paddingTop: 4,
     },
     shareBarCard: {
       flexDirection: 'row',

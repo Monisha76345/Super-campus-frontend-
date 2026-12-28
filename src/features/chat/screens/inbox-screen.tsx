@@ -1,7 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import { BlurView } from 'expo-blur';
 import { Image } from 'expo-image';
-import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useLocalSearchParams, usePathname, useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useMemo, useState } from 'react';
 import {
@@ -32,7 +32,7 @@ import { inboxRouteParamsSchema } from '@/features/chat/schemas/chat.schema';
 import { ChatDetailScreen } from '@/features/chat/screens/chat-detail-screen';
 import type { ChatThread, ParticipantSummary, SearchUser } from '@/features/chat/types/chat.types';
 import { glassBlurIntensity } from '@/features/chat/utils/glass-blur';
-import { AppBottomTabs } from '@/layouts';
+import { AppBottomTabs, AppStickyHeader } from '@/layouts';
 import { errorMessage } from '@/lib/api/error-message';
 import { profilePhotoUri } from '@/lib/api/media-upload';
 import { openTab } from '@/lib/navigation/app-navigation';
@@ -40,6 +40,7 @@ import { useAppTheme } from '@/theme/app-theme';
 
 export function InboxScreen() {
   const router = useRouter();
+  const pathname = usePathname();
   const rawParams = useLocalSearchParams();
   const parsedParams = inboxRouteParamsSchema.safeParse(rawParams);
   const params = parsedParams.success ? parsedParams.data : {};
@@ -62,7 +63,7 @@ export function InboxScreen() {
   const suggestionsResource = useSuggestedUsers();
   const chatActions = useChatActions();
   const threads = useMemo(() => threadsResource.data ?? [], [threadsResource.data]);
-  const suggestedUsers = suggestionsResource.data ?? [];
+  const suggestedUsers = useMemo(() => suggestionsResource.data ?? [], [suggestionsResource.data]);
   const loading = threadsResource.isLoading;
   const refreshing = threadsResource.isRefreshing;
   const startDirect = chatActions.startDirect.mutate;
@@ -136,6 +137,24 @@ export function InboxScreen() {
       (t) => t.type === 'GROUP' || (t.lastMessageText && t.lastMessageText.trim().length > 0),
     );
   }, [threads]);
+
+  type InboxListRow =
+    | { kind: 'thread'; item: ChatThread }
+    | { kind: 'user'; item: SearchUser };
+
+  const isSearching = searchQuery.trim().length > 0;
+  const rows: InboxListRow[] = useMemo(() => {
+    if (isSearching) {
+      return searching ? [] : searchResults.map((item) => ({ kind: 'user', item }));
+    }
+    if (loading) {
+      return [];
+    }
+    if (activeThreads.length === 0) {
+      return suggestedUsers.map((item) => ({ kind: 'user', item }));
+    }
+    return activeThreads.map((item) => ({ kind: 'thread', item }));
+  }, [isSearching, searching, searchResults, loading, activeThreads, suggestedUsers]);
 
   const handleStartChatWithUser = async (targetUser: SearchUser) => {
     setStartingChatUserId(targetUser.userId);
@@ -284,6 +303,103 @@ export function InboxScreen() {
     );
   };
 
+  const listHeader = (
+    <>
+      <View style={styles.header}>
+        <View style={styles.headerTextBlock}>
+          <Text style={styles.headerTitle} accessibilityRole="header">
+            Messages
+          </Text>
+          <Text style={styles.headerSubtitle} numberOfLines={1}>
+            Chat with campus members
+          </Text>
+        </View>
+        <View style={styles.headerRightActions}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Create new group"
+            onPress={() => setCreateGroupModalVisible(true)}
+            hitSlop={12}
+            style={({ pressed }) => [styles.headerCircleBtn, pressed && styles.pressedOpacity]}>
+            <Ionicons name="people" size={20} color={glass.textPrimary} />
+          </Pressable>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Refresh messages"
+            onPress={() => void loadThreadsAndSuggestions()}
+            hitSlop={12}
+            style={({ pressed }) => [styles.headerCircleBtn, pressed && styles.pressedOpacity]}>
+            <Ionicons name="refresh" size={20} color={glass.textPrimary} />
+          </Pressable>
+        </View>
+      </View>
+
+      <View style={styles.searchBarWrapper}>
+        <View style={styles.searchBar}>
+          <BlurView
+            intensity={glassBlurIntensity(INBOX_GLASS.searchBlurRatio)}
+            tint={scheme}
+            style={StyleSheet.absoluteFill}
+          />
+          <View style={styles.searchBarFill} pointerEvents="none" />
+          <Ionicons name="search" size={19} color={glass.textMuted} style={styles.searchIcon} />
+          <TextInput
+            value={searchQuery}
+            onChangeText={setSearchQuery}
+            placeholder="Search by Name or USN to chat..."
+            placeholderTextColor={glass.textMuted}
+            autoCorrect={false}
+            style={styles.searchInput}
+          />
+          {searchQuery ? (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Clear search"
+              onPress={() => setSearchQuery('')}
+              hitSlop={8}>
+              <Ionicons name="close-circle" size={18} color={glass.textSecondary} />
+            </Pressable>
+          ) : null}
+        </View>
+      </View>
+
+      {isSearching ? (
+        <Text style={styles.sectionHeaderLabel}>
+          {searching ? 'Searching campus members...' : `Campus members (${searchResults.length})`}
+        </Text>
+      ) : !loading && activeThreads.length === 0 ? (
+        <>
+          <View style={styles.emptyHeaderBox}>
+            <Ionicons name="chatbubbles-outline" size={48} color={glass.textMuted} style={styles.emptyIcon} />
+            <Text style={styles.emptyTitle}>No messages yet</Text>
+            <Text style={styles.emptySubtitle}>
+              Tap any campus member below or search above by Name or USN to start chatting!
+            </Text>
+          </View>
+          {suggestedUsers.length > 0 ? (
+            <Text style={styles.sectionHeaderLabel}>Campus members ({suggestedUsers.length})</Text>
+          ) : null}
+        </>
+      ) : null}
+    </>
+  );
+
+  const listEmpty = isSearching ? (
+    searching ? (
+      <View style={styles.centerBox}>
+        <ActivityIndicator size="small" color={glass.accent} />
+      </View>
+    ) : (
+      <View style={styles.centerBox}>
+        <Text style={styles.emptyText}>No student or staff found for “{searchQuery}”.</Text>
+      </View>
+    )
+  ) : loading ? (
+    <View style={styles.centerBox}>
+      <ActivityIndicator size="large" color={glass.accent} />
+    </View>
+  ) : undefined;
+
   const listRefreshControl = (
     <RefreshControl
       refreshing={refreshing}
@@ -300,127 +416,23 @@ export function InboxScreen() {
       {/* Atmospheric navy → cobalt background */}
       <GlowBackground />
 
-      <View style={[styles.content, { paddingTop: insets.top }]}>
-        <View style={styles.header}>
-          <View style={styles.headerTextBlock}>
-            <Text style={styles.headerTitle} accessibilityRole="header">
-              Messages
-            </Text>
-            <Text style={styles.headerSubtitle} numberOfLines={1}>
-              Chat with campus members
-            </Text>
-          </View>
-          <View style={styles.headerRightActions}>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Create new group"
-              onPress={() => setCreateGroupModalVisible(true)}
-              hitSlop={12}
-              style={({ pressed }) => [styles.headerCircleBtn, pressed && styles.pressedOpacity]}>
-              <Ionicons name="people" size={20} color={glass.textPrimary} />
-            </Pressable>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Refresh messages"
-              onPress={() => void loadThreadsAndSuggestions()}
-              hitSlop={12}
-              style={({ pressed }) => [styles.headerCircleBtn, pressed && styles.pressedOpacity]}>
-              <Ionicons name="refresh" size={20} color={glass.textPrimary} />
-            </Pressable>
-          </View>
-        </View>
+      <AppStickyHeader showBackButton={pathname === '/messages'} />
 
-        {/* Search bar and chat list sit directly on the screen background above the tab bar */}
-        <View style={[styles.glassSheet, { marginBottom: glassSheetBottom }]}>
-          <View style={styles.searchBarWrapper}>
-            <View style={styles.searchBar}>
-              <BlurView
-                intensity={glassBlurIntensity(INBOX_GLASS.searchBlurRatio)}
-                tint={scheme}
-                style={StyleSheet.absoluteFill}
-              />
-              <View style={styles.searchBarFill} pointerEvents="none" />
-              <Ionicons name="search" size={19} color={glass.textMuted} style={styles.searchIcon} />
-              <TextInput
-                value={searchQuery}
-                onChangeText={setSearchQuery}
-                placeholder="Search by Name or USN to chat..."
-                placeholderTextColor={glass.textMuted}
-                autoCorrect={false}
-                style={styles.searchInput}
-              />
-              {searchQuery ? (
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel="Clear search"
-                  onPress={() => setSearchQuery('')}
-                  hitSlop={8}>
-                  <Ionicons name="close-circle" size={18} color={glass.textSecondary} />
-                </Pressable>
-              ) : null}
-            </View>
-          </View>
-
-          {searchQuery.trim().length > 0 ? (
-            <View style={styles.searchSection}>
-              <Text style={styles.sectionHeaderLabel}>
-                {searching ? 'Searching campus members...' : `Campus members (${searchResults.length})`}
-              </Text>
-              {searching ? (
-                <View style={styles.centerBox}>
-                  <ActivityIndicator size="small" color={glass.accent} />
-                </View>
-              ) : searchResults.length === 0 ? (
-                <View style={styles.centerBox}>
-                  <Text style={styles.emptyText}>No student or staff found for “{searchQuery}”.</Text>
-                </View>
-              ) : (
-                <FlatList
-                  data={searchResults}
-                  keyExtractor={(item) => item.userId}
-                  renderItem={renderSearchResultItem}
-                  contentContainerStyle={styles.listContent}
-                  keyboardShouldPersistTaps="handled"
-                />
-              )}
-            </View>
-          ) : loading ? (
-            <View style={styles.centerBox}>
-              <ActivityIndicator size="large" color={glass.accent} />
-            </View>
-          ) : activeThreads.length === 0 ? (
-            <View style={styles.searchSection}>
-              <View style={styles.emptyHeaderBox}>
-                <Ionicons name="chatbubbles-outline" size={48} color={glass.textMuted} style={styles.emptyIcon} />
-                <Text style={styles.emptyTitle}>No messages yet</Text>
-                <Text style={styles.emptySubtitle}>
-                  Tap any campus member below or search above by Name or USN to start chatting!
-                </Text>
-              </View>
-              {suggestedUsers.length > 0 ? (
-                <>
-                  <Text style={styles.sectionHeaderLabel}>Campus members ({suggestedUsers.length})</Text>
-                  <FlatList
-                    data={suggestedUsers}
-                    keyExtractor={(item) => item.userId}
-                    renderItem={renderSearchResultItem}
-                    contentContainerStyle={styles.listContent}
-                    refreshControl={listRefreshControl}
-                  />
-                </>
-              ) : null}
-            </View>
-          ) : (
-            <FlatList
-              data={activeThreads}
-              keyExtractor={(item) => item.id}
-              renderItem={renderThreadCard}
-              contentContainerStyle={styles.listContent}
-              refreshControl={listRefreshControl}
-            />
-          )}
-        </View>
-      </View>
+      <FlatList
+        data={rows}
+        keyExtractor={(row) => (row.kind === 'thread' ? `thread-${row.item.id}` : `user-${row.item.userId}`)}
+        renderItem={({ item: row }) =>
+          row.kind === 'thread'
+            ? renderThreadCard({ item: row.item })
+            : renderSearchResultItem({ item: row.item })
+        }
+        ListHeaderComponent={listHeader}
+        ListEmptyComponent={listEmpty}
+        contentContainerStyle={[styles.listContent, { paddingBottom: glassSheetBottom }]}
+        showsVerticalScrollIndicator={false}
+        keyboardShouldPersistTaps="handled"
+        refreshControl={listRefreshControl}
+      />
 
       {session && createGroupModalVisible ? (
         <CreateGroupModal
@@ -453,16 +465,13 @@ function createStyles(Colors: ColorTokens) {
       flex: 1,
       backgroundColor: glass.canvas,
     },
-    content: {
-      flex: 1,
-    },
     header: {
       flexDirection: 'row',
       alignItems: 'flex-start',
       justifyContent: 'space-between',
-      paddingHorizontal: 20,
-      paddingTop: 12,
-      paddingBottom: 16,
+      paddingHorizontal: 6,
+      paddingTop: 10,
+      paddingBottom: 14,
       gap: 12,
     },
     headerTextBlock: {
@@ -503,15 +512,8 @@ function createStyles(Colors: ColorTokens) {
       opacity: 0.82,
     },
 
-    glassSheet: {
-      flex: 1,
-      marginHorizontal: 14,
-    },
-
     searchBarWrapper: {
-      paddingHorizontal: 14,
-      paddingTop: 14,
-      paddingBottom: 8,
+      paddingBottom: 10,
     },
     searchBar: {
       flexDirection: 'row',
@@ -537,22 +539,18 @@ function createStyles(Colors: ColorTokens) {
       fontSize: 14.5,
       color: glass.textPrimary,
     },
-    searchSection: {
-      flex: 1,
-    },
     sectionHeaderLabel: {
       fontFamily: Typography.semiBold,
       fontSize: 13,
       color: glass.textSecondary,
-      marginHorizontal: 18,
-      marginBottom: 8,
+      marginHorizontal: 4,
+      marginBottom: 4,
       marginTop: 4,
     },
 
     listContent: {
-      paddingHorizontal: 14,
-      paddingTop: 6,
-      paddingBottom: 16,
+      paddingHorizontal: 16,
+      paddingTop: 4,
       gap: 10,
     },
     threadCard: {

@@ -1,11 +1,11 @@
 import { Ionicons } from '@expo/vector-icons';
-import { useRouter } from 'expo-router';
 import { useMemo, useState } from 'react';
 import { FlatList, Modal, Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import { LogoLoader, useAppAlert } from '@/components/ui';
 import type { ColorTokens } from '@/constants/colors';
 import { Typography } from '@/constants/fonts';
+import { AppStickyHeader } from '@/layouts';
 import { useAuthSession } from '@/features/auth';
 import { CreateProjectWizard } from '@/features/projects/components/create-project-wizard';
 import { ProjectCard } from '@/features/projects/components/project-card';
@@ -34,7 +34,6 @@ type DomainFilter = (typeof PROJECT_DOMAIN_OPTIONS)[number];
 const ADMIN_ROLE = 'admin';
 
 export function ProjectsScreen() {
-  const router = useRouter();
   const Colors = useColors();
   const styles = useMemo(() => createStyles(Colors), [Colors]);
   const { showAlert } = useAppAlert();
@@ -130,6 +129,35 @@ export function ProjectsScreen() {
 
   const listHeader = (
     <>
+      <View style={styles.topBar}>
+        <View style={styles.topBarLeft}>
+          <Text style={styles.topBarTitle} accessibilityRole="header">
+            Campus Projects
+          </Text>
+        </View>
+
+        <View style={styles.topBarRight}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityState={{ selected: myProjectsOnly }}
+            onPress={() => setMyProjectsOnly((prev) => !prev)}
+            style={[styles.myProjectsBtn, myProjectsOnly && styles.myProjectsBtnActive]}
+          >
+            <Text style={[styles.myProjectsText, myProjectsOnly && styles.myProjectsTextActive]}>My Projects</Text>
+          </Pressable>
+
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Refresh projects"
+            onPress={projectsResource.refetch}
+            style={styles.refreshBtn}
+            hitSlop={8}
+          >
+            <Ionicons name="refresh" size={20} color={Colors.text.secondary} />
+          </Pressable>
+        </View>
+      </View>
+
       <View style={styles.heroCard}>
         <View style={styles.heroContent}>
           <Text style={styles.heroTitle}>Ideas become impact here</Text>
@@ -271,41 +299,7 @@ export function ProjectsScreen() {
 
   return (
     <View style={styles.container}>
-      <View style={styles.topBar}>
-        <View style={styles.topBarLeft}>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Go back"
-            onPress={() => router.back()}
-            style={styles.backBtn}
-            hitSlop={10}
-          >
-            <Ionicons name="arrow-back" size={22} color={Colors.text.primary} />
-          </Pressable>
-          <Text style={styles.topBarTitle}>Campus Projects</Text>
-        </View>
-
-        <View style={styles.topBarRight}>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityState={{ selected: myProjectsOnly }}
-            onPress={() => setMyProjectsOnly((prev) => !prev)}
-            style={[styles.myProjectsBtn, myProjectsOnly && styles.myProjectsBtnActive]}
-          >
-            <Text style={[styles.myProjectsText, myProjectsOnly && styles.myProjectsTextActive]}>My Projects</Text>
-          </Pressable>
-
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Refresh projects"
-            onPress={projectsResource.refetch}
-            style={styles.refreshBtn}
-            hitSlop={8}
-          >
-            <Ionicons name="refresh" size={20} color={Colors.text.secondary} />
-          </Pressable>
-        </View>
-      </View>
+      <AppStickyHeader showBackButton includeTopInset={false} />
 
       <FlatList
         data={projects}
@@ -399,8 +393,10 @@ function createStyles(Colors: ColorTokens) {
       alignItems: 'center',
       justifyContent: 'space-between',
       paddingHorizontal: 16,
-      paddingTop: 48,
+      paddingTop: 10,
       paddingBottom: 12,
+      marginHorizontal: -16,
+      marginBottom: 14,
       borderBottomWidth: 1,
       borderBottomColor: Colors.border.subtle,
       backgroundColor: 'transparent',
@@ -409,14 +405,6 @@ function createStyles(Colors: ColorTokens) {
       flexDirection: 'row',
       alignItems: 'center',
       gap: 12,
-    },
-    backBtn: {
-      width: 36,
-      height: 36,
-      borderRadius: 18,
-      backgroundColor: Colors.background.surface,
-      alignItems: 'center',
-      justifyContent: 'center',
     },
     topBarTitle: {
       fontFamily: Typography.bold,
@@ -460,7 +448,7 @@ function createStyles(Colors: ColorTokens) {
       justifyContent: 'center',
     },
     scrollContent: {
-      padding: 16,
+      paddingHorizontal: 16,
       paddingBottom: 40,
     },
     heroCard: {

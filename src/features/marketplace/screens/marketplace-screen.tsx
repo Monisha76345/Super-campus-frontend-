@@ -1,10 +1,8 @@
 import { Ionicons } from '@expo/vector-icons';
-import { useRouter } from 'expo-router';
 import { useMemo, useState } from 'react';
 import {
   FlatList,
   Modal,
-  Platform,
   Pressable,
   RefreshControl,
   ScrollView,
@@ -17,6 +15,7 @@ import {
 import type { ColorTokens } from '@/constants/colors';
 import { Typography } from '@/constants/fonts';
 import { LogoLoader, useAppAlert } from '@/components/ui';
+import { AppStickyHeader } from '@/layouts';
 import { useAuthSession } from '@/features/auth';
 import { useColors } from '@/theme/app-theme';
 
@@ -42,7 +41,6 @@ import { errorMessage } from '@/lib/api/error-message';
 type MarketplaceSection = 'campus_store' | 'buy_sell' | 'my' | 'pending';
 
 export function MarketplaceScreen() {
-  const router = useRouter();
   const Colors = useColors();
   const styles = useMemo(() => createStyles(Colors), [Colors]);
   const { user } = useAuthSession();
@@ -217,20 +215,14 @@ export function MarketplaceScreen() {
     </View>
   );
 
-  return (
-    <View style={styles.container}>
-      {/* Top Header */}
+  const listHeader = (
+    <View style={styles.listHeaderWrapper}>
+      {/* Sub-header */}
       <View style={styles.header}>
         <View style={styles.headerLeft}>
-          <Pressable
-            onPress={() => router.back()}
-            style={styles.backBtn}
-            hitSlop={10}
-            accessibilityLabel="Go back"
-          >
-            <Ionicons name="arrow-back" size={24} color={Colors.text.primary} />
-          </Pressable>
-          <Text style={styles.headerTitle}>Marketplace</Text>
+          <Text style={styles.headerTitle} accessibilityRole="header">
+            Marketplace
+          </Text>
         </View>
 
         <View style={styles.headerActions}>
@@ -366,103 +358,38 @@ export function MarketplaceScreen() {
         )}
       </View>
 
-      {/* SECTION 1: OFFICIAL CAMPUS STORE — Admin-published products + ChangePay catalog/checkout */}
-      {activeSection === 'campus_store' ? (
-        <ScrollView
-          style={{ flex: 1 }}
-          contentContainerStyle={{ paddingBottom: 40 }}
-          refreshControl={
-            <RefreshControl
-              refreshing={refreshing}
-              onRefresh={onRefresh}
-              tintColor={Colors.primary.accent}
-              colors={[Colors.primary.accent]}
-            />
-          }
-          showsVerticalScrollIndicator={false}
-        >
-          <View style={styles.storeHeroBanner}>
-            <View style={styles.storeHeroLeft}>
-              <View style={styles.storeVerifiedTag}>
-                <Ionicons name="shield-checkmark" size={13} color="#2563EB" />
-                <Text style={styles.storeVerifiedText}>Official Campus Store</Text>
-              </View>
-              <Text style={styles.storeHeroTitle}>Campus Admin Catalog</Text>
-              <Text style={styles.storeHeroSubtitle}>
-                {isAdmin
-                  ? 'Add and publish official campus products visible to all students.'
-                  : 'Official merchandise, essentials & items published by Campus Admin.'}
-              </Text>
+      {/* SECTION 1: OFFICIAL CAMPUS STORE HEADER */}
+      {activeSection === 'campus_store' && (
+        <View style={styles.storeHeroBanner}>
+          <View style={styles.storeHeroLeft}>
+            <View style={styles.storeVerifiedTag}>
+              <Ionicons name="shield-checkmark" size={13} color="#2563EB" />
+              <Text style={styles.storeVerifiedText}>Official Campus Store</Text>
             </View>
-            {isAdmin ? (
-              <Pressable
-                style={styles.storeAddBtn}
-                onPress={() => setCreateModalVisible(true)}
-                accessibilityRole="button"
-                accessibilityLabel="Add Product to Official Campus Store"
-              >
-                <Ionicons name="add" size={16} color="#FFFFFF" />
-                <Text style={styles.storeAddBtnText}>Add Product</Text>
-              </Pressable>
-            ) : null}
+            <Text style={styles.storeHeroTitle}>Campus Admin Catalog</Text>
+            <Text style={styles.storeHeroSubtitle}>
+              {isAdmin
+                ? 'Add and publish official campus products visible to all students.'
+                : 'Official merchandise, essentials & items published by Campus Admin.'}
+            </Text>
           </View>
+          {isAdmin ? (
+            <Pressable
+              style={styles.storeAddBtn}
+              onPress={() => setCreateModalVisible(true)}
+              accessibilityRole="button"
+              accessibilityLabel="Add Product to Official Campus Store"
+            >
+              <Ionicons name="add" size={16} color="#FFFFFF" />
+              <Text style={styles.storeAddBtnText}>Add Product</Text>
+            </Pressable>
+          ) : null}
+        </View>
+      )}
 
-          {loading && !refreshing ? (
-            <View style={styles.loaderCenter}>
-              <LogoLoader size={44} text="Loading store products..." />
-            </View>
-          ) : currentList.length > 0 ? (
-            <View style={styles.storeGridWrap}>
-              {currentList.map((item) => (
-                <View key={item.id} style={styles.gridColumn}>
-                  <MarketplaceItemCard
-                    item={item}
-                    onPress={() => setSelectedItem(item)}
-                    onLikeToggle={() => handleLikeToggle(item)}
-                    showStatusBadge={false}
-                    isAdmin={isAdmin}
-                    onAdminDelete={isAdmin ? () => handleAdminDelete(item) : undefined}
-                  />
-                </View>
-              ))}
-            </View>
-          ) : campusStoreResource.error ? (
-            <View style={styles.storeEmptyInline}>
-              <Text style={styles.emptyTitle}>{campusStoreResource.error}</Text>
-              <Pressable style={styles.emptyAddBtn} onPress={() => void reloadSection()}>
-                <Ionicons name="refresh" size={18} color="#FFFFFF" />
-                <Text style={styles.emptyAddBtnText}>Try again</Text>
-              </Pressable>
-            </View>
-          ) : (
-            <View style={styles.storeEmptyInline}>
-              <View style={styles.emptyIconCircle}>
-                <Ionicons name="storefront-outline" size={32} color={Colors.text.tertiary} />
-              </View>
-              <Text style={styles.emptyTitle}>No official store products yet</Text>
-              <Text style={styles.emptySubtitle}>
-                {isAdmin
-                  ? 'Tap "Add Product" to publish your first item to the Official Campus Store.'
-                  : 'Check back soon for official campus merchandise and essentials.'}
-              </Text>
-              {isAdmin ? (
-                <Pressable
-                  style={styles.emptyAddBtn}
-                  onPress={() => setCreateModalVisible(true)}
-                >
-                  <Ionicons name="add" size={18} color="#FFFFFF" />
-                  <Text style={styles.emptyAddBtnText}>Add Product</Text>
-                </Pressable>
-              ) : null}
-            </View>
-          )}
-        </ScrollView>
-      ) : null}
-
-      {/* SECTION 2: BUY & SELL (OLX style) */}
+      {/* SECTION 2: BUY & SELL HEADER */}
       {activeSection === 'buy_sell' && (
         <>
-          {/* Buy & Sell Hero Banner */}
           <View style={styles.buySellHeroBanner}>
             <View style={styles.buySellHeroLeft}>
               <View style={styles.buySellTag}>
@@ -476,7 +403,6 @@ export function MarketplaceScreen() {
             </View>
           </View>
 
-          {/* Independent Search Bar for Buy & Sell */}
           <View style={styles.searchBarContainer}>
             <Ionicons name="search" size={18} color={Colors.text.tertiary} style={styles.searchIcon} />
             <TextInput
@@ -499,7 +425,6 @@ export function MarketplaceScreen() {
             )}
           </View>
 
-          {/* Student Category Pills */}
           <View style={styles.categoryScrollWrapper}>
             <ScrollView
               horizontal
@@ -549,73 +474,86 @@ export function MarketplaceScreen() {
           </Text>
         </View>
       )}
+    </View>
+  );
 
-      {/* Buy & Sell / My / Pending grids — Campus Store uses ChangePay shop above */}
-      {activeSection !== 'campus_store' ? (
-        loading && !refreshing ? (
-          <View style={styles.loaderCenter}>
-            <LogoLoader size={44} text="Loading items..." />
-          </View>
-        ) : (
-          <FlatList
-            data={currentList}
-            keyExtractor={(it) => it.id}
-            numColumns={2}
-            contentContainerStyle={[
-              styles.listContent,
-              currentList.length === 0 && styles.listEmptyContent,
-            ]}
-            columnWrapperStyle={styles.gridRow}
-            renderItem={renderItemCard}
-            refreshControl={
-              <RefreshControl
-                refreshing={refreshing}
-                onRefresh={onRefresh}
-                tintColor={Colors.primary.accent}
-                colors={[Colors.primary.accent]}
-              />
-            }
-            ListEmptyComponent={
-              sectionResource.error ? (
-                <View style={styles.emptyState}>
-                  <Text style={styles.emptyTitle}>{sectionResource.error}</Text>
-                  <Pressable style={styles.emptyAddBtn} onPress={() => void reloadSection()}>
-                    <Ionicons name="refresh" size={18} color="#FFFFFF" />
-                    <Text style={styles.emptyAddBtnText}>Try again</Text>
-                  </Pressable>
-                </View>
-              ) : (
-              <View style={styles.emptyState}>
-                <View style={styles.emptyIconCircle}>
-                  <Ionicons
-                    name={
-                      activeSection === 'buy_sell' ? 'pricetags-outline' : 'cube-outline'
-                    }
-                    size={36}
-                    color={Colors.text.tertiary}
-                  />
-                </View>
-                <Text style={styles.emptyTitle}>
-                  {activeSection === 'buy_sell'
-                    ? 'No student listings found'
-                    : 'No items in this section'}
-                </Text>
-                <Text style={styles.emptySubtitle}>
-                  Be the first student to post an item for sale!
-                </Text>
-                <Pressable
-                  style={styles.emptyAddBtn}
-                  onPress={() => setCreateModalVisible(true)}
-                >
-                  <Ionicons name="add" size={18} color="#FFFFFF" />
-                  <Text style={styles.emptyAddBtnText}>List an Item for Sale</Text>
-                </Pressable>
-              </View>
-              )
-            }
-          />
-        )
+  const listEmpty = loading && !refreshing ? (
+    <View style={styles.loaderCenter}>
+      <LogoLoader
+        size={44}
+        text={activeSection === 'campus_store' ? 'Loading store products...' : 'Loading items...'}
+      />
+    </View>
+  ) : sectionResource.error ? (
+    <View style={styles.emptyState}>
+      <Text style={styles.emptyTitle}>{sectionResource.error}</Text>
+      <Pressable style={styles.emptyAddBtn} onPress={() => void reloadSection()}>
+        <Ionicons name="refresh" size={18} color="#FFFFFF" />
+        <Text style={styles.emptyAddBtnText}>Try again</Text>
+      </Pressable>
+    </View>
+  ) : activeSection === 'campus_store' ? (
+    <View style={styles.storeEmptyInline}>
+      <View style={styles.emptyIconCircle}>
+        <Ionicons name="storefront-outline" size={32} color={Colors.text.tertiary} />
+      </View>
+      <Text style={styles.emptyTitle}>No official store products yet</Text>
+      <Text style={styles.emptySubtitle}>
+        {isAdmin
+          ? 'Tap "Add Product" to publish your first item to the Official Campus Store.'
+          : 'Check back soon for official campus merchandise and essentials.'}
+      </Text>
+      {isAdmin ? (
+        <Pressable style={styles.emptyAddBtn} onPress={() => setCreateModalVisible(true)}>
+          <Ionicons name="add" size={18} color="#FFFFFF" />
+          <Text style={styles.emptyAddBtnText}>Add Product</Text>
+        </Pressable>
       ) : null}
+    </View>
+  ) : (
+    <View style={styles.emptyState}>
+      <View style={styles.emptyIconCircle}>
+        <Ionicons
+          name={activeSection === 'buy_sell' ? 'pricetags-outline' : 'cube-outline'}
+          size={36}
+          color={Colors.text.tertiary}
+        />
+      </View>
+      <Text style={styles.emptyTitle}>
+        {activeSection === 'buy_sell' ? 'No student listings found' : 'No items in this section'}
+      </Text>
+      <Text style={styles.emptySubtitle}>Be the first student to post an item for sale!</Text>
+      <Pressable style={styles.emptyAddBtn} onPress={() => setCreateModalVisible(true)}>
+        <Ionicons name="add" size={18} color="#FFFFFF" />
+        <Text style={styles.emptyAddBtnText}>List an Item for Sale</Text>
+      </Pressable>
+    </View>
+  );
+
+  return (
+    <View style={styles.container}>
+      <AppStickyHeader showBackButton includeTopInset={false} />
+
+      <FlatList
+        data={loading && !refreshing ? [] : currentList}
+        keyExtractor={(it) => it.id}
+        numColumns={2}
+        ListHeaderComponent={listHeader}
+        ListEmptyComponent={listEmpty}
+        contentContainerStyle={styles.listContent}
+        columnWrapperStyle={styles.gridRow}
+        renderItem={renderItemCard}
+        showsVerticalScrollIndicator={false}
+        keyboardShouldPersistTaps="handled"
+        refreshControl={
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={onRefresh}
+            tintColor={Colors.primary.accent}
+            colors={[Colors.primary.accent]}
+          />
+        }
+      />
 
       {/* Create Listing Modal */}
       <Modal
@@ -665,7 +603,7 @@ function createStyles(Colors: ColorTokens) {
       alignItems: 'center',
       justifyContent: 'space-between',
       paddingHorizontal: 16,
-      paddingTop: Platform.OS === 'ios' ? 54 : 36,
+      paddingTop: 10,
       paddingBottom: 12,
       borderBottomWidth: 1,
       borderBottomColor: Colors.border.subtle,
@@ -675,14 +613,6 @@ function createStyles(Colors: ColorTokens) {
       flexDirection: 'row',
       alignItems: 'center',
       gap: 12,
-    },
-    backBtn: {
-      width: 38,
-      height: 38,
-      borderRadius: 19,
-      backgroundColor: Colors.background.surface,
-      alignItems: 'center',
-      justifyContent: 'center',
     },
     headerTitle: {
       fontFamily: Typography.bold,
@@ -1031,14 +961,14 @@ function createStyles(Colors: ColorTokens) {
       color: Colors.text.secondary,
     },
     // Grid list
+    listHeaderWrapper: {
+      marginHorizontal: -12,
+      marginBottom: 8,
+    },
     listContent: {
       paddingHorizontal: 12,
-      paddingTop: 8,
+      paddingTop: 0,
       paddingBottom: 40,
-    },
-    listEmptyContent: {
-      flexGrow: 1,
-      justifyContent: 'center',
     },
     gridRow: {
       justifyContent: 'space-between',

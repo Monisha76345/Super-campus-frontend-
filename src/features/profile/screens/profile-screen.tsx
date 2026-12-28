@@ -32,8 +32,6 @@ import {
   PHOTO_QUALITY,
 } from '@/features/profile/constants/profile.constants';
 import {
-  PROFILE_HEADER_MIN_TOP_INSET,
-  PROFILE_HEADER_TOP_PADDING,
   PROFILE_TAB_BAR_CLEARANCE,
 } from '@/features/profile/constants/profile-glass.constants';
 import { SUGGESTED_SKILLS } from '@/features/profile/constants/suggested-skills.constants';
@@ -63,7 +61,7 @@ import {
   profileIdentityRows,
 } from '@/features/profile/utils/profile-display';
 import { displayName, themeLabel } from '@/features/profile/utils/profile-labels';
-import { AppBottomTabs } from '@/layouts';
+import { AppBottomTabs, AppStickyHeader } from '@/layouts';
 import { errorMessage } from '@/lib/api/error-message';
 import { profilePhotoUri } from '@/lib/api/media-upload';
 import { openTab } from '@/lib/navigation/app-navigation';
@@ -358,6 +356,8 @@ export function ProfileScreen() {
       <StatusBar style={scheme === 'dark' ? 'light' : 'dark'} />
       <GlowBackground />
 
+      <AppStickyHeader includeTopInset={false} onNotificationPress={() => router.push('/notifications')} />
+
       <ScrollView
         showsVerticalScrollIndicator={false}
         contentContainerStyle={styles.scroll}
@@ -371,13 +371,12 @@ export function ProfileScreen() {
           />
         }>
         <ProfileHero
-          topInset={Math.max(insets.top, PROFILE_HEADER_MIN_TOP_INSET) + PROFILE_HEADER_TOP_PADDING}
+          topInset={10}
           name={name}
           initial={initial}
           meta={profileHeroMeta(profile, user)}
           handleLabel={profile?.handle || profile?.collegeEmail || 'Campus Member'}
           photoSource={photoSource}
-          onNotifications={() => router.push('/notifications')}
           onAppearance={() => setSheet('theme')}
           onChangePhoto={() => setSheet('photo')}
           onEditProfile={openEditProfile}

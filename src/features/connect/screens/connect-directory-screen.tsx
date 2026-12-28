@@ -11,7 +11,6 @@ import {
   TextInput,
   View,
 } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import type { ColorTokens } from '@/constants/colors';
 import { Typography } from '@/constants/fonts';
@@ -28,7 +27,6 @@ type ConnectDirectoryScreenProps = {
 
 const ROLES = DIRECTORY_ROLES;
 const BATCHES = DIRECTORY_BATCHES;
-const HEADER_SPACER_WIDTH = 32;
 
 const SEARCH_PLACEHOLDERS: Record<DirectoryRole, string> = {
   Alumni: 'Search alumni by name',
@@ -37,11 +35,10 @@ const SEARCH_PLACEHOLDERS: Record<DirectoryRole, string> = {
   Students: 'Search students by name',
 };
 
-export function ConnectDirectoryScreen({ onBack, onViewMemberProfile }: ConnectDirectoryScreenProps) {
+export function ConnectDirectoryScreen({ onViewMemberProfile }: ConnectDirectoryScreenProps) {
   const { scheme, colors: Colors } = useAppTheme();
   const isDark = scheme === 'dark';
   const styles = useMemo(() => createStyles(Colors, isDark), [Colors, isDark]);
-  const insets = useSafeAreaInsets();
 
   const [selectedRole, setSelectedRole] = useState<DirectoryRole>('Alumni');
   const [selectedBatch, setSelectedBatch] = useState<string>(ALL_BATCHES);
@@ -52,26 +49,12 @@ export function ConnectDirectoryScreen({ onBack, onViewMemberProfile }: ConnectD
   const searchPlaceholder = SEARCH_PLACEHOLDERS[selectedRole];
 
   return (
-    <View style={[styles.container, { paddingTop: insets.top }]}>
-      {/* Top Header Bar */}
-      <View style={styles.header}>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Back"
-          onPress={onBack}
-          hitSlop={10}
-          style={styles.backBtn}>
-          <Ionicons name="arrow-back" size={24} color={Colors.text.primary} />
-        </Pressable>
-        <Text style={styles.headerTitle}>Discover Campus</Text>
-        <View style={{ width: HEADER_SPACER_WIDTH }} />
-      </View>
-
+    <View style={styles.container}>
       <FlatList
         data={members}
         keyExtractor={(item) => item.userId}
         renderItem={({ item }) => (
-          <MemberCard member={item} onViewProfile={onViewMemberProfile} style={styles.memberCard} />
+          <MemberCard member={item} onViewProfile={onViewMemberProfile} />
         )}
         keyboardShouldPersistTaps="handled"
         refreshControl={
@@ -85,6 +68,13 @@ export function ConnectDirectoryScreen({ onBack, onViewMemberProfile }: ConnectD
         showsVerticalScrollIndicator={false}
         ListHeaderComponent={
           <>
+            {/* Top Title Bar */}
+            <View style={styles.header}>
+              <Text style={styles.headerTitle} accessibilityRole="header">
+                Discover Campus
+              </Text>
+            </View>
+
             {/* 1. Community Banner Card matching Image 2 */}
             <View style={styles.bannerCard}>
               <View style={styles.bannerIconWrap}>
@@ -94,25 +84,25 @@ export function ConnectDirectoryScreen({ onBack, onViewMemberProfile }: ConnectD
               <Text style={styles.bannerSub}>Explore and join campus clubs.</Text>
             </View>
 
-            {/* 2. Search Input matching Image 2 & 3 */}
+            {/* 2. Search Input */}
             <View style={styles.searchBar}>
-              <Ionicons name="search" size={20} color={Colors.text.secondary} style={{ marginRight: 10 }} />
+              <Ionicons name="search" size={18} color={Colors.campusGlass.textMuted} style={{ marginRight: 10 }} />
               <TextInput
                 value={searchQuery}
                 onChangeText={setSearchQuery}
                 placeholder={searchPlaceholder}
-                placeholderTextColor={Colors.text.secondary}
+                placeholderTextColor={Colors.campusGlass.textMuted}
                 autoCorrect={false}
                 style={styles.searchInput}
               />
               {searchQuery ? (
                 <Pressable onPress={() => setSearchQuery('')} hitSlop={8}>
-                  <Ionicons name="close-circle" size={18} color={Colors.text.secondary} />
+                  <Ionicons name="close-circle" size={18} color={Colors.campusGlass.textSecondary} />
                 </Pressable>
               ) : null}
             </View>
 
-            {/* 3. Role Filters Chips matching Image 2 & 3 */}
+            {/* 3. Role Filters Chips */}
             <ScrollView
               horizontal
               showsHorizontalScrollIndicator={false}
@@ -137,8 +127,8 @@ export function ConnectDirectoryScreen({ onBack, onViewMemberProfile }: ConnectD
                               ? 'person-circle'
                               : 'person-add'
                       }
-                      size={16}
-                      color={isActive ? Colors.text.onBrand : Colors.text.secondary}
+                      size={15}
+                      color={isActive ? Colors.campusGlass.chipActiveText : Colors.campusGlass.textSecondary}
                       style={{ marginRight: 6 }}
                     />
                     <Text
@@ -153,7 +143,7 @@ export function ConnectDirectoryScreen({ onBack, onViewMemberProfile }: ConnectD
               })}
             </ScrollView>
 
-            {/* 4. Batch Selector Chips matching Image 2 & 3 */}
+            {/* 4. Batch Selector Chips */}
             <Text style={styles.batchLabel}>{selectedRole} batch</Text>
             <ScrollView
               horizontal
@@ -181,12 +171,14 @@ export function ConnectDirectoryScreen({ onBack, onViewMemberProfile }: ConnectD
               })}
             </ScrollView>
 
-            {/* 5. Results Title matching Image 2 & 3 */}
+            {/* 5. Results Title */}
             <View style={styles.resultsHeader}>
               <Text style={styles.resultsTitle}>Discover {selectedRole.toLowerCase()}</Text>
-              <Text style={styles.resultsCount}>
-                {loading ? 'Searching...' : `${members.length} ${members.length === 1 ? 'person' : 'people'}`}
-              </Text>
+              <View style={styles.resultsCountPill}>
+                <Text style={styles.resultsCount}>
+                  {loading ? 'Searching...' : `${members.length} ${members.length === 1 ? 'person' : 'people'}`}
+                </Text>
+              </View>
             </View>
 
             {loading && (
@@ -219,24 +211,20 @@ export function ConnectDirectoryScreen({ onBack, onViewMemberProfile }: ConnectD
 }
 
 function createStyles(Colors: ColorTokens, isDark: boolean) {
+  const glass = Colors.campusGlass;
   return StyleSheet.create({
     container: {
       flex: 1,
       backgroundColor: 'transparent',
     },
     header: {
-      height: 52,
+      height: 44,
       flexDirection: 'row',
       alignItems: 'center',
-      justifyContent: 'space-between',
-      paddingHorizontal: 16,
-    },
-    backBtn: {
-      padding: 6,
     },
     headerTitle: {
       fontFamily: Typography.bold,
-      fontSize: 18,
+      fontSize: 20,
       fontWeight: '700',
       color: Colors.text.primary,
     },
@@ -281,118 +269,115 @@ function createStyles(Colors: ColorTokens, isDark: boolean) {
     searchBar: {
       flexDirection: 'row',
       alignItems: 'center',
-      backgroundColor: Colors.background.input,
-      borderRadius: 18,
-      borderWidth: 1.2,
-      borderColor: Colors.border.card,
-      paddingHorizontal: 16,
-      height: 52,
-      marginBottom: 16,
+      backgroundColor: glass.inputFill,
+      borderRadius: 16,
+      borderWidth: 1,
+      borderColor: glass.cardBorder,
+      paddingHorizontal: 14,
+      height: 46,
+      marginBottom: 12,
     },
     searchInput: {
       flex: 1,
       fontFamily: Typography.regular,
-      fontSize: 15,
-      color: Colors.text.primary,
+      fontSize: 14.5,
+      color: glass.textPrimary,
     },
 
     // 3. Role & Batch Chips
     chipsRow: {
-      gap: 10,
-      paddingBottom: 6,
+      gap: 8,
+      paddingBottom: 4,
     },
     roleChip: {
       flexDirection: 'row',
       alignItems: 'center',
-      paddingHorizontal: 16,
-      paddingVertical: 10,
-      borderRadius: 22,
+      paddingHorizontal: 14,
+      paddingVertical: 8,
+      borderRadius: 18,
       borderWidth: 1,
     },
     roleChipActive: {
-      backgroundColor: Colors.primary.main,
-      borderColor: isDark ? 'rgba(129, 140, 248, 0.4)' : Colors.primary.light,
+      backgroundColor: glass.chipActiveFill,
+      borderColor: glass.chipActiveBorder,
     },
     roleChipInactive: {
-      backgroundColor: Colors.background.surface,
-      borderColor: Colors.border.subtle,
+      backgroundColor: glass.chipFill,
+      borderColor: glass.borderSoft,
     },
     roleChipText: {
-      fontFamily: Typography.bold,
-      fontSize: 13.5,
+      fontFamily: Typography.semiBold,
+      fontSize: 13,
     },
     roleChipTextActive: {
-      color: Colors.text.onBrand,
+      fontFamily: Typography.bold,
+      color: glass.chipActiveText,
     },
     roleChipTextInactive: {
-      color: Colors.text.secondary,
+      color: glass.textSecondary,
     },
 
     batchLabel: {
-      fontFamily: Typography.bold,
-      fontSize: 14.5,
-      color: Colors.text.primary,
-      marginTop: 16,
-      marginBottom: 10,
+      fontFamily: Typography.semiBold,
+      fontSize: 12.5,
+      color: glass.textMuted,
+      letterSpacing: 0.3,
+      marginTop: 14,
+      marginBottom: 8,
     },
     batchChip: {
-      paddingHorizontal: 18,
-      paddingVertical: 9,
-      borderRadius: 20,
+      paddingHorizontal: 14,
+      paddingVertical: 7,
+      borderRadius: 16,
       borderWidth: 1,
     },
     batchChipActive: {
-      backgroundColor: Colors.primary.main,
-      borderColor: isDark ? 'rgba(129, 140, 248, 0.4)' : Colors.primary.light,
+      backgroundColor: glass.chipActiveFill,
+      borderColor: glass.chipActiveBorder,
     },
     batchChipInactive: {
-      backgroundColor: Colors.background.surface,
-      borderColor: Colors.border.subtle,
+      backgroundColor: glass.chipFill,
+      borderColor: glass.borderSoft,
     },
     batchChipText: {
       fontFamily: Typography.medium,
-      fontSize: 13.5,
+      fontSize: 12.5,
     },
     batchChipTextActive: {
-      color: Colors.text.onBrand,
+      fontFamily: Typography.bold,
+      color: glass.chipActiveText,
     },
     batchChipTextInactive: {
-      color: Colors.text.secondary,
+      color: glass.textSecondary,
     },
 
     // 4. Results Header
     resultsHeader: {
-      marginTop: 22,
-      marginBottom: 14,
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      marginTop: 18,
+      marginBottom: 12,
+      gap: 10,
     },
     resultsTitle: {
       fontFamily: Typography.bold,
-      fontSize: 22,
-      fontWeight: '800',
-      color: Colors.text.primary,
+      fontSize: 20,
+      color: glass.textPrimary,
+      letterSpacing: -0.2,
+    },
+    resultsCountPill: {
+      paddingHorizontal: 10,
+      paddingVertical: 4,
+      borderRadius: 999,
+      backgroundColor: glass.pillFill,
+      borderWidth: 1,
+      borderColor: glass.pillBorder,
     },
     resultsCount: {
-      fontFamily: Typography.regular,
-      fontSize: 13.5,
-      color: Colors.text.secondary,
-      marginTop: 3,
-    },
-
-    // 5. Member Card matching Image 2 & 3
-    memberCard: {
-      backgroundColor: Colors.background.surface,
-      borderRadius: 24,
-      padding: 20,
-      alignItems: 'center',
-      borderWidth: 1,
-      borderColor: Colors.border.subtle,
-      marginBottom: 14,
-      maxWidth: 240,
-      shadowColor: '#0F172A',
-      shadowOffset: { width: 0, height: 3 },
-      shadowOpacity: isDark ? 0 : 0.06,
-      shadowRadius: 8,
-      elevation: isDark ? 0 : 2,
+      fontFamily: Typography.semiBold,
+      fontSize: 11.5,
+      color: glass.pillText,
     },
 
     centerBox: {

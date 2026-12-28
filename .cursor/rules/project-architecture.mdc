@@ -1,0 +1,52 @@
+---
+description: Feature-based architecture, file placement, and feature anatomy for the mobile app
+alwaysApply: true
+---
+
+# Project architecture
+
+> Single source of truth: `docs/ARCHITECTURE_AND_CODE_STRUCTURE.md`. Binding.
+
+Organize **by feature/domain, NOT by file type**. Do not invent new top-level or feature-internal folders.
+
+## Before creating a file (in order)
+
+1. **Route / screen URL?** → `src/app/` — thin only (read params, render the feature screen). Create only when required.
+2. **One domain only?** → `src/features/<domain>/` (correct subfolder).
+3. **UI primitive?** → `src/components/ui/`.
+4. **Screen shell (safe area, keyboard)?** → `src/layouts/`.
+5. **Generic app-wide hook?** → `src/hooks/`.
+6. **Framework-agnostic infra (API client, storage, env)?** → `src/lib/`.
+7. **Design tokens?** → `src/constants/` (colors, fonts, spacing) and `src/theme/`.
+8. **Type used by 2+ features?** → `src/types/` (else feature `types/`).
+
+If nowhere fits: **update `docs/ARCHITECTURE_AND_CODE_STRUCTURE.md` first**, then add the file.
+
+## Feature anatomy (exactly these folders when needed)
+
+```
+features/<domain>/
+├── api/             # apiRequest calls + Zod validation. NO React
+├── hooks/           # use-*.ts — own loading / error / data state, call api/
+├── screens/         # full screens rendered by src/app routes
+├── components/      # feature-only components and modals
+├── schemas/         # *.schema.ts (Zod) for forms and API responses
+├── types/           # z.infer<> + feature-local types
+├── utils/           # pure feature helpers
+├── constants/       # optional
+└── index.ts         # ONLY public entry point
+```
+
+## Data flow (downhill only)
+
+`api → hooks → screens / components`
+
+Components and screens NEVER call `fetch` / `apiRequest` and NEVER import `api/` directly.
+
+## Routes
+
+Every file in `src/app/` is a URL. Route groups `(auth)`, `(tabs)` for layout only. `[param].tsx` only for real detail screens. No placeholders.
+
+## Existing code
+
+Older features (e.g. flat files in `features/campus/`) do not match this layout yet. New code follows it; when you substantially change an old file, move it into the right folder in the same change.

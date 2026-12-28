@@ -32,21 +32,36 @@ The codebase is organized into three strictly separated tiers to ensure **mainta
 ```
 src/
 ├── components/          ← TIER 1: Shared UI Primitives (Write once, reuse everywhere)
-│   └── ui/              ← Buttons, Inputs, Cards, Loaders, Badges
-├── layouts/             ← TIER 2: Shell Layouts & Screen Wrappers (Safe areas, keyboard)
+│   └── ui/              ← Button, Input, Card, CampusCard, Banner, Note, LogoLoader, VideoPlayer…
+├── layouts/             ← TIER 2: Screen shells — ScreenContainer, CampusScreen, AppBottomTabs
 ├── app/                 ← TIER 2: Expo Router Navigation Tree (Thin screen routes)
-│   ├── _layout.tsx      ← Root theme & auth provider wrapper
-│   ├── (auth)/          ← Public / Guest screens (login, register)
-│   └── (tabs)/          ← Authenticated dashboard screens
+│   ├── _layout.tsx      ← Root providers (auth → profile theme → alerts) and auth gating
+│   └── (auth)/          ← Public / Guest screens (login, forgot password, privacy policy)
 ├── features/            ← TIER 3: Domain Features (Self-contained business modules)
-│   ├── auth/            ← Authentication module
-│   ├── feed/            ← Campus feed module
-│   └── profile/         ← User profile module
+│   ├── auth/            ← Session, login, forgot password, privacy policy
+│   ├── admin/           ← Alumni approvals, directory CSV import, parent phone edit
+│   ├── chat/            ← Inbox, chat detail, group chats
+│   ├── community/       ← Discover feed, posts, comments, polls
+│   ├── connect/         ← Clubs, events, opportunities, member directory
+│   ├── food/            ← Campus dining (ChangePay + Razorpay)
+│   ├── home/            ← Home dashboard widgets
+│   ├── landing/         ← Pre-login landing screen
+│   ├── marketplace/     ← Campus store + student buy & sell
+│   ├── notifications/   ← Notification inbox, unread count, push registration
+│   ├── outpass/         ← Hostel outpass requests and approvals
+│   ├── profile/         ← Profile, delete account, account theme sync
+│   ├── projects/        ← Student projects
+│   ├── referral/        ← Referral codes
+│   ├── services/        ← Campus services hub, scan screen
+│   └── sports/          ← Court booking, passes, find players
 ├── constants/           ← Design tokens, colors, layout metrics
-├── hooks/               ← Global cross-feature custom hooks
-├── lib/                 ← Core infrastructure (API client, storage, formatters)
-└── types/               ← Shared global types
+├── theme/               ← AppThemeProvider, useAppTheme / useColors / useThemedStyles, theme preference storage
+├── hooks/               ← Generic app-wide hooks (use-async-resource, use-mutation)
+├── lib/                 ← Infrastructure: api/ (client, errors, error-message, media), config/ (env), files/ (open-document), storage/, navigation/, validation/ (field-errors)
+└── types/               ← Types used by 2+ features (navigation tabs, session auth)
 ```
+
+**Dependency direction:** `app → features → (components/ui, layouts, hooks, lib, theme, constants, types)`. Shared tiers never import from `features/`; features import each other only through `@/features/<name>` (the feature's `index.ts`). ESLint (`eslint.config.js`) enforces feature boundaries, absolute imports, and env access.
 
 ---
 
@@ -87,29 +102,45 @@ src/
 Every business capability is an isolated, self-contained feature slice following the **IEBA canonical pattern**:
 
 ```text
-src/features/auth/
-├── api/            ← Pure API functions (Axios / Fetch)
-│   └── authApi.ts
-├── components/     ← Feature-specific UI components
-│   ├── LoginForm.tsx
-│   ├── SocialLoginRow.tsx
-│   └── AuthHeader.tsx
-├── hooks/          ← Custom React hooks / TanStack Query hooks
-│   └── useLogin.ts
-├── schemas.ts      ← Form validation rules (Zod / custom validator)
-├── types.ts        ← Data models (LoginRequest, AuthUser, Session)
-└── index.ts        ← Clean public barrel export
+src/features/notifications/          ← reference implementation
+├── api/            ← apiRequest calls; every response parsed with a Zod schema. No React
+│   └── notification-api.ts
+├── hooks/          ← use-*.ts; own loading / error / data state (built on @/hooks/use-async-resource)
+│   ├── use-notifications.ts
+│   ├── use-mark-notifications-read.ts
+│   ├── use-unread-notification-count.ts
+│   └── use-push-notifications.ts
+├── screens/        ← Full screens rendered by src/app routes
+│   └── notifications-screen.tsx
+├── components/     ← Feature-only components and modals
+│   └── notification-row.tsx
+├── schemas/        ← *.schema.ts (Zod) for API responses and forms
+│   └── notification.schema.ts
+├── types/          ← z.infer<> types + feature-local types
+│   └── notification.types.ts
+├── constants/      ← *.constants.ts
+├── utils/          ← Pure helpers (no network, no React)
+└── index.ts        ← The ONLY public entry point for other features and routes
 ```
+
+File names are kebab-case (`notification-row.tsx` exports `NotificationRow`). `apiRequest` attaches the session token and tenant itself — API functions never take `token` / `tenantId` parameters, and query strings are built with `URLSearchParams`.
+
+#### Shared hook building blocks
+- `useAsyncResource(load, fallbackError)` (`@/hooks/use-async-resource`) → `{ data, isLoading, isRefreshing, error, refetch, revalidate, setData }`. `refetch` shows the pull-to-refresh spinner; `revalidate` reloads silently; `setData` applies optimistic updates.
+- `useSignedInLoader(load, enabled)` (`@/features/auth`) gates a loader until a session exists.
+- `useMutation(run, fallbackError)` (`@/hooks/use-mutation`) → `{ mutate, isPending, error, reset }`; `mutate` rethrows so callers can show `useAppAlert()` outcomes.
+- Role checks go through `hasAnyRole` / `isAdminRole` (`@/features/auth`), never string matching on `user.role`.
+- Modals are lazy-mounted by the parent (`{isOpen && <XModal ... />}`) so hidden modals don't render or fetch.
 
 #### The Golden Data Flow Rule:
 ```
-Screen Component (Route)
+Route (src/app/notifications.tsx)
   ↓
-Feature Component (e.g. LoginForm)
+Feature Screen (NotificationsScreen)
   ↓
-Feature Hook (e.g. useLogin)
+Feature Hook (useNotifications)
   ↓
-Feature API (e.g. authApi.login)
+Feature API (notificationApi.list → Zod parse)
   ↓
 Backend Service
 ```
@@ -135,6 +166,8 @@ Designed for high-contrast readability, sleek modern aesthetics, and battery eff
 | `palette.white` | `#F8FAFC` | High-contrast title and body text |
 | `palette.slate.400` | `#94A3B8` | Muted placeholders & secondary labels |
 | `palette.red.500` | `#EF4444` | Validation and system error alerts |
+
+Categorical colours (badges, charts, icon tiles) use the `accent` group (`green`, `blue`, `indigo`, `pink`, `amber`, `sky`, `slate`, `red`, `purple`, `orange`) defined for both palettes; tinted backgrounds use `withAlpha(hex, alpha)` from `@/constants/colors` instead of hand-written `rgba(...)`.
 
 ---
 

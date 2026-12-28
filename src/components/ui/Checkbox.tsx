@@ -6,11 +6,11 @@ import { ColorTokens } from '@/constants/colors';
 import { useColors } from '@/theme/app-theme';
 import { Typography } from '@/constants/fonts';
 
-interface CheckboxProps {
+type CheckboxProps = {
   label: string;
   checked: boolean;
   onToggle: (checked: boolean) => void;
-}
+};
 
 export function Checkbox({ label, checked, onToggle }: CheckboxProps) {
   const Colors = useColors();

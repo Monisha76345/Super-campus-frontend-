@@ -62,4 +62,36 @@ export const Spacing = {
 } as const;
 
 export const BottomTabInset = Platform.select({ ios: 50, android: 80 }) ?? 0;
+
+/** Floating capsule tab bar (`AppBottomTabs`); screens use it to keep content clear of the bar. */
+export const FloatingTabBar = {
+  height: 64,
+  minBottomInset: 12,
+  bottomGap: 8,
+} as const;
+
+/** Blur strength of frosted glass surfaces (Profile, Home and Discover sheets). */
+export const GlassBlur = {
+  intensityIos: 48,
+  intensityAndroid: 70,
+} as const;
+
+/** Color stop positions for the full-screen glass gradient (`GlowBackground`). */
+export const GlowGradientLocations = [0, 0.12, 0.32, 0.48, 0.62, 0.82, 1] as const;
+
+/** Centered modal panels: gap to the screen edge and tallest allowed height. */
+export const CenteredDialog = {
+  screenInset: 20,
+  maxHeight: '86%',
+} as const;
+
+/** The large frosted sheet that holds a screen's cards (`GlassSheet`). */
+export const GlassSheetLayout = {
+  radius: 26,
+  /** Gap between the sheet and the screen edge. */
+  screenInset: 10,
+  paddingTop: 14,
+  paddingHorizontal: 12,
+  paddingBottom: 18,
+} as const;
 export const MaxContentWidth = 800;

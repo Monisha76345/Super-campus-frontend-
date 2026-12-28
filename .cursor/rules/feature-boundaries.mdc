@@ -1,0 +1,13 @@
+---
+description: Hard boundaries for features, barrels, validation, and imports
+alwaysApply: true
+---
+
+# Hard boundaries
+
+1. **Feature isolation.** A feature may import `@/components/ui`, `@/layouts`, `@/hooks`, `@/lib`, `@/constants`, `@/theme`, `@/types`. It MUST NOT import another feature's internals. Cross-feature use → the other feature's `index.ts` only (`@/features/auth`, not `@/features/auth/session/...`). Promote shared code on the second consumer.
+2. **One barrel per feature.** Exactly one `index.ts` at the feature root. No `index.ts` in subfolders (`src/components/ui/index.ts` and `src/layouts/index.ts` are the shared-folder barrels).
+3. **Validate at the edges.** Every API response and form input goes through Zod. Derive types with `z.infer` — never duplicate a schema as a hand-written type.
+4. **Absolute imports only** via `@/`. No `../../../` climbing. Same-folder `./` imports are fine.
+5. **Routes stay thin** — read params, render the feature screen. No business logic, API calls, or heavy UI in `src/app/`.
+6. **Components never call `fetch` or `apiRequest`.** Path: UI → hooks → api.

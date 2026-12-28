@@ -1,0 +1,32 @@
+---
+description: Enforcement, theming, alerts, and performance rules for the mobile app
+alwaysApply: true
+---
+
+# Tooling, UX & performance
+
+### Enforcement
+
+- Before finishing: `npx tsc --noEmit` and `npx expo lint` must pass.
+- Feature isolation — cross-feature internal imports are a review blocker.
+- No `eslint-disable` / `@ts-ignore` / `@ts-expect-error` without an inline justification.
+
+### Theming
+
+- Theme via `AppThemeProvider` / `useAppTheme` (`src/theme/app-theme.tsx`) — never read `Appearance` or the system scheme by hand in features.
+- Colors through tokens only; define tokens once in `src/constants/colors.ts` (light + dark).
+
+### Feedback
+
+- Use `useAppAlert()` / `showGlobalAlert()` from `@/components/ui` for action outcomes — not `Alert.alert` and not custom one-off modals.
+- Alert on mutation outcomes; keep validation errors inline on forms.
+- Short human messages ("Outpass request sent") — never raw error objects or stack text.
+
+### Performance
+
+- Lists use `FlatList` / `SectionList` with a stable `keyExtractor` — never `.map()` inside a `ScrollView` for long or unbounded lists.
+- Images via `expo-image` with explicit size and caching.
+- Lazy-mount heavy modals and below-the-fold sections; don't render hidden modals' content.
+- Animations on the UI thread with Reanimated; no `setState` per animation frame.
+- Don't over-memoize — `useMemo` / `useCallback` / `memo` only for measured cost or stable deps of memoized children.
+- No polling loops or refetches in effects without a cleanup.

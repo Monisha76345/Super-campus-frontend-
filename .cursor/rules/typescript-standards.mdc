@@ -1,0 +1,18 @@
+---
+description: TypeScript strictness and typing conventions
+globs: "**/*.{ts,tsx}"
+alwaysApply: false
+---
+
+# TypeScript
+
+1. **`strict` stays on.** Fix types — don't weaken `tsconfig`.
+2. **No `any`.** Use `unknown` and narrow. Unavoidable `any` needs an inline why-comment.
+3. **No habitual `!`.** Narrow properly; allowed only when provably safe with a comment.
+4. **Derive types from Zod** with `z.infer` — don't hand-write duplicates.
+5. **Default to `type`**; `interface` only for declaration merging.
+6. **`import type { … }`** for type-only imports.
+7. **No forcing `as`** except `as const` and after a runtime check.
+8. **Explicit return types** on exported functions/hooks; infer locals.
+9. **No `enum`** — use `as const` objects or string-literal unions.
+10. **Props types** named and colocated (`type FooProps = …`).

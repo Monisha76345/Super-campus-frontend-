@@ -1,0 +1,14 @@
+---
+description: Typography tokens, text semantics, and accessibility for React Native
+globs: "**/*.tsx"
+alwaysApply: false
+---
+
+# Typography
+
+1. Use `Typography` / `Fonts` tokens for size, weight, and family; never `fontSize: 13` literals.
+2. Text colors from theme tokens (`text.primary`, `text.secondary`, `text.accent`); not raw colors.
+3. One screen title per screen with `accessibilityRole="header"`; section titles also use `accessibilityRole="header"`. Choose level by meaning, size via tokens.
+4. Long text: set `numberOfLines` deliberately and allow font scaling (`allowFontScaling` stays on; cap with `maxFontSizeMultiplier` only where layout breaks).
+5. Fonts are loaded once in the root layout; never hardcode `fontFamily` strings in components.
+6. All text sits inside `<Text>` (or `ThemedText`); interactive elements have `accessibilityLabel`, `accessibilityRole`, and `hitSlop`.

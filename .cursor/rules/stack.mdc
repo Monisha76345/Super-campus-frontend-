@@ -1,0 +1,16 @@
+---
+description: Supercampus mobile tech stack and package manager
+alwaysApply: true
+---
+
+# Stack — Supercampus mobile
+
+**Expo SDK 58 · React Native 0.88 · React 19 · TypeScript (strict) · Expo Router (file-based, `src/app/`) · Zod · expo-secure-store · react-native-reanimated · react-native-safe-area-context · expo-image · @expo/vector-icons**
+
+- Targets: Android and iOS first; web preview must not crash.
+- Package manager: **npm**. Add native packages with `npx expo install <pkg>` so versions match the SDK.
+- Scripts: `npm start` · `npm run android` · `npm run ios` · `npm run lint` (`expo lint`) · `npx tsc --noEmit`
+- Absolute imports via `@/` only (`@/*` -> `src/*`).
+- Functional React only — no class components.
+- Backend: Supercampus NestJS API (`/api/v1`), every call goes through `src/lib/api/api-client.ts`.
+- Full specs: `AGENTS.md`, `docs/ARCHITECTURE_AND_CODE_STRUCTURE.md`, `docs/PROJECT_ARCHITECTURE.md`.

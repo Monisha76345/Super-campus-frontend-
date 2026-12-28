@@ -17,7 +17,7 @@ import { Typography } from '@/constants/fonts';
 export type ButtonVariant = 'primary' | 'secondary' | 'outline' | 'ghost';
 export type ButtonSize = 'sm' | 'md' | 'lg';
 
-interface ButtonProps {
+type ButtonProps = {
   title: string;
   onPress: () => void;
   variant?: ButtonVariant;
@@ -29,7 +29,7 @@ interface ButtonProps {
   style?: StyleProp<ViewStyle>;
   textStyle?: StyleProp<TextStyle>;
   accessibilityLabel?: string;
-}
+};
 
 export function Button({
   title,

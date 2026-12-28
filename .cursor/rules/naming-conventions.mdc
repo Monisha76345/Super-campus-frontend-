@@ -1,0 +1,19 @@
+---
+description: File and export naming conventions
+alwaysApply: true
+---
+
+# Naming
+
+- Folders: `kebab-case`
+- Component and screen files: `kebab-case.tsx`, export `PascalCase` (`post-card.tsx` → `PostCard`)
+- Route files in `src/app/`: `kebab-case.tsx` (they are URLs)
+- Hooks: `use-*.ts`
+- API modules: `*-api.ts`
+- Schemas: `*.schema.ts`
+- Types: `*.types.ts`; constants: `*.constants.ts`
+- Platform variants: `*.ios.tsx` / `*.android.tsx` / `*.web.tsx`
+- One primary export per file
+- Tests colocated: `*.test.ts(x)`
+
+Existing PascalCase files (e.g. `LoginForm.tsx`) keep their names until a dedicated rename change; new files follow the rules above.

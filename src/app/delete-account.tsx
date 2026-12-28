@@ -1,6 +1,6 @@
 import React from 'react';
 
-import { DeleteAccountScreen } from '@/features/profile/components/DeleteAccountScreen';
+import { DeleteAccountScreen } from '@/features/profile';
 import { ScreenContainer } from '@/layouts';
 
 export default function DeleteAccountRoute() {

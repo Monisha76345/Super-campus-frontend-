@@ -1,14 +1,22 @@
 import Constants from 'expo-constants';
 import * as Device from 'expo-device';
 import { Platform } from 'react-native';
+import { z } from 'zod';
 
-function requiredPublicEnv(name: string): string {
-  const value = process.env[name]?.trim();
-  if (!value) {
-    throw new Error(`${name} is not set`);
-  }
-  return value;
-}
+const DEFAULT_EMAIL_DOMAIN = 'nmit.ac.in';
+
+const publicEnvSchema = z.object({
+  EXPO_PUBLIC_API_URL: z.string().trim().url('EXPO_PUBLIC_API_URL must be a full URL'),
+  EXPO_PUBLIC_TENANT_ID: z.string().trim().min(1, 'EXPO_PUBLIC_TENANT_ID is not set'),
+  EXPO_PUBLIC_EMAIL_DOMAIN: z.string().trim().min(1).default(DEFAULT_EMAIL_DOMAIN),
+});
+
+// Expo only inlines static `process.env.EXPO_PUBLIC_*` reads, so each variable is listed explicitly.
+const rawEnv = publicEnvSchema.parse({
+  EXPO_PUBLIC_API_URL: process.env.EXPO_PUBLIC_API_URL,
+  EXPO_PUBLIC_TENANT_ID: process.env.EXPO_PUBLIC_TENANT_ID,
+  EXPO_PUBLIC_EMAIL_DOMAIN: process.env.EXPO_PUBLIC_EMAIL_DOMAIN || undefined,
+});
 
 /**
  * Resolves localhost / 127.0.0.1 or stale LAN IPs dynamically:
@@ -51,13 +59,7 @@ function resolveHost(url: string): string {
 }
 
 export const publicEnv = {
-  get apiUrl(): string {
-    return resolveHost(requiredPublicEnv('EXPO_PUBLIC_API_URL').replace(/\/$/, ''));
-  },
-  get tenantId(): string {
-    return requiredPublicEnv('EXPO_PUBLIC_TENANT_ID');
-  },
-  get emailDomain(): string {
-    return process.env.EXPO_PUBLIC_EMAIL_DOMAIN?.trim() || 'nmit.ac.in';
-  },
-};
+  apiUrl: resolveHost(rawEnv.EXPO_PUBLIC_API_URL.replace(/\/$/, '')),
+  tenantId: rawEnv.EXPO_PUBLIC_TENANT_ID,
+  emailDomain: rawEnv.EXPO_PUBLIC_EMAIL_DOMAIN,
+} as const;

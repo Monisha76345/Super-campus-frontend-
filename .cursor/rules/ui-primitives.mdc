@@ -1,0 +1,18 @@
+---
+description: UI primitive rules for src/components/ui
+globs: "src/components/ui/**/*.{ts,tsx}"
+alwaysApply: false
+---
+
+# UI primitives
+
+1. Primitives live in `src/components/ui/` only — presentational, no business logic, API calls, or feature imports.
+2. Export every primitive through `src/components/ui/index.ts`.
+3. Customize by editing the primitive — never wrap it just to restyle.
+4. Don't duplicate primitives — add a missing `variant` / `size` prop to the existing component.
+5. Variants come from a typed `variant` prop mapped to a style object, never ad-hoc conditional style chains at call sites.
+6. Accept a `style` prop and apply it last so consumer overrides win; spread remaining props onto the underlying RN element.
+7. Colors through theme tokens (`useColors` / `useThemedStyles`), not raw hex.
+8. Preserve accessibility — forward `ref`, `accessibilityLabel`, `accessibilityRole`, `accessibilityState`, and `hitSlop`.
+9. Icons from `@expo/vector-icons` (or `expo-symbols` on iOS), sized via props from tokens.
+10. Must render on iOS, Android, and web; use `*.web.tsx` for web-only differences.

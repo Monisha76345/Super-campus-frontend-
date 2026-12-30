@@ -16,7 +16,7 @@ import {
 
 import type { ColorTokens } from '@/constants/colors';
 import { Typography } from '@/constants/fonts';
-import { GlowBackground, LogoLoader, openGlobalImageCropper, useAppAlert } from '@/components/ui';
+import { GlobalImageCropperModal, GlowBackground, LogoLoader, useAppAlert } from '@/components/ui';
 import { errorMessage } from '@/lib/api/error-message';
 import { firstIssueMessage } from '@/lib/validation/field-errors';
 import { useColors } from '@/theme/app-theme';
@@ -62,6 +62,11 @@ export function CreateListingModal({
   const listingType: MarketplaceListingType = isAdmin ? 'CAMPUS_STORE' : 'BUY_SELL';
   const [photos, setPhotos] = useState<string[]>([]);
   const [submitting, setSubmitting] = useState(false);
+  const [cropState, setCropState] = useState<{
+    uri: string;
+    onDone: (croppedUri: string) => void;
+    onSkip: () => void;
+  } | null>(null);
 
   if (!visible) return null;
 
@@ -85,6 +90,9 @@ export function CreateListingModal({
     });
 
     if (!result.canceled && result.assets) {
+      if (Platform.OS === 'ios') {
+        await new Promise((resolve) => setTimeout(resolve, 350));
+      }
       const pickedUris = result.assets.map((a) => a.uri);
       // Crop each selected image sequentially before adding to photos list
       const cropNext = (index: number, cropped: string[]) => {
@@ -92,13 +100,14 @@ export function CreateListingModal({
           setPhotos((prev) => [...prev, ...cropped].slice(0, MAX_LISTING_PHOTOS));
           return;
         }
-        openGlobalImageCropper({
+        setCropState({
           uri: pickedUris[index],
-          title: 'Crop Photo',
-          onCrop: (croppedUri) => {
+          onDone: (croppedUri) => {
+            setCropState(null);
             cropNext(index + 1, [...cropped, croppedUri]);
           },
-          onCancel: () => {
+          onSkip: () => {
+            setCropState(null);
             // Skipping the crop keeps the original photo.
             cropNext(index + 1, [...cropped, pickedUris[index]]);
           },
@@ -357,6 +366,15 @@ export function CreateListingModal({
       </ScrollView>
 
       {submitting && <LogoLoader overlay text="Publishing listing..." />}
+
+      <GlobalImageCropperModal
+        visible={Boolean(cropState)}
+        uri={cropState?.uri ?? null}
+        title="Crop Photo"
+        asOverlay
+        onConfirm={(croppedUri) => cropState?.onDone(croppedUri)}
+        onCancel={() => cropState?.onSkip()}
+      />
     </KeyboardAvoidingView>
   );
 }

@@ -491,7 +491,7 @@ function createStyles(Colors: ColorTokens) {
     storeVerifiedText: {
       fontFamily: Typography.medium,
       fontSize: 11,
-      color: '#60A5FA',
+      color: Colors.accent.blue,
     },
     storeHeroTitle: {
       fontFamily: Typography.bold,

@@ -2,7 +2,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import type { ReactNode } from 'react';
 import type { DimensionValue } from 'react-native';
-import { KeyboardAvoidingView, Modal, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import { KeyboardAvoidingView, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import type { ColorTokens } from '@/constants/colors';
 import { Typography } from '@/constants/fonts';
@@ -27,8 +27,10 @@ export function FeedGlassDialog({ visible, onClose, title, subtitle, icon, heigh
   const styles = useThemedStyles(createStyles);
   const glass = useColors().campusGlass;
 
+  if (!visible) return null;
+
   return (
-    <Modal visible={visible} animationType="fade" transparent statusBarTranslucent onRequestClose={onClose}>
+    <View style={[StyleSheet.absoluteFill, styles.portalRoot]}>
       <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={styles.backdrop}>
         <Pressable
           style={StyleSheet.absoluteFill}
@@ -64,13 +66,17 @@ export function FeedGlassDialog({ visible, onClose, title, subtitle, icon, heigh
           {children}
         </View>
       </KeyboardAvoidingView>
-    </Modal>
+    </View>
   );
 }
 
 function createStyles(colors: ColorTokens) {
   const glass = colors.campusGlass;
   return StyleSheet.create({
+    portalRoot: {
+      zIndex: 1000,
+      elevation: 20,
+    },
     backdrop: {
       flex: 1,
       backgroundColor: glass.modalBackdrop,

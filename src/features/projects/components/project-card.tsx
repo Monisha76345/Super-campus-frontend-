@@ -263,13 +263,13 @@ function createStyles(Colors: ColorTokens) {
     creatorRow: {
       flexDirection: 'row',
       alignItems: 'center',
-      backgroundColor: 'rgba(30, 41, 59, 0.45)',
+      backgroundColor: Colors.background.input,
       borderRadius: 12,
       padding: 10,
       marginBottom: 12,
       gap: 10,
       borderWidth: 1,
-      borderColor: 'rgba(148, 163, 184, 0.15)',
+      borderColor: Colors.border.subtle,
     },
     creatorAvatarCircle: {
       width: 34,

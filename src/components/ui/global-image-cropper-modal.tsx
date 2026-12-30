@@ -13,6 +13,7 @@ import {
 } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { Ionicons } from '@expo/vector-icons';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 export type GlobalCropOptions = {
   uri: string;
@@ -27,6 +28,7 @@ export type GlobalImageCropperModalProps = {
   uri: string | null;
   aspect?: [number, number];
   title?: string;
+  asOverlay?: boolean;
   onConfirm: (croppedUri: string) => void;
   onCancel: () => void;
 };
@@ -74,9 +76,11 @@ export function GlobalImageCropperModal({
   uri,
   aspect: initialAspect,
   title = 'Crop Image',
+  asOverlay = false,
   onConfirm,
   onCancel,
 }: GlobalImageCropperModalProps) {
+  const insets = useSafeAreaInsets();
   const [imgDimensions, setImgDimensions] = useState<{ width: number; height: number } | null>(null);
   const [containerLayout, setContainerLayout] = useState<{ width: number; height: number } | null>(null);
   const [cropBox, setCropBox] = useState<CropBox>({ x: 0, y: 0, width: 200, height: 200 });
@@ -346,13 +350,12 @@ export function GlobalImageCropperModal({
 
   if (!visible || !uri) return null;
 
-  return (
-    <Modal visible={visible} animationType="slide" transparent={false} onRequestClose={onCancel}>
-      <View style={styles.container}>
-        <StatusBar style="light" />
+  const content = (
+    <View style={styles.container}>
+      <StatusBar style="light" />
 
-        {/* TOP BAR */}
-        <View style={styles.header}>
+      {/* TOP BAR */}
+      <View style={[styles.header, { paddingTop: asOverlay ? 12 : insets.top, height: 56 + (asOverlay ? 12 : insets.top) }]}>
           <TouchableOpacity onPress={onCancel} style={styles.headerBtn} hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}>
             <Ionicons name="close" size={26} color="#FFFFFF" />
           </TouchableOpacity>
@@ -520,7 +523,7 @@ export function GlobalImageCropperModal({
         </View>
 
         {/* BOTTOM CONTROLS (Aspect Ratios & Rotation) */}
-        <View style={styles.bottomBar}>
+        <View style={[styles.bottomBar, { paddingBottom: insets.bottom, height: 64 + insets.bottom }]}>
           <TouchableOpacity
             style={[styles.aspectBtn, activeAspect === null && styles.aspectBtnActive]}
             onPress={() => setPresetRatio(null)}>
@@ -577,6 +580,19 @@ export function GlobalImageCropperModal({
           </TouchableOpacity>
         </View>
       </View>
+  );
+
+  if (asOverlay) {
+    return (
+      <View style={[StyleSheet.absoluteFill, { zIndex: 1000, elevation: 20 }]}>
+        {content}
+      </View>
+    );
+  }
+
+  return (
+    <Modal visible={visible} animationType="slide" transparent={false} onRequestClose={onCancel}>
+      {content}
     </Modal>
   );
 }

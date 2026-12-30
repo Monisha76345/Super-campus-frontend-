@@ -14,9 +14,10 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { ColorTokens } from '@/constants/colors';
+import { CenteredDialog } from '@/constants/theme';
 import { Typography } from '@/constants/fonts';
 import { mediaPreviewUrl } from '@/lib/api/media-upload';
-import { GlowBackground, useAppAlert } from '@/components/ui';
+import { useAppAlert } from '@/components/ui';
 import { useAppTheme } from '@/theme/app-theme';
 import { CampusEvent } from '@/features/connect/types/connect.types';
 
@@ -75,27 +76,42 @@ export function EventDetailModal({
   return (
     <Modal
       visible
-      animationType="slide"
-      presentationStyle="pageSheet"
+      transparent
+      statusBarTranslucent
+      animationType="fade"
       onRequestClose={onClose}>
-      <View style={[styles.root, { paddingTop: Platform.OS === 'android' ? insets.top : 0 }]}>
-        <GlowBackground />
-        {/* Header Bar */}
-        <View style={styles.headerBar}>
-          <Pressable onPress={onClose} hitSlop={10} style={styles.headerBtn}>
-            <Ionicons name="close" size={24} color={Colors.text.primary} />
-          </Pressable>
-          <Text style={styles.headerTitle} numberOfLines={1}>
-            Event Details
-          </Text>
-          <Pressable onPress={handleShare} hitSlop={10} style={styles.headerBtn}>
-            <Ionicons name="share-social-outline" size={22} color={isDark ? '#38BDF8' : Colors.primary.main} />
-          </Pressable>
-        </View>
+      <View
+        style={[
+          styles.backdrop,
+          {
+            paddingTop: Math.max(insets.top, 20),
+            paddingBottom: Math.max(insets.bottom, 20),
+          },
+        ]}>
+        <Pressable
+          style={StyleSheet.absoluteFill}
+          onPress={onClose}
+          accessibilityRole="button"
+          accessibilityLabel="Dismiss event details"
+        />
+        <View style={styles.panel}>
+          {/* Header Bar */}
+          <View style={styles.headerBar}>
+            <Pressable onPress={onClose} hitSlop={10} style={styles.headerBtn}>
+              <Ionicons name="close" size={24} color={Colors.text.primary} />
+            </Pressable>
+            <Text style={styles.headerTitle} numberOfLines={1}>
+              Event Details
+            </Text>
+            <Pressable onPress={handleShare} hitSlop={10} style={styles.headerBtn}>
+              <Ionicons name="share-social-outline" size={22} color={isDark ? '#38BDF8' : Colors.primary.main} />
+            </Pressable>
+          </View>
 
-        <ScrollView
-          showsVerticalScrollIndicator={false}
-          contentContainerStyle={[styles.scrollContent, { paddingBottom: insets.bottom + 90 }]}>
+          <ScrollView
+            style={styles.scroll}
+            showsVerticalScrollIndicator={false}
+            contentContainerStyle={styles.scrollContent}>
           {/* Hero Banner / Poster */}
           {bannerUri ? (
             <Image source={{ uri: bannerUri }} style={styles.bannerImage} resizeMode="cover" />
@@ -189,8 +205,8 @@ export function EventDetailModal({
           </View>
         </ScrollView>
 
-        {/* Floating RSVP Button Footer */}
-        <View style={[styles.footerBar, { paddingBottom: Math.max(insets.bottom, 16) }]}>
+        {/* RSVP Button Footer */}
+        <View style={styles.footerBar}>
           <Pressable
             onPress={handleToggleRegister}
             style={[
@@ -208,6 +224,7 @@ export function EventDetailModal({
             </Text>
           </Pressable>
         </View>
+        </View>
       </View>
     </Modal>
   );
@@ -215,9 +232,23 @@ export function EventDetailModal({
 
 function createStyles(Colors: ColorTokens, isDark: boolean) {
   return StyleSheet.create({
-    root: {
+    backdrop: {
       flex: 1,
-      backgroundColor: Colors.campusGlass.canvas,
+      backgroundColor: Colors.campusGlass.modalBackdrop,
+      justifyContent: 'center',
+      alignItems: 'center',
+      paddingHorizontal: CenteredDialog.screenInset,
+    },
+    panel: {
+      width: '100%',
+      maxWidth: 420,
+      maxHeight: CenteredDialog.maxHeight,
+      backgroundColor: Colors.campusGlass.dialogFill,
+      borderRadius: 24,
+      borderWidth: 1,
+      borderColor: Colors.campusGlass.modalBorder,
+      overflow: 'hidden',
+      boxShadow: Colors.campusGlass.shadowModal,
     },
     headerBar: {
       height: 54,
@@ -237,8 +268,11 @@ function createStyles(Colors: ColorTokens, isDark: boolean) {
       fontWeight: '700',
       color: Colors.text.primary,
     },
+    scroll: {
+      flexShrink: 1,
+    },
     scrollContent: {
-      paddingBottom: 40,
+      paddingBottom: 20,
     },
     bannerImage: {
       width: '100%',
@@ -255,7 +289,7 @@ function createStyles(Colors: ColorTokens, isDark: boolean) {
     placeholderBannerText: {
       fontFamily: Typography.bold,
       fontSize: 15,
-      color: '#38BDF8',
+      color: Colors.accent.sky,
       fontWeight: '700',
     },
     contentPadding: {
@@ -287,7 +321,7 @@ function createStyles(Colors: ColorTokens, isDark: boolean) {
     statusText: {
       fontFamily: Typography.bold,
       fontSize: 11,
-      color: '#38BDF8',
+      color: Colors.accent.sky,
       fontWeight: '700',
       letterSpacing: 0.5,
     },
@@ -384,15 +418,12 @@ function createStyles(Colors: ColorTokens, isDark: boolean) {
       color: isDark ? '#94A3B8' : '#475569',
     },
     footerBar: {
-      position: 'absolute',
-      bottom: 0,
-      left: 0,
-      right: 0,
       backgroundColor: Colors.campusGlass.dialogFill,
       borderTopWidth: 1,
       borderTopColor: Colors.campusGlass.cardBorder,
       paddingHorizontal: 20,
       paddingTop: 12,
+      paddingBottom: 16,
     },
     rsvpBtn: {
       flexDirection: 'row',

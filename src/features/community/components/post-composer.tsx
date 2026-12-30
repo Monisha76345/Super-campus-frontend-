@@ -5,6 +5,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import {
   ActivityIndicator,
   Image,
+  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -184,6 +185,9 @@ export function PostComposer({
         // Videos go straight through — no crop
         addMedia(items);
       } else {
+        if (Platform.OS === 'ios') {
+          await new Promise((resolve) => setTimeout(resolve, 350));
+        }
         // Images: crop each one sequentially before adding
         const cropNext = (index: number, cropped: ComposerMediaItem[]) => {
           if (index >= items.length) {
@@ -232,6 +236,9 @@ export function PostComposer({
       const processed = processPickedAsset(result.assets[0]);
       if (processed) {
         if (mediaType === 'image') {
+          if (Platform.OS === 'ios') {
+            await new Promise((resolve) => setTimeout(resolve, 350));
+          }
           openGlobalImageCropper({
             uri: processed.uri,
             title: 'Crop Photo',

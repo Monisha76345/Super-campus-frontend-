@@ -15,9 +15,11 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import { GlowBackground, useAppAlert } from "@/components/ui";
+import { useAppAlert } from "@/components/ui";
 import { type ColorTokens, withAlpha } from "@/constants/colors";
+import { CenteredDialog } from "@/constants/theme";
 import { Typography } from "@/constants/fonts";
+import { hasAnyRole, useAuthSession } from "@/features/auth";
 import { useChatActions } from "@/features/chat";
 import { useConnectActions } from "@/features/connect/hooks/use-connect-actions";
 import { useClubDetails } from "@/features/connect/hooks/use-connect-feed";
@@ -43,6 +45,7 @@ type ClubProfileModalProps = {
   onClose: () => void;
   club: CampusClub;
   onClubUpdated?: (updatedClub: CampusClub) => void;
+  onClubDeleted?: (clubId: string) => void;
 };
 
 type ChannelTab = "OVERVIEW" | "FEED" | "ACHIEVEMENTS" | "ROSTER";
@@ -61,14 +64,20 @@ export function ClubProfileModal({
   onClose,
   club: initialClub,
   onClubUpdated,
+  onClubDeleted,
 }: ClubProfileModalProps) {
   const { scheme, colors: Colors } = useAppTheme();
   const isDark = scheme === "dark";
   const insets = useSafeAreaInsets();
   const router = useRouter();
+  const { user } = useAuthSession();
   const { showAlert } = useAppAlert();
   const { startDirect } = useChatActions();
-  const { toggleJoinClub } = useConnectActions();
+  const { toggleJoinClub, deleteClub } = useConnectActions();
+
+  const isAdmin = hasAnyRole(user?.role, ["admin", "superadmin"]);
+  const [confirmingDeleteClub, setConfirmingDeleteClub] = useState(false);
+  const [deleteClubError, setDeleteClubError] = useState<string | null>(null);
 
   const details = useClubDetails(initialClub.id);
   const club = details.data ?? initialClub;
@@ -237,18 +246,28 @@ export function ClubProfileModal({
   return (
     <Modal
       visible
-      animationType="slide"
-      presentationStyle="pageSheet"
+      transparent
+      statusBarTranslucent
+      animationType="fade"
       onRequestClose={onClose}
     >
       <View
         style={[
-          styles.modalRoot,
-          { paddingTop: Platform.OS === "android" ? insets.top : 0 },
+          styles.backdrop,
+          {
+            paddingTop: Math.max(insets.top, 20),
+            paddingBottom: Math.max(insets.bottom, 20),
+          },
         ]}
       >
-        <GlowBackground />
-        {/* Top Header Bar */}
+        <Pressable
+          style={StyleSheet.absoluteFill}
+          onPress={onClose}
+          accessibilityRole="button"
+          accessibilityLabel="Dismiss club channel"
+        />
+        <View style={styles.modalRoot}>
+          {/* Top Header Bar */}
         <View style={styles.headerBar}>
           <Pressable
             accessibilityRole="button"
@@ -263,28 +282,98 @@ export function ClubProfileModal({
           <Text style={styles.headerTitle} numberOfLines={1}>
             {club.name} Channel
           </Text>
-          <Pressable
-            accessibilityRole="button"
-            style={({ pressed }) => [
-              styles.iconButton,
-              pressed && styles.iconButtonPressed,
-            ]}
-            onPress={handleShareClub}
-          >
-            <Ionicons
-              name="share-social-outline"
-              size={22}
-              color={Colors.primary.main}
-            />
-          </Pressable>
+          <View style={styles.headerRightActions}>
+            {isAdmin ? (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Delete club"
+                style={({ pressed }) => [
+                  styles.iconButton,
+                  pressed && styles.iconButtonPressed,
+                ]}
+                onPress={() => {
+                  setDeleteClubError(null);
+                  setConfirmingDeleteClub((prev) => !prev);
+                }}
+              >
+                <Ionicons
+                  name="trash-outline"
+                  size={20}
+                  color={Colors.status.error}
+                />
+              </Pressable>
+            ) : null}
+            <Pressable
+              accessibilityRole="button"
+              style={({ pressed }) => [
+                styles.iconButton,
+                pressed && styles.iconButtonPressed,
+              ]}
+              onPress={handleShareClub}
+            >
+              <Ionicons
+                name="share-social-outline"
+                size={22}
+                color={Colors.primary.main}
+              />
+            </Pressable>
+          </View>
         </View>
+
+        {isAdmin && confirmingDeleteClub ? (
+          <View style={styles.deleteClubBanner}>
+            <Text style={styles.deleteClubBannerTitle}>
+              Delete &ldquo;{club.name}&rdquo;?
+            </Text>
+            <Text style={styles.deleteClubBannerBody}>
+              This removes the club from active campus clubs for all students.
+            </Text>
+            {deleteClubError ? (
+              <Text style={styles.deleteClubError}>{deleteClubError}</Text>
+            ) : null}
+            <View style={styles.deleteClubActions}>
+              <Pressable
+                accessibilityRole="button"
+                disabled={deleteClub.isPending}
+                onPress={() => {
+                  setConfirmingDeleteClub(false);
+                  setDeleteClubError(null);
+                }}
+                style={styles.deleteClubCancelBtn}
+              >
+                <Text style={styles.deleteClubCancelText}>Cancel</Text>
+              </Pressable>
+              <Pressable
+                accessibilityRole="button"
+                disabled={deleteClub.isPending}
+                onPress={async () => {
+                  try {
+                    setDeleteClubError(null);
+                    await deleteClub.mutate(club.id);
+                    setConfirmingDeleteClub(false);
+                    onClubDeleted?.(club.id);
+                    onClose();
+                  } catch (err) {
+                    setDeleteClubError(
+                      errorMessage(err, "Could not delete club. Please try again."),
+                    );
+                  }
+                }}
+                style={styles.deleteClubConfirmBtn}
+              >
+                {deleteClub.isPending ? (
+                  <ActivityIndicator size="small" color="#FFFFFF" />
+                ) : (
+                  <Text style={styles.deleteClubConfirmText}>Delete Club</Text>
+                )}
+              </Pressable>
+            </View>
+          </View>
+        ) : null}
 
         <ScrollView
           style={styles.scrollArea}
-          contentContainerStyle={[
-            styles.scrollContent,
-            { paddingBottom: insets.bottom + SCROLL_BOTTOM_PADDING },
-          ]}
+          contentContainerStyle={styles.scrollContent}
           showsVerticalScrollIndicator={false}
           keyboardShouldPersistTaps="handled"
         >
@@ -855,6 +944,7 @@ export function ClubProfileModal({
             </Pressable>
           </Modal>
         )}
+        </View>
       </View>
     </Modal>
   );
@@ -872,9 +962,23 @@ function createStyles(Colors: ColorTokens, isDark: boolean) {
       marginTop: -4,
       marginBottom: 8,
     },
-    modalRoot: {
+    backdrop: {
       flex: 1,
-      backgroundColor: Colors.campusGlass.canvas,
+      backgroundColor: Colors.campusGlass.modalBackdrop,
+      justifyContent: "center",
+      alignItems: "center",
+      paddingHorizontal: CenteredDialog.screenInset,
+    },
+    modalRoot: {
+      width: "100%",
+      maxWidth: 420,
+      maxHeight: CenteredDialog.maxHeight,
+      backgroundColor: Colors.campusGlass.dialogFill,
+      borderRadius: 24,
+      borderWidth: 1,
+      borderColor: Colors.campusGlass.modalBorder,
+      overflow: "hidden",
+      boxShadow: Colors.campusGlass.shadowModal,
     },
     headerBar: {
       height: 54,
@@ -892,13 +996,77 @@ function createStyles(Colors: ColorTokens, isDark: boolean) {
       opacity: 0.7,
     },
     headerTitle: {
+      flex: 1,
+      textAlign: "center",
       fontFamily: Typography.bold,
       fontSize: 16,
       fontWeight: "700",
       color: Colors.text.primary,
     },
-    scrollArea: {
+    headerRightActions: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 4,
+    },
+    deleteClubBanner: {
+      marginHorizontal: 16,
+      marginTop: 12,
+      padding: 14,
+      borderRadius: 14,
+      backgroundColor: withAlpha(Colors.status.error, 0.1),
+      borderWidth: 1,
+      borderColor: withAlpha(Colors.status.error, 0.35),
+      gap: 8,
+    },
+    deleteClubBannerTitle: {
+      fontFamily: Typography.bold,
+      fontSize: 14,
+      fontWeight: "700",
+      color: Colors.text.primary,
+    },
+    deleteClubBannerBody: {
+      fontFamily: Typography.regular,
+      fontSize: 12.5,
+      color: Colors.text.secondary,
+    },
+    deleteClubError: {
+      fontFamily: Typography.semiBold,
+      fontSize: 12,
+      color: Colors.status.error,
+    },
+    deleteClubActions: {
+      flexDirection: "row",
+      gap: 10,
+      marginTop: 4,
+    },
+    deleteClubCancelBtn: {
       flex: 1,
+      paddingVertical: 9,
+      borderRadius: 10,
+      alignItems: "center",
+      backgroundColor: Colors.background.surface,
+      borderWidth: 1,
+      borderColor: Colors.border.subtle,
+    },
+    deleteClubCancelText: {
+      fontFamily: Typography.semiBold,
+      fontSize: 13,
+      color: Colors.text.primary,
+    },
+    deleteClubConfirmBtn: {
+      flex: 1,
+      paddingVertical: 9,
+      borderRadius: 10,
+      alignItems: "center",
+      backgroundColor: Colors.status.error,
+    },
+    deleteClubConfirmText: {
+      fontFamily: Typography.bold,
+      fontSize: 13,
+      color: "#FFFFFF",
+    },
+    scrollArea: {
+      flexShrink: 1,
     },
     scrollContent: {
       padding: 16,

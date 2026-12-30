@@ -90,6 +90,20 @@ export function StoryViewerModal({
   const [isHeld, setIsHeld] = useState(false);
   const [isTyping, setIsTyping] = useState(false);
   const [overlay, setOverlay] = useState<ViewerOverlay>('none');
+  const [reportModalVisible, setReportModalVisible] = useState(false);
+
+  useEffect(() => {
+    if (overlay !== 'report') {
+      setReportModalVisible(false);
+      return;
+    }
+    if (Platform.OS !== 'ios') {
+      setReportModalVisible(true);
+      return;
+    }
+    const timer = setTimeout(() => setReportModalVisible(true), 350);
+    return () => clearTimeout(timer);
+  }, [overlay]);
   const [isDeleting, setIsDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
   const [isBlocking, setIsBlocking] = useState(false);
@@ -534,7 +548,7 @@ export function StoryViewerModal({
 
     {overlay === 'report' ? (
       <ReportContentModal
-        visible
+        visible={reportModalVisible}
         targetType="STORY"
         targetId={story.id}
         targetTitle={story.caption?.slice(0, 140)}

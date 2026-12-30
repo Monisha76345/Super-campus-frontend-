@@ -483,7 +483,7 @@ export function CreateProjectWizard({
                   style={[styles.textInput, styles.skillInputField]}
                 />
                 <Pressable onPress={addSkill} style={styles.addSkillBtn}>
-                  <Ionicons name="add" size={24} color="#CBD5E1" />
+                  <Ionicons name="add" size={24} color={Colors.primary.accent} />
                 </Pressable>
               </View>
 
@@ -493,7 +493,7 @@ export function CreateProjectWizard({
                     <View key={skill} style={styles.skillTag}>
                       <Text style={styles.skillTagText}>{skill}</Text>
                       <Pressable onPress={() => removeSkill(skill)}>
-                        <Ionicons name="close" size={14} color="#CBD5E1" />
+                        <Ionicons name="close" size={14} color={Colors.text.secondary} />
                       </Pressable>
                     </View>
                   ))}
@@ -1372,6 +1372,8 @@ function createStyles(Colors: ColorTokens) {
       height: 44,
       borderRadius: 12,
       backgroundColor: Colors.background.pillInactive,
+      borderWidth: 1,
+      borderColor: Colors.border.subtle,
       justifyContent: 'center',
       alignItems: 'center',
     },

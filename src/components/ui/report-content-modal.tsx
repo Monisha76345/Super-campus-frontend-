@@ -3,6 +3,7 @@ import { useMemo, useState } from 'react';
 import {
   ActivityIndicator,
   Modal,
+  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -12,7 +13,7 @@ import {
 } from 'react-native';
 
 import { useAppAlert } from '@/components/ui/alert-modal-provider';
-import { Checkbox } from '@/components/ui/Checkbox';
+import { Checkbox } from '@/components/ui/checkbox';
 import { type ColorTokens } from '@/constants/colors';
 import { Typography } from '@/constants/fonts';
 import {
@@ -124,13 +125,10 @@ export function ReportContentModal({
       resetForm();
       onClose();
       onSubmitted?.({ blockedUser: shouldBlock });
-      showAlert(
-        'Report Submitted',
-        shouldBlock
-          ? `Thank you. This ${label.toLowerCase()} has been reported to moderators, and ${targetAuthorName || 'the user'} has been blocked.`
-          : `Thank you. This ${label.toLowerCase()} has been sent to Campus & Super Admins for review.`,
-        'success',
-      );
+      const msg = shouldBlock
+        ? `Thank you. This ${label.toLowerCase()} has been reported to moderators, and ${targetAuthorName || 'the user'} has been blocked.`
+        : `Thank you. This ${label.toLowerCase()} has been sent to Campus & Super Admins for review.`;
+      setTimeout(() => showAlert('Report Submitted', msg, 'success'), Platform.OS === 'ios' ? 350 : 0);
     } catch (err) {
       showAlert('Report Failed', errorMessage(err, 'Could not submit your report.'), 'error');
     } finally {

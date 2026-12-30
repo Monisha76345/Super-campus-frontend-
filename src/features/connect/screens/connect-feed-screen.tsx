@@ -224,6 +224,11 @@ export function ConnectFeedScreen({
       (current) => current?.map((club) => (club.id === updated.id ? { ...club, ...updated } : club)) ?? current,
     );
 
+  const handleClubDeleted = (deletedClubId: string) =>
+    clubsResource.setData(
+      (current) => current?.filter((club) => club.id !== deletedClubId) ?? current,
+    );
+
   const handleSubmitApplication = () => {
     if (!applicantUsn.trim()) {
       showAlert('Required Field', 'Please enter your USN or Roll Number.', 'warning');
@@ -757,6 +762,7 @@ export function ConnectFeedScreen({
           club={selectedClub}
           onClose={() => setSelectedClubId(null)}
           onClubUpdated={handleClubUpdated}
+          onClubDeleted={handleClubDeleted}
         />
       )}
 
@@ -840,7 +846,7 @@ export function ConnectFeedScreen({
               style={styles.askQuestionRow}>
               <Ionicons name="chatbubbles-outline" size={15} color="#38BDF8" style={{ marginRight: 6 }} />
               <Text style={styles.askQuestionText}>
-                Need to ask questions first? <Text style={{ color: '#38BDF8', fontWeight: '700' }}>Message Recruiter</Text>
+                Need to ask questions first? <Text style={{ color: Colors.accent.sky, fontWeight: '700' }}>Message Recruiter</Text>
               </Text>
             </Pressable>
 
@@ -978,7 +984,7 @@ function createStyles(Colors: ColorTokens, isDark: boolean) {
     refreshText: {
       fontFamily: Typography.medium,
       fontSize: 13,
-      color: '#38BDF8',
+      color: Colors.accent.sky,
     },
     clubSearchBar: {
       flexDirection: 'row',
@@ -1056,7 +1062,7 @@ function createStyles(Colors: ColorTokens, isDark: boolean) {
     eventBadgeText: {
       fontFamily: Typography.semiBold,
       fontSize: 11.5,
-      color: '#38BDF8',
+      color: Colors.accent.sky,
     },
     completedBadge: {
       flexDirection: 'row',
@@ -1087,8 +1093,8 @@ function createStyles(Colors: ColorTokens, isDark: boolean) {
       borderWidth: 1,
     },
     eventFilterChipActive: {
-      backgroundColor: 'rgba(37, 99, 235, 0.25)',
-      borderColor: '#3B82F6',
+      backgroundColor: isDark ? 'rgba(37, 99, 235, 0.25)' : Colors.primary.main,
+      borderColor: isDark ? '#3B82F6' : Colors.primary.main,
     },
     eventFilterChipInactive: {
       backgroundColor: Colors.background.pillInactive,
@@ -1099,7 +1105,7 @@ function createStyles(Colors: ColorTokens, isDark: boolean) {
       fontSize: 12,
     },
     eventFilterChipTextActive: {
-      color: '#93C5FD',
+      color: isDark ? '#93C5FD' : Colors.text.onBrand,
       fontWeight: '700',
     },
     eventFilterChipTextInactive: {
@@ -1113,7 +1119,7 @@ function createStyles(Colors: ColorTokens, isDark: boolean) {
     companyText: {
       fontFamily: Typography.semiBold,
       fontSize: 12.5,
-      color: '#38BDF8',
+      color: Colors.accent.sky,
     },
     cardTitle: {
       fontFamily: Typography.bold,
@@ -1150,7 +1156,7 @@ function createStyles(Colors: ColorTokens, isDark: boolean) {
     attachedDocAction: {
       fontFamily: Typography.bold,
       fontSize: 11,
-      color: '#38BDF8',
+      color: Colors.accent.sky,
     },
     cardFooterRow: {
       flexDirection: 'row',
@@ -1178,7 +1184,7 @@ function createStyles(Colors: ColorTokens, isDark: boolean) {
     viewFullPillText: {
       fontFamily: Typography.semiBold,
       fontSize: 11.5,
-      color: '#38BDF8',
+      color: Colors.accent.sky,
     },
     stipendText: {
       fontFamily: Typography.bold,
@@ -1209,7 +1215,7 @@ function createStyles(Colors: ColorTokens, isDark: boolean) {
     messagePosterBtnText: {
       fontFamily: Typography.bold,
       fontSize: 13,
-      color: '#38BDF8',
+      color: Colors.accent.sky,
       fontWeight: '700',
     },
     applyBtn: {
@@ -1251,7 +1257,7 @@ function createStyles(Colors: ColorTokens, isDark: boolean) {
       fontFamily: Typography.bold,
       fontSize: 12,
       fontWeight: '700',
-      color: '#38BDF8',
+      color: Colors.accent.sky,
     },
     posterInfo: {
       flex: 1,
@@ -1329,7 +1335,7 @@ function createStyles(Colors: ColorTokens, isDark: boolean) {
     viewClubMembersText: {
       fontFamily: Typography.medium,
       fontSize: 12,
-      color: '#38BDF8',
+      color: Colors.accent.sky,
     },
     centerBox: {
       flex: 1,
@@ -1371,7 +1377,7 @@ function createStyles(Colors: ColorTokens, isDark: boolean) {
     appModalCompany: {
       fontFamily: Typography.regular,
       fontSize: 12.5,
-      color: '#38BDF8',
+      color: Colors.accent.sky,
       marginBottom: 16,
     },
     appField: {

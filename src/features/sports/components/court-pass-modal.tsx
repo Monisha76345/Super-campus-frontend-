@@ -11,7 +11,6 @@ import {
   View,
 } from 'react-native';
 
-import { useAppAlert } from '@/components/ui';
 import type { ColorTokens } from '@/constants/colors';
 import { errorMessage } from '@/lib/api/error-message';
 import { useAppTheme } from '@/theme/app-theme';
@@ -35,8 +34,9 @@ export function CourtPassModal({
   const isDark = scheme === 'dark';
   const styles = useMemo(() => createStyles(Colors, isDark), [Colors, isDark]);
 
-  const { showAlert } = useAppAlert();
   const [cancelling, setCancelling] = useState(false);
+  const [confirmingCancel, setConfirmingCancel] = useState(false);
+  const [cancelError, setCancelError] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
 
   if (!booking) return null;
@@ -65,31 +65,19 @@ export function CourtPassModal({
     setTimeout(() => setCopied(false), 2000);
   };
 
-  const handleCancel = () => {
-    showAlert(
-      'Cancel Reservation?',
-      'Are you sure you want to cancel this court reservation? This will free the slot for other students.',
-      'warning',
-      [
-        { text: 'Keep Reservation', style: 'cancel' },
-        {
-          text: 'Yes, Cancel',
-          style: 'destructive',
-          onPress: async () => {
-            if (!onCancelBooking) return;
-            try {
-              setCancelling(true);
-              await onCancelBooking(booking.id);
-              onClose();
-            } catch (err) {
-              showAlert('Cancellation Failed', errorMessage(err, 'Could not cancel booking.'), 'error');
-            } finally {
-              setCancelling(false);
-            }
-          },
-        },
-      ],
-    );
+  const handleConfirmCancel = async () => {
+    if (!onCancelBooking || cancelling) return;
+    try {
+      setCancelling(true);
+      setCancelError(null);
+      await onCancelBooking(booking.id);
+      setConfirmingCancel(false);
+      onClose();
+    } catch (err) {
+      setCancelError(errorMessage(err, 'Could not cancel booking.'));
+    } finally {
+      setCancelling(false);
+    }
   };
 
   return (
@@ -221,22 +209,54 @@ export function CourtPassModal({
               )}
             </View>
 
-            {/* Cancellation button for host */}
+            {/* Cancellation button / inline confirmation for host (avoids stacked Modal on iOS) */}
             {isHost && isConfirmed && onCancelBooking ? (
-              <Pressable
-                onPress={handleCancel}
-                disabled={cancelling}
-                style={styles.cancelBookingBtn}
-              >
-                {cancelling ? (
-                  <ActivityIndicator size="small" color="#EF4444" />
-                ) : (
-                  <>
-                    <Ionicons name="close-circle-outline" size={16} color="#EF4444" />
-                    <Text style={styles.cancelBookingBtnText}>Cancel Reservation</Text>
-                  </>
-                )}
-              </Pressable>
+              confirmingCancel ? (
+                <View style={styles.confirmCancelBox}>
+                  <Text style={styles.confirmCancelTitle}>Cancel Reservation?</Text>
+                  <Text style={styles.confirmCancelBody}>
+                    This will free the court slot for other students.
+                  </Text>
+                  {cancelError ? (
+                    <Text style={styles.confirmCancelError}>{cancelError}</Text>
+                  ) : null}
+                  <View style={styles.confirmCancelActions}>
+                    <Pressable
+                      onPress={() => {
+                        setConfirmingCancel(false);
+                        setCancelError(null);
+                      }}
+                      disabled={cancelling}
+                      style={styles.keepBookingBtn}
+                    >
+                      <Text style={styles.keepBookingBtnText}>Keep</Text>
+                    </Pressable>
+                    <Pressable
+                      onPress={handleConfirmCancel}
+                      disabled={cancelling}
+                      style={styles.confirmCancelBtn}
+                    >
+                      {cancelling ? (
+                        <ActivityIndicator size="small" color="#FFFFFF" />
+                      ) : (
+                        <Text style={styles.confirmCancelBtnText}>Yes, Cancel</Text>
+                      )}
+                    </Pressable>
+                  </View>
+                </View>
+              ) : (
+                <Pressable
+                  onPress={() => {
+                    setCancelError(null);
+                    setConfirmingCancel(true);
+                  }}
+                  disabled={cancelling}
+                  style={styles.cancelBookingBtn}
+                >
+                  <Ionicons name="close-circle-outline" size={16} color="#EF4444" />
+                  <Text style={styles.cancelBookingBtnText}>Cancel Reservation</Text>
+                </Pressable>
+              )
             ) : null}
           </ScrollView>
         </View>
@@ -507,6 +527,61 @@ function createStyles(Colors: ColorTokens, isDark: boolean) {
       color: '#EF4444',
       fontSize: 13,
       fontWeight: '700',
+    },
+    confirmCancelBox: {
+      marginTop: 14,
+      padding: 14,
+      borderRadius: 16,
+      backgroundColor: 'rgba(239, 68, 68, 0.08)',
+      borderWidth: 1,
+      borderColor: 'rgba(239, 68, 68, 0.25)',
+      gap: 8,
+    },
+    confirmCancelTitle: {
+      fontSize: 14,
+      fontWeight: '800',
+      color: Colors.text.primary,
+    },
+    confirmCancelBody: {
+      fontSize: 12.5,
+      color: Colors.text.secondary,
+      lineHeight: 17,
+    },
+    confirmCancelError: {
+      fontSize: 12,
+      fontWeight: '600',
+      color: '#EF4444',
+    },
+    confirmCancelActions: {
+      flexDirection: 'row',
+      gap: 10,
+      marginTop: 4,
+    },
+    keepBookingBtn: {
+      flex: 1,
+      paddingVertical: 10,
+      borderRadius: 12,
+      alignItems: 'center',
+      backgroundColor: Colors.background.surface,
+      borderWidth: 1,
+      borderColor: Colors.border.subtle,
+    },
+    keepBookingBtnText: {
+      fontSize: 13,
+      fontWeight: '700',
+      color: Colors.text.primary,
+    },
+    confirmCancelBtn: {
+      flex: 1,
+      paddingVertical: 10,
+      borderRadius: 12,
+      alignItems: 'center',
+      backgroundColor: '#EF4444',
+    },
+    confirmCancelBtnText: {
+      fontSize: 13,
+      fontWeight: '700',
+      color: '#FFFFFF',
     },
   });
 }

@@ -5,6 +5,7 @@ import { useRouter } from 'expo-router';
 import { useMemo, useState } from 'react';
 import {
     ActivityIndicator,
+    Platform,
     Pressable,
     RefreshControl,
     ScrollView,
@@ -504,7 +505,7 @@ export function SportsScreen() {
         </Pressable>
       </ScrollView>
 
-      {/* Modals (all existing functionality preserved) */}
+      {/* Modals (delay incoming Modal on iOS so the outgoing Modal finishes dismissing) */}
       <ChooseSportModal
         visible={chooseSportVisible}
         onClose={() => {
@@ -514,8 +515,8 @@ export function SportsScreen() {
         initialSport={selectedSportForBooking}
         onBookingSuccess={(newBooking) => {
           setChooseSportVisible(false);
-          setCelebrationBooking(newBooking);
           void reloadAll();
+          setTimeout(() => setCelebrationBooking(newBooking), Platform.OS === 'ios' ? 350 : 0);
         }}
       />
 
@@ -524,8 +525,8 @@ export function SportsScreen() {
         onClose={() => setFindPlayersVisible(false)}
         onJoinSuccess={(joined) => {
           setFindPlayersVisible(false);
-          setCelebrationBooking(joined);
           void reloadAll();
+          setTimeout(() => setCelebrationBooking(joined), Platform.OS === 'ios' ? 350 : 0);
         }}
       />
 
@@ -535,7 +536,7 @@ export function SportsScreen() {
         onProceedToPass={() => {
           const bk = celebrationBooking;
           setCelebrationBooking(null);
-          setActivePassBooking(bk);
+          setTimeout(() => setActivePassBooking(bk), Platform.OS === 'ios' ? 350 : 0);
         }}
       />
 
@@ -545,7 +546,7 @@ export function SportsScreen() {
         bookings={myBookings}
         onSelectBooking={(bk) => {
           setMyBookingsVisible(false);
-          setActivePassBooking(bk);
+          setTimeout(() => setActivePassBooking(bk), Platform.OS === 'ios' ? 350 : 0);
         }}
       />
 
@@ -595,7 +596,7 @@ function createStyles(Colors: ColorTokens, isDark: boolean) {
       fontFamily: Typography.bold,
       fontSize: 11,
       fontWeight: '700',
-      color: '#60A5FA',
+      color: isDark ? '#60A5FA' : Colors.accent.blue,
     },
     scrollBody: {
       paddingHorizontal: 16,
@@ -786,7 +787,7 @@ function createStyles(Colors: ColorTokens, isDark: boolean) {
       fontFamily: Typography.bold,
       fontSize: 13,
       fontWeight: '700',
-      color: '#60A5FA',
+      color: isDark ? '#60A5FA' : Colors.accent.blue,
     },
     infoCard: {
       backgroundColor: isDark ? 'rgba(15, 23, 42, 0.85)' : Colors.background.surface,
@@ -1043,7 +1044,7 @@ function createStyles(Colors: ColorTokens, isDark: boolean) {
     },
     refreshSportsText: {
       fontFamily: Typography.bold,
-      color: '#60A5FA',
+      color: isDark ? '#60A5FA' : Colors.accent.blue,
       fontSize: 13.5,
       fontWeight: '700',
     },

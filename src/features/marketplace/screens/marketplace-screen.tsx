@@ -3,6 +3,7 @@ import { useMemo, useState } from 'react';
 import {
   FlatList,
   Modal,
+  Platform,
   Pressable,
   RefreshControl,
   ScrollView,
@@ -149,8 +150,11 @@ export function MarketplaceScreen() {
       setActionLoading(false);
     }
 
+    const delay = Platform.OS === 'ios' ? 350 : 0;
     if (created.status === 'APPROVED') {
-      showAlert('Published!', 'Your item is now live on the campus marketplace.', 'success');
+      setTimeout(() => {
+        showAlert('Published!', 'Your item is now live on the campus marketplace.', 'success');
+      }, delay);
       const targetSection: MarketplaceSection = listingType === 'CAMPUS_STORE' ? 'campus_store' : 'buy_sell';
       setActiveSection(targetSection);
       if (targetSection === 'campus_store') {
@@ -160,11 +164,13 @@ export function MarketplaceScreen() {
       }
       if (isAdmin) void pendingResource.refetch();
     } else {
-      showAlert(
-        'Submitted for Review',
-        'Your listing has been submitted to Campus Admin. It will appear on Buy & Sell once approved.',
-        'info',
-      );
+      setTimeout(() => {
+        showAlert(
+          'Submitted for Review',
+          'Your listing has been submitted to Campus Admin. It will appear on Buy & Sell once approved.',
+          'info',
+        );
+      }, delay);
       setActiveSection('my');
       void myResource.refetch();
     }

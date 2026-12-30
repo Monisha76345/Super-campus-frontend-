@@ -1,6 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useEffect, useMemo, useState } from 'react';
-import { ActivityIndicator, Modal, Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Modal, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { ReportContentModal } from './report-content-modal';
 
@@ -43,6 +43,7 @@ export function ModerationMenuModal({
   const styles = useMemo(() => createStyles(Colors), [Colors]);
 
   const [mode, setMode] = useState<MenuMode>('menu');
+  const [reportModalVisible, setReportModalVisible] = useState(false);
   const [isBlocking, setIsBlocking] = useState(false);
   const [blockError, setBlockError] = useState<string | null>(null);
 
@@ -51,9 +52,23 @@ export function ModerationMenuModal({
 
   useEffect(() => {
     setMode('menu');
+    setReportModalVisible(false);
     setIsBlocking(false);
     setBlockError(null);
   }, [visible, targetId]);
+
+  useEffect(() => {
+    if (mode !== 'report') {
+      setReportModalVisible(false);
+      return;
+    }
+    if (Platform.OS !== 'ios') {
+      setReportModalVisible(true);
+      return;
+    }
+    const timer = setTimeout(() => setReportModalVisible(true), 350);
+    return () => clearTimeout(timer);
+  }, [mode]);
 
   const handleClose = () => {
     if (isBlocking) return;
@@ -83,7 +98,7 @@ export function ModerationMenuModal({
   if (mode === 'report') {
     return (
       <ReportContentModal
-        visible
+        visible={reportModalVisible}
         targetType={targetType}
         targetId={targetId}
         parentTargetId={parentTargetId}

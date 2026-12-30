@@ -15,8 +15,9 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { GlowBackground, useAppAlert } from '@/components/ui';
+import { useAppAlert } from '@/components/ui';
 import type { ColorTokens } from '@/constants/colors';
+import { CenteredDialog } from '@/constants/theme';
 import { Typography } from '@/constants/fonts';
 import type { CampusOpportunity } from '@/features/connect/types/connect.types';
 import { errorMessage } from '@/lib/api/error-message';
@@ -147,38 +148,52 @@ export function OpportunityDetailModal({
   return (
     <Modal
       visible
-      animationType="slide"
-      presentationStyle="pageSheet"
+      transparent
+      statusBarTranslucent
+      animationType="fade"
       onRequestClose={onClose}>
-      <View style={[styles.root, { paddingTop: Platform.OS === 'android' ? insets.top : 0 }]}>
-        <GlowBackground />
+      <View
+        style={[
+          styles.backdrop,
+          {
+            paddingTop: Math.max(insets.top, 20),
+            paddingBottom: Math.max(insets.bottom, 20),
+          },
+        ]}>
+        <Pressable
+          style={StyleSheet.absoluteFill}
+          onPress={onClose}
+          accessibilityRole="button"
+          accessibilityLabel="Dismiss opportunity details"
+        />
+        <View style={styles.panel}>
+          {/* Header Bar */}
+          <View style={styles.headerBar}>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Close"
+              onPress={onClose}
+              hitSlop={10}
+              style={styles.headerBtn}>
+              <Ionicons name="close" size={22} color={Colors.text.primary} />
+            </Pressable>
+            <Text style={styles.headerTitle} numberOfLines={1}>
+              {isJob ? 'Job Details' : 'Internship Details'}
+            </Text>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Share opportunity"
+              onPress={handleShare}
+              hitSlop={10}
+              style={styles.headerBtn}>
+              <Ionicons name="share-social-outline" size={21} color={Colors.accent.sky} />
+            </Pressable>
+          </View>
 
-        {/* Header Bar */}
-        <View style={styles.headerBar}>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Back"
-            onPress={onClose}
-            hitSlop={10}
-            style={styles.headerBtn}>
-            <Ionicons name="arrow-back" size={22} color={Colors.text.primary} />
-          </Pressable>
-          <Text style={styles.headerTitle} numberOfLines={1}>
-            {isJob ? 'Job Details' : 'Internship Details'}
-          </Text>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Share opportunity"
-            onPress={handleShare}
-            hitSlop={10}
-            style={styles.headerBtn}>
-            <Ionicons name="share-social-outline" size={21} color={isDark ? '#38BDF8' : Colors.primary.main} />
-          </Pressable>
-        </View>
-
-        <ScrollView
-          showsVerticalScrollIndicator={false}
-          contentContainerStyle={[styles.scrollContent, { paddingBottom: insets.bottom + 104 }]}>
+          <ScrollView
+            style={styles.scroll}
+            showsVerticalScrollIndicator={false}
+            contentContainerStyle={styles.scrollContent}>
           {/* Hero Summary Card */}
           <View style={styles.heroCard}>
             <View style={styles.badgeRow}>
@@ -353,8 +368,8 @@ export function OpportunityDetailModal({
           </View>
         </ScrollView>
 
-        {/* Sticky Footer Actions */}
-        <View style={[styles.footerBar, { paddingBottom: Math.max(insets.bottom, 16) }]}>
+        {/* Footer Actions */}
+        <View style={styles.footerBar}>
           <Pressable
             accessibilityRole="button"
             accessibilityLabel="Message owner or recruiter"
@@ -362,9 +377,9 @@ export function OpportunityDetailModal({
             disabled={isMessaging}
             style={({ pressed }) => [styles.messageBtn, pressed && styles.pressed]}>
             {isMessaging ? (
-              <ActivityIndicator size="small" color="#38BDF8" style={{ marginRight: 6 }} />
+              <ActivityIndicator size="small" color={Colors.accent.sky} style={{ marginRight: 6 }} />
             ) : (
-              <Ionicons name="chatbubble-ellipses-outline" size={17} color="#38BDF8" style={{ marginRight: 6 }} />
+              <Ionicons name="chatbubble-ellipses-outline" size={17} color={Colors.accent.sky} style={{ marginRight: 6 }} />
             )}
             <Text style={styles.messageBtnText}>Message</Text>
           </Pressable>
@@ -378,6 +393,7 @@ export function OpportunityDetailModal({
             <Text style={styles.applyBtnText}>Apply Now</Text>
           </Pressable>
         </View>
+        </View>
       </View>
     </Modal>
   );
@@ -385,9 +401,26 @@ export function OpportunityDetailModal({
 
 function createStyles(Colors: ColorTokens, isDark: boolean) {
   return StyleSheet.create({
-    root: {
+    backdrop: {
       flex: 1,
-      backgroundColor: isDark ? '#080F1E' : Colors.campusGlass.canvas,
+      backgroundColor: Colors.campusGlass.modalBackdrop,
+      justifyContent: 'center',
+      alignItems: 'center',
+      paddingHorizontal: CenteredDialog.screenInset,
+    },
+    panel: {
+      width: '100%',
+      maxWidth: 420,
+      maxHeight: CenteredDialog.maxHeight,
+      backgroundColor: isDark ? '#080F1E' : Colors.campusGlass.dialogFill,
+      borderRadius: 24,
+      borderWidth: 1,
+      borderColor: isDark ? '#1D3553' : Colors.campusGlass.modalBorder,
+      overflow: 'hidden',
+      boxShadow: Colors.campusGlass.shadowModal,
+    },
+    scroll: {
+      flexShrink: 1,
     },
     headerBar: {
       height: 54,
@@ -495,7 +528,7 @@ function createStyles(Colors: ColorTokens, isDark: boolean) {
     companyName: {
       fontFamily: Typography.semiBold,
       fontSize: 13.5,
-      color: '#38BDF8',
+      color: Colors.accent.sky,
       marginTop: 2,
     },
     infoCard: {
@@ -546,7 +579,7 @@ function createStyles(Colors: ColorTokens, isDark: boolean) {
       fontWeight: '700',
     },
     linkValue: {
-      color: '#60A5FA',
+      color: Colors.accent.blue,
     },
     sectionCard: {
       backgroundColor: isDark ? 'rgba(15, 23, 42, 0.85)' : Colors.campusGlass.cardFill,
@@ -602,7 +635,7 @@ function createStyles(Colors: ColorTokens, isDark: boolean) {
       fontFamily: Typography.bold,
       fontSize: 14,
       fontWeight: '700',
-      color: '#38BDF8',
+      color: Colors.accent.sky,
     },
     posterName: {
       fontFamily: Typography.bold,
@@ -618,7 +651,7 @@ function createStyles(Colors: ColorTokens, isDark: boolean) {
     posterEmail: {
       fontFamily: Typography.medium,
       fontSize: 12,
-      color: '#60A5FA',
+      color: Colors.accent.blue,
       marginTop: 3,
     },
     posterChatBtn: {
@@ -632,10 +665,6 @@ function createStyles(Colors: ColorTokens, isDark: boolean) {
       justifyContent: 'center',
     },
     footerBar: {
-      position: 'absolute',
-      bottom: 0,
-      left: 0,
-      right: 0,
       flexDirection: 'row',
       gap: 10,
       backgroundColor: isDark ? '#080F1E' : Colors.campusGlass.dialogFill,
@@ -643,6 +672,7 @@ function createStyles(Colors: ColorTokens, isDark: boolean) {
       borderTopColor: isDark ? '#1D3553' : Colors.campusGlass.cardBorder,
       paddingHorizontal: 16,
       paddingTop: 12,
+      paddingBottom: 16,
     },
     messageBtn: {
       flex: 1,
@@ -659,7 +689,7 @@ function createStyles(Colors: ColorTokens, isDark: boolean) {
       fontFamily: Typography.bold,
       fontSize: 14,
       fontWeight: '700',
-      color: '#38BDF8',
+      color: Colors.accent.sky,
     },
     applyBtn: {
       flex: 1.25,

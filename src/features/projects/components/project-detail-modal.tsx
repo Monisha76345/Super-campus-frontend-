@@ -226,13 +226,13 @@ export function ProjectDetailModal({
                     <View style={styles.detailChipsRow}>
                       {project.creatorDepartment ? (
                         <View style={styles.chipTag}>
-                          <Ionicons name="business-outline" size={12} color="#CBD5E1" />
+                          <Ionicons name="business-outline" size={12} color={Colors.text.secondary} />
                           <Text style={styles.chipTagText}>Dept: {project.creatorDepartment}</Text>
                         </View>
                       ) : null}
                       {project.creatorEmployeeId ? (
                         <View style={styles.chipTag}>
-                          <Ionicons name="id-card-outline" size={12} color="#CBD5E1" />
+                          <Ionicons name="id-card-outline" size={12} color={Colors.text.secondary} />
                           <Text style={styles.chipTagText}>ID: {project.creatorEmployeeId}</Text>
                         </View>
                       ) : null}
@@ -241,13 +241,13 @@ export function ProjectDetailModal({
                     <View style={styles.detailChipsRow}>
                       {project.creatorBatch ? (
                         <View style={styles.chipTag}>
-                          <Ionicons name="school-outline" size={12} color="#CBD5E1" />
+                          <Ionicons name="school-outline" size={12} color={Colors.text.secondary} />
                           <Text style={styles.chipTagText}>Batch of {project.creatorBatch}</Text>
                         </View>
                       ) : null}
                       {project.creatorDepartment ? (
                         <View style={styles.chipTag}>
-                          <Ionicons name="business-outline" size={12} color="#CBD5E1" />
+                          <Ionicons name="business-outline" size={12} color={Colors.text.secondary} />
                           <Text style={styles.chipTagText}>{project.creatorDepartment}</Text>
                         </View>
                       ) : null}
@@ -256,13 +256,13 @@ export function ProjectDetailModal({
                     <View style={styles.detailChipsRow}>
                       {project.creatorUsn ? (
                         <View style={styles.chipTag}>
-                          <Ionicons name="id-card-outline" size={12} color="#CBD5E1" />
+                          <Ionicons name="id-card-outline" size={12} color={Colors.text.secondary} />
                           <Text style={styles.chipTagText}>USN: {project.creatorUsn}</Text>
                         </View>
                       ) : null}
                       {project.creatorDepartment ? (
                         <View style={styles.chipTag}>
-                          <Ionicons name="business-outline" size={12} color="#CBD5E1" />
+                          <Ionicons name="business-outline" size={12} color={Colors.text.secondary} />
                           <Text style={styles.chipTagText}>{project.creatorDepartment}</Text>
                         </View>
                       ) : null}

@@ -55,6 +55,10 @@ export const connectApi = {
     return campusClubSchema.parse(data);
   },
 
+  async deleteClub(clubId: string): Promise<{ deleted: boolean }> {
+    return apiRequest<{ deleted: boolean }>(`/connect/clubs/${segment(clubId)}`, { method: 'DELETE' });
+  },
+
   async listOpportunities(type?: OpportunityType): Promise<CampusOpportunity[]> {
     const query = type ? `?${new URLSearchParams({ type })}` : '';
     return z.array(campusOpportunitySchema).parse(await apiRequest<unknown>(`/connect/opportunities${query}`));

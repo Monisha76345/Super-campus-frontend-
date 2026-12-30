@@ -24,6 +24,7 @@ export function useConnectActions() {
   return {
     createEvent: useMutation(createEvent, 'Could not publish event. Please check details.'),
     createClub: useMutation(connectApi.createClub, 'Failed to create club. Please try again.'),
+    deleteClub: useMutation(connectApi.deleteClub, 'Failed to delete club. Please try again.'),
     createOpportunity: useMutation(connectApi.createOpportunity, 'Could not publish opportunity.'),
     toggleJoinClub: useMutation(connectApi.toggleJoinClub, 'Could not update club membership.'),
     sendConnectionRequest: useMutation(connectApi.sendConnectionRequest, 'Could not send connection request.'),

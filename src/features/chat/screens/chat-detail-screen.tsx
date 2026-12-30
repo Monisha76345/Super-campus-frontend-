@@ -266,8 +266,11 @@ export function ChatDetailScreen({
     try {
       const result = await ImagePicker.launchImageLibraryAsync({
         mediaTypes: ['images', 'videos'],
-        allowsEditing: true,
+        allowsEditing: false,
         quality: CHAT_MEDIA_QUALITY,
+        ...(Platform.OS === 'ios'
+          ? { videoExportPreset: ImagePicker.VideoExportPreset.MediumQuality }
+          : {}),
       });
 
       const asset = result.assets?.[0];
@@ -309,6 +312,31 @@ export function ChatDetailScreen({
 
     setSending(true);
     const media = selectedMedia;
+    const tempId = `temp-${Date.now()}`;
+    const optimisticMsg: ChatMessage = {
+      id: tempId,
+      threadId,
+      senderId: user?.id || 'me',
+      senderName: user?.fullName || 'Me',
+      senderUsn: null,
+      content: text,
+      mediaUrl: media?.uri || null,
+      mediaType: media?.type ?? null,
+      status: 'SENT',
+      isMine: true,
+      createdAt: new Date().toISOString(),
+      formattedTime: new Date()
+        .toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', hour12: true })
+        .toLowerCase(),
+    };
+
+    // Show the message immediately in the chat list so media feels instant.
+    setOptimisticMessages((prev) => [...prev, optimisticMsg]);
+    setDraft('');
+    setSelectedMedia(null);
+    setTimeout(() => {
+      flatListRef.current?.scrollToEnd({ animated: true });
+    }, SCROLL_TO_END_DELAY_MS);
 
     try {
       const uploadedMediaUrl = media
@@ -320,28 +348,6 @@ export function ChatDetailScreen({
             })
           ).url
         : undefined;
-
-      const tempId = `temp-${Date.now()}`;
-      const optimisticMsg: ChatMessage = {
-        id: tempId,
-        threadId,
-        senderId: user?.id || 'me',
-        senderName: user?.fullName || 'Me',
-        senderUsn: null,
-        content: text,
-        mediaUrl: uploadedMediaUrl || media?.uri || null,
-        mediaType: media?.type ?? null,
-        status: 'SENT',
-        isMine: true,
-        createdAt: new Date().toISOString(),
-        formattedTime: new Date()
-          .toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', hour12: true })
-          .toLowerCase(),
-      };
-
-      setOptimisticMessages((prev) => [...prev, optimisticMsg]);
-      setDraft('');
-      setSelectedMedia(null);
 
       let effectiveThreadId = threadId;
       if (isLocalThreadId(threadId)) {
@@ -365,10 +371,6 @@ export function ChatDetailScreen({
       } catch {
         // Keep the optimistic message so the user doesn't lose what they typed.
       }
-
-      setTimeout(() => {
-        flatListRef.current?.scrollToEnd({ animated: true });
-      }, SCROLL_TO_END_DELAY_MS);
     } catch (err) {
       showAlert('Send Failed', errorMessage(err, 'Could not send message.'), 'error');
     } finally {

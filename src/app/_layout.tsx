@@ -10,6 +10,7 @@ import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useMemo } from 'react';
 import { BackHandler, Platform } from 'react-native';
+import { GestureHandlerRootView } from 'react-native-gesture-handler';
 
 import { AlertModalProvider, DownloadBannerHost } from '@/components/ui';
 import { AuthSessionProvider, useAuthSession } from '@/features/auth';
@@ -35,14 +36,16 @@ export default function RootLayout() {
   }, [fontsLoaded]);
 
   return (
-    <AuthSessionProvider>
-      <ProfileThemeProvider>
-        <AlertModalProvider>
-          <RootNavigator />
-          <DownloadBannerHost />
-        </AlertModalProvider>
-      </ProfileThemeProvider>
-    </AuthSessionProvider>
+    <GestureHandlerRootView style={{ flex: 1 }}>
+      <AuthSessionProvider>
+        <ProfileThemeProvider>
+          <AlertModalProvider>
+            <RootNavigator />
+            <DownloadBannerHost />
+          </AlertModalProvider>
+        </ProfileThemeProvider>
+      </AuthSessionProvider>
+    </GestureHandlerRootView>
   );
 }
 
@@ -144,25 +147,26 @@ function RootNavigator() {
         <Stack
           screenOptions={{
             headerShown: false,
-            animation: 'none',
+            animation: Platform.OS === 'ios' ? 'default' : 'none',
+            gestureEnabled: Platform.OS === 'ios',
             contentStyle: { backgroundColor: colors.background.canvas },
           }}>
-          <Stack.Screen name="index" options={{ headerShown: false }} />
-          <Stack.Screen name="(auth)/login" options={{ headerShown: false }} />
+          <Stack.Screen name="index" options={{ headerShown: false, animation: 'none' }} />
+          <Stack.Screen name="(auth)/login" options={{ headerShown: false, animation: 'none' }} />
           <Stack.Screen name="(auth)/forgot-password" options={{ headerShown: false }} />
           <Stack.Screen name="(auth)/privacy-policy" options={{ headerShown: false }} />
-          <Stack.Screen name="home" options={{ headerShown: false }} />
-          <Stack.Screen name="discover" options={{ headerShown: false }} />
-          <Stack.Screen name="connect" options={{ headerShown: false }} />
-          <Stack.Screen name="inbox" options={{ headerShown: false }} />
-          <Stack.Screen name="profile" options={{ headerShown: false }} />
+          <Stack.Screen name="home" options={{ headerShown: false, animation: 'none' }} />
+          <Stack.Screen name="discover" options={{ headerShown: false, animation: 'none' }} />
+          <Stack.Screen name="connect" options={{ headerShown: false, animation: 'none' }} />
+          <Stack.Screen name="inbox" options={{ headerShown: false, animation: 'none' }} />
+          <Stack.Screen name="profile" options={{ headerShown: false, animation: 'none' }} />
           <Stack.Screen name="delete-account" options={{ headerShown: false }} />
           <Stack.Screen name="marketplace" options={{ headerShown: false }} />
           <Stack.Screen name="sports" options={{ headerShown: false }} />
           <Stack.Screen name="food" options={{ headerShown: false }} />
           <Stack.Screen name="outpass" options={{ headerShown: false }} />
           <Stack.Screen name="projects" options={{ headerShown: false }} />
-          <Stack.Screen name="services" options={{ headerShown: false }} />
+          <Stack.Screen name="services" options={{ headerShown: false, animation: 'none' }} />
           <Stack.Screen name="notifications" options={{ headerShown: false }} />
           <Stack.Screen name="scan" options={{ headerShown: false }} />
           <Stack.Screen name="buzz" options={{ headerShown: false }} />

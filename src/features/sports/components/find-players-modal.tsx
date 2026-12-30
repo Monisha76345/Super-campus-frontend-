@@ -13,8 +13,9 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { GlowBackground, useAppAlert } from '@/components/ui';
+import { useAppAlert } from '@/components/ui';
 import type { ColorTokens } from '@/constants/colors';
+import { CenteredDialog } from '@/constants/theme';
 import { errorMessage } from '@/lib/api/error-message';
 import { firstIssueMessage } from '@/lib/validation/field-errors';
 import { useAppTheme } from '@/theme/app-theme';
@@ -70,22 +71,35 @@ export function FindPlayersModal({
   };
 
   return (
-    <Modal visible={visible} animationType="slide" onRequestClose={onClose}>
-      <View style={[styles.container, { paddingTop: insets.top + 8 }]}>
-        <GlowBackground />
-        <StatusBar style="light" />
-        {/* Top Bar matching Screenshot 3 */}
-        <View style={styles.topBar}>
-          <Pressable onPress={onClose} style={styles.backBtn} hitSlop={10}>
-            <Ionicons name="arrow-back" size={24} color={Colors.text.primary} />
-          </Pressable>
-          <Text style={styles.topBarTitle}>Find players</Text>
-        </View>
+    <Modal visible={visible} transparent statusBarTranslucent animationType="fade" onRequestClose={onClose}>
+      <View
+        style={[
+          styles.backdrop,
+          {
+            paddingTop: Math.max(insets.top, 20),
+            paddingBottom: Math.max(insets.bottom, 20),
+          },
+        ]}>
+        <Pressable
+          style={StyleSheet.absoluteFill}
+          onPress={onClose}
+          accessibilityRole="button"
+          accessibilityLabel="Dismiss find players"
+        />
+        <View style={styles.container}>
+          {/* Top Bar */}
+          <View style={styles.topBar}>
+            <Text style={styles.topBarTitle}>Find players</Text>
+            <Pressable onPress={onClose} style={styles.backBtn} hitSlop={10} accessibilityLabel="Close">
+              <Ionicons name="close" size={22} color={Colors.text.primary} />
+            </Pressable>
+          </View>
 
-        <ScrollView
-          showsVerticalScrollIndicator={false}
-          contentContainerStyle={styles.scrollContent}
-        >
+          <ScrollView
+            style={styles.scroll}
+            showsVerticalScrollIndicator={false}
+            contentContainerStyle={styles.scrollContent}
+          >
           {/* Hero Header */}
           <Text style={styles.heroTitle}>Good players. Better people.</Text>
           <Text style={styles.heroSubtitle}>
@@ -207,6 +221,7 @@ export function FindPlayersModal({
             </View>
           )}
         </ScrollView>
+        </View>
       </View>
     </Modal>
   );
@@ -214,28 +229,46 @@ export function FindPlayersModal({
 
 function createStyles(Colors: ColorTokens, isDark: boolean) {
   return StyleSheet.create({
-    container: {
+    backdrop: {
       flex: 1,
-      backgroundColor: Colors.campusGlass.canvas,
-      paddingTop: 54,
-      paddingHorizontal: 16,
+      backgroundColor: Colors.campusGlass.modalBackdrop,
+      justifyContent: 'center',
+      alignItems: 'center',
+      paddingHorizontal: CenteredDialog.screenInset,
+    },
+    container: {
+      width: '100%',
+      maxWidth: 420,
+      maxHeight: CenteredDialog.maxHeight,
+      backgroundColor: Colors.campusGlass.dialogFill,
+      borderRadius: 24,
+      borderWidth: isDark ? 1 : 1.5,
+      borderColor: isDark ? Colors.campusGlass.modalBorder : '#CBD5E1',
+      paddingHorizontal: 18,
+      paddingTop: 18,
+      paddingBottom: 12,
+      overflow: 'hidden',
+      boxShadow: Colors.campusGlass.shadowModal,
     },
     topBar: {
       flexDirection: 'row',
       alignItems: 'center',
-      marginBottom: 16,
+      justifyContent: 'space-between',
+      marginBottom: 14,
     },
     backBtn: {
       padding: 6,
-      marginRight: 10,
     },
     topBarTitle: {
-      fontSize: 24,
+      fontSize: 20,
       fontWeight: '800',
       color: Colors.text.primary,
     },
+    scroll: {
+      flexShrink: 1,
+    },
     scrollContent: {
-      paddingBottom: 40,
+      paddingBottom: 12,
     },
     heroTitle: {
       fontSize: 26,

@@ -134,12 +134,15 @@ export function MemberProfileScreen({ member: initialMember, onStartChat }: Memb
 
         {/* 1. Hero Profile Card */}
         <View style={styles.heroCard}>
+          <View style={styles.heroGlowOrb} pointerEvents="none" />
           <View style={styles.avatarCircle}>
             <Text style={styles.avatarText}>{member.initials || 'TT'}</Text>
           </View>
 
           <Text style={styles.memberName}>{member.fullName}</Text>
-          <Text style={styles.memberHandle}>{displayHandle}</Text>
+          <View style={styles.handlePill}>
+            <Text style={styles.memberHandle}>{displayHandle}</Text>
+          </View>
         </View>
 
         {/* 2. Connection Section Card */}
@@ -227,11 +230,11 @@ export function MemberProfileScreen({ member: initialMember, onStartChat }: Memb
               accessibilityLabel="Connect with member"
             >
               {connecting ? (
-                <ActivityIndicator size="small" color="#080B11" />
+                <ActivityIndicator size="small" color={isDark ? '#080B11' : '#FFFFFF'} />
               ) : (
                 <>
-                  <Ionicons name="person-add" size={18} color="#080B11" />
-                  <Text style={styles.connectBtnText}>+ Connect</Text>
+                  <Ionicons name="person-add" size={18} color={isDark ? '#080B11' : '#FFFFFF'} />
+                  <Text style={styles.connectBtnText}>Connect</Text>
                 </>
               )}
             </Pressable>
@@ -313,34 +316,46 @@ function createStyles(Colors: ColorTokens, isDark: boolean) {
       paddingBottom: 40,
     },
     heroCard: {
-      backgroundColor: isDark ? '#2D1F5B' : '#4338CA',
+      backgroundColor: isDark ? '#2D1F5B' : '#313491',
       borderRadius: 24,
-      padding: 24,
+      paddingVertical: 22,
+      paddingHorizontal: 20,
       marginBottom: 16,
+      alignItems: 'center',
+      overflow: 'hidden',
       borderWidth: 1.2,
-      borderColor: isDark ? 'rgba(167, 139, 250, 0.25)' : 'rgba(99, 102, 241, 0.3)',
-      shadowColor: '#4338CA',
-      shadowOffset: { width: 0, height: 6 },
-      shadowOpacity: isDark ? 0.35 : 0.15,
-      shadowRadius: 14,
+      borderColor: isDark ? 'rgba(167, 139, 250, 0.25)' : 'rgba(49, 52, 145, 0.3)',
+      shadowColor: isDark ? '#4338CA' : '#2E3390',
+      shadowOffset: { width: 0, height: 8 },
+      shadowOpacity: isDark ? 0.35 : 0.22,
+      shadowRadius: 16,
       elevation: 6,
     },
+    heroGlowOrb: {
+      position: 'absolute',
+      right: -28,
+      top: -36,
+      width: 140,
+      height: 140,
+      borderRadius: 70,
+      backgroundColor: 'rgba(255, 255, 255, 0.1)',
+    },
     avatarCircle: {
-      width: 76,
-      height: 76,
-      borderRadius: 38,
-      backgroundColor: '#134E5E',
+      width: 72,
+      height: 72,
+      borderRadius: 36,
+      backgroundColor: isDark ? '#134E5E' : 'rgba(255, 255, 255, 0.18)',
       alignItems: 'center',
       justifyContent: 'center',
-      marginBottom: 18,
-      borderWidth: 1.5,
-      borderColor: 'rgba(56, 189, 248, 0.4)',
+      marginBottom: 12,
+      borderWidth: 2,
+      borderColor: isDark ? 'rgba(56, 189, 248, 0.4)' : 'rgba(255, 255, 255, 0.75)',
     },
     avatarText: {
       fontFamily: Typography.black,
       fontSize: 26,
       fontWeight: '900',
-      color: '#38BDF8',
+      color: isDark ? '#38BDF8' : '#FFFFFF',
       letterSpacing: 1,
     },
     memberName: {
@@ -349,25 +364,34 @@ function createStyles(Colors: ColorTokens, isDark: boolean) {
       fontWeight: '900',
       color: '#FFFFFF',
       letterSpacing: -0.3,
-      marginBottom: 4,
+      marginBottom: 6,
+      textAlign: 'center',
+    },
+    handlePill: {
+      backgroundColor: 'rgba(255, 255, 255, 0.16)',
+      borderWidth: 1,
+      borderColor: 'rgba(255, 255, 255, 0.25)',
+      borderRadius: 14,
+      paddingHorizontal: 12,
+      paddingVertical: 4,
     },
     memberHandle: {
       fontFamily: Typography.medium,
-      fontSize: 14,
-      color: '#C4B5FD',
+      fontSize: 13,
+      color: isDark ? '#C4B5FD' : '#FFFFFF',
       fontWeight: '500',
     },
     cardContainer: {
       backgroundColor: isDark ? '#101626' : Colors.background.surface,
       borderRadius: 20,
-      borderWidth: 1.2,
-      borderColor: isDark ? 'rgba(99, 102, 241, 0.18)' : '#E0E7FF',
+      borderWidth: isDark ? 1.2 : 1.5,
+      borderColor: isDark ? 'rgba(99, 102, 241, 0.18)' : '#CBD5E1',
       padding: 18,
       marginBottom: 14,
-      shadowColor: isDark ? '#000' : '#4338CA',
+      shadowColor: isDark ? '#000' : '#1E293B',
       shadowOffset: { width: 0, height: 4 },
-      shadowOpacity: isDark ? 0.25 : 0.05,
-      shadowRadius: 8,
+      shadowOpacity: isDark ? 0.25 : 0.08,
+      shadowRadius: 12,
       elevation: 3,
     },
     cardSectionTitle: {
@@ -382,12 +406,12 @@ function createStyles(Colors: ColorTokens, isDark: boolean) {
       alignItems: 'center',
       justifyContent: 'center',
       gap: 8,
-      backgroundColor: '#A78BFA',
+      backgroundColor: isDark ? '#A78BFA' : '#313491',
       borderRadius: 24,
       paddingVertical: 14,
-      shadowColor: '#A78BFA',
+      shadowColor: isDark ? '#A78BFA' : '#313491',
       shadowOffset: { width: 0, height: 4 },
-      shadowOpacity: 0.3,
+      shadowOpacity: 0.25,
       shadowRadius: 8,
       elevation: 3,
     },
@@ -395,7 +419,7 @@ function createStyles(Colors: ColorTokens, isDark: boolean) {
       fontFamily: Typography.bold,
       fontSize: 15,
       fontWeight: '800',
-      color: '#080B11',
+      color: isDark ? '#080B11' : '#FFFFFF',
     },
     incomingRequestCard: {
       backgroundColor: isDark ? 'rgba(56, 189, 248, 0.08)' : '#F0F9FF',
@@ -533,19 +557,28 @@ function createStyles(Colors: ColorTokens, isDark: boolean) {
     },
     messageBtn: {
       borderWidth: 1.5,
-      borderColor: isDark ? 'rgba(167, 139, 250, 0.45)' : '#818CF8',
+      borderColor: isDark ? 'rgba(167, 139, 250, 0.45)' : '#CBD5E1',
       borderRadius: 24,
       paddingVertical: 14,
       alignItems: 'center',
       justifyContent: 'center',
       marginBottom: 16,
-      backgroundColor: isDark ? 'rgba(167, 139, 250, 0.04)' : '#EEF2FF',
+      backgroundColor: isDark ? 'rgba(167, 139, 250, 0.04)' : '#FFFFFF',
+      ...(!isDark
+        ? {
+            shadowColor: '#1E293B',
+            shadowOffset: { width: 0, height: 3 },
+            shadowOpacity: 0.08,
+            shadowRadius: 10,
+            elevation: 3,
+          }
+        : {}),
     },
     messageBtnText: {
       fontFamily: Typography.bold,
       fontSize: 15,
       fontWeight: '700',
-      color: isDark ? '#C4B5FD' : '#4338CA',
+      color: isDark ? '#C4B5FD' : '#313491',
     },
     identityRow: {
       marginBottom: 12,

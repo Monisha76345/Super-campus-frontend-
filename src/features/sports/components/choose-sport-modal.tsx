@@ -546,7 +546,7 @@ export function ChooseSportModal({
                 </ScrollView>
 
                 {/* Sticky CTA — always visible above teammates/search overflow */}
-                <View style={[styles.drawerFooter, { paddingBottom: Math.max(insets.bottom, 12) }]}>
+                <View style={styles.drawerFooter}>
                   <Pressable
                     disabled={!selectedSlot || bookingInProgress}
                     onPress={handleConfirmBooking}
@@ -772,8 +772,10 @@ function createStyles(Colors: ColorTokens, isDark: boolean) {
       borderRadius: 28,
       paddingHorizontal: 20,
       paddingTop: 20,
+      paddingBottom: 16,
       maxHeight: '88%',
       width: '100%',
+      overflow: 'hidden',
       borderWidth: 1,
       borderColor: Colors.border.subtle,
     },
@@ -788,10 +790,10 @@ function createStyles(Colors: ColorTokens, isDark: boolean) {
     },
     drawerFooter: {
       flexShrink: 0,
-      paddingTop: 10,
-      borderWidth: 1,
+      paddingTop: 12,
+      borderTopWidth: 1,
       borderTopColor: Colors.border.subtle,
-      backgroundColor: Colors.background.surface,
+      backgroundColor: Colors.campusGlass.dialogFill,
     },
     drawerHandle: {
       width: 40,

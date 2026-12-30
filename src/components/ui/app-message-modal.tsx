@@ -10,6 +10,7 @@ import {
 
 import type { ColorTokens } from '@/constants/colors';
 import { Typography } from '@/constants/fonts';
+import { useAppTheme } from '@/theme/app-theme';
 import { useColors } from '@/theme/app-theme';
 
 export type AppMessageType = 'error' | 'success' | 'warning' | 'info';
@@ -37,8 +38,9 @@ export function AppMessageModal({
   onSecondaryPress,
   onClose,
 }: AppMessageModalProps) {
-  const Colors = useColors();
-  const styles = createStyles(Colors, type);
+  const { scheme, colors: Colors } = useAppTheme();
+  const isDark = scheme === 'dark';
+  const styles = createStyles(Colors, isDark);
 
   const handlePrimary = () => {
     if (onPrimaryPress) {
@@ -145,11 +147,11 @@ export function AppMessageModal({
   );
 }
 
-function createStyles(Colors: ColorTokens, type: AppMessageType) {
+function createStyles(_Colors: ColorTokens, isDark: boolean) {
   return StyleSheet.create({
     overlay: {
       flex: 1,
-      backgroundColor: 'rgba(0, 0, 0, 0.78)',
+      backgroundColor: isDark ? 'rgba(0, 0, 0, 0.78)' : 'rgba(15, 23, 42, 0.5)',
       justifyContent: 'center',
       alignItems: 'center',
       paddingHorizontal: 24,
@@ -158,17 +160,17 @@ function createStyles(Colors: ColorTokens, type: AppMessageType) {
     card: {
       width: '100%',
       maxWidth: 340,
-      backgroundColor: '#0F172A',
+      backgroundColor: isDark ? '#0F172A' : '#FFFFFF',
       borderRadius: 24,
       paddingHorizontal: 22,
       paddingTop: 24,
       paddingBottom: 20,
       alignItems: 'center',
-      borderWidth: 1,
-      borderColor: 'rgba(255, 255, 255, 0.1)',
-      shadowColor: '#000',
+      borderWidth: isDark ? 1 : 1.5,
+      borderColor: isDark ? 'rgba(255, 255, 255, 0.1)' : '#CBD5E1',
+      shadowColor: isDark ? '#000' : '#1E293B',
       shadowOffset: { width: 0, height: 12 },
-      shadowOpacity: 0.5,
+      shadowOpacity: isDark ? 0.5 : 0.22,
       shadowRadius: 24,
       elevation: 12,
     },
@@ -185,7 +187,7 @@ function createStyles(Colors: ColorTokens, type: AppMessageType) {
       fontFamily: Typography.bold,
       fontSize: 19,
       fontWeight: '700',
-      color: '#F8FAFC',
+      color: isDark ? '#F8FAFC' : '#0F172A',
       textAlign: 'center',
       marginBottom: 8,
     },
@@ -193,7 +195,7 @@ function createStyles(Colors: ColorTokens, type: AppMessageType) {
       fontFamily: Typography.regular,
       fontSize: 14,
       lineHeight: 20,
-      color: '#94A3B8',
+      color: isDark ? '#94A3B8' : '#475569',
       textAlign: 'center',
       marginBottom: 24,
       paddingHorizontal: 4,
@@ -211,7 +213,7 @@ function createStyles(Colors: ColorTokens, type: AppMessageType) {
       alignItems: 'center',
     },
     primaryBtn: {
-      backgroundColor: '#2563EB',
+      backgroundColor: isDark ? '#2563EB' : '#313491',
     },
     primaryBtnError: {
       backgroundColor: '#DC2626',
@@ -226,15 +228,15 @@ function createStyles(Colors: ColorTokens, type: AppMessageType) {
       color: '#FFFFFF',
     },
     secondaryBtn: {
-      backgroundColor: '#1E293B',
+      backgroundColor: isDark ? '#1E293B' : '#F1F5F9',
       borderWidth: 1,
-      borderColor: '#334155',
+      borderColor: isDark ? '#334155' : '#CBD5E1',
     },
     secondaryBtnText: {
       fontFamily: Typography.medium,
       fontSize: 14,
       fontWeight: '600',
-      color: '#CBD5E1',
+      color: isDark ? '#CBD5E1' : '#0F172A',
     },
   });
 }

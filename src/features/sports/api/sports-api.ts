@@ -22,9 +22,9 @@ import type {
 import { apiRequest } from '@/lib/api/api-client';
 import { firstPageParams, paginatedSchema } from '@/lib/api/pagination';
 
-const facilityPageSchema = paginatedSchema(sportsFacilitySchema);
-const bookingPageSchema = paginatedSchema(sportsBookingSchema);
-const closurePageSchema = paginatedSchema(sportsFacilityClosureSchema);
+function parseListOrPage<T extends z.ZodType>(schema: T, raw: unknown): z.infer<T>[] {
+  return Array.isArray(raw) ? z.array(schema).parse(raw) : paginatedSchema(schema).parse(raw).data;
+}
 
 export const sportsApi = {
   async getFacilities(filters: FacilityFilters = {}): Promise<SportsFacility[]> {
@@ -33,7 +33,10 @@ export const sportsApi = {
       venueType: filters.venueType,
       search: filters.search?.trim(),
     });
-    return facilityPageSchema.parse(await apiRequest<unknown>(`/sports/facilities?${query.toString()}`)).data;
+    return parseListOrPage(
+      sportsFacilitySchema,
+      await apiRequest<unknown>(`/sports/facilities?${query.toString()}`),
+    );
   },
 
   async getSlotAvailability(facilityId: string, date: string): Promise<SlotAvailabilityResponse> {
@@ -49,8 +52,10 @@ export const sportsApi = {
   },
 
   async getMyBookings(): Promise<SportsBooking[]> {
-    return bookingPageSchema.parse(await apiRequest<unknown>(`/sports/bookings/my?${firstPageParams().toString()}`))
-      .data;
+    return parseListOrPage(
+      sportsBookingSchema,
+      await apiRequest<unknown>(`/sports/bookings/my?${firstPageParams().toString()}`),
+    );
   },
 
   async joinByCode(inviteCode: string): Promise<SportsBooking> {
@@ -59,8 +64,10 @@ export const sportsApi = {
   },
 
   async getOpenGames(): Promise<SportsBooking[]> {
-    return bookingPageSchema.parse(await apiRequest<unknown>(`/sports/open-games?${firstPageParams().toString()}`))
-      .data;
+    return parseListOrPage(
+      sportsBookingSchema,
+      await apiRequest<unknown>(`/sports/open-games?${firstPageParams().toString()}`),
+    );
   },
 
   async cancelBooking(bookingId: string, reason?: string): Promise<SportsBooking> {
@@ -89,6 +96,9 @@ export const sportsApi = {
 
   async getClosures(filters: { facilityId?: string; closureDate?: string } = {}): Promise<SportsFacilityClosure[]> {
     const query = firstPageParams(filters);
-    return closurePageSchema.parse(await apiRequest<unknown>(`/sports/admin/closures?${query.toString()}`)).data;
+    return parseListOrPage(
+      sportsFacilityClosureSchema,
+      await apiRequest<unknown>(`/sports/admin/closures?${query.toString()}`),
+    );
   },
 };

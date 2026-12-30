@@ -15,6 +15,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useAppAlert } from '@/components/ui';
 import type { ColorTokens } from '@/constants/colors';
+import { CenteredDialog } from '@/constants/theme';
 import { Typography } from '@/constants/fonts';
 import { type BlockedUser, moderationApi } from '@/features/admin';
 import { useAuthedImageSource } from '@/features/auth';
@@ -88,17 +89,31 @@ export function BlockedUsersModal({ visible, onClose }: BlockedUsersModalProps) 
   };
 
   return (
-    <Modal visible={visible} animationType="slide" onRequestClose={onClose}>
-      <View style={[styles.screen, { paddingTop: insets.top + 8, paddingBottom: insets.bottom + 8 }]}>
-        <View style={styles.header}>
-          <Pressable accessibilityRole="button" onPress={onClose} hitSlop={10} style={styles.backBtn}>
-            <Ionicons name="arrow-back" size={20} color={Colors.text.primary} />
-          </Pressable>
-          <View style={styles.headerTextWrap}>
-            <Text style={styles.title}>Blocked Users</Text>
-            <Text style={styles.subtitle}>Blocked users cannot message you and their posts are hidden</Text>
+    <Modal visible={visible} transparent statusBarTranslucent animationType="fade" onRequestClose={onClose}>
+      <View
+        style={[
+          styles.backdrop,
+          {
+            paddingTop: Math.max(insets.top, 20),
+            paddingBottom: Math.max(insets.bottom, 20),
+          },
+        ]}>
+        <Pressable
+          style={StyleSheet.absoluteFill}
+          onPress={onClose}
+          accessibilityRole="button"
+          accessibilityLabel="Dismiss blocked users"
+        />
+        <View style={styles.screen}>
+          <View style={styles.header}>
+            <View style={styles.headerTextWrap}>
+              <Text style={styles.title}>Blocked Users</Text>
+              <Text style={styles.subtitle}>Blocked users cannot message you and their posts are hidden</Text>
+            </View>
+            <Pressable accessibilityRole="button" onPress={onClose} hitSlop={10} style={styles.backBtn}>
+              <Ionicons name="close" size={20} color={Colors.text.primary} />
+            </Pressable>
           </View>
-        </View>
 
         {loading ? (
           <View style={styles.centerBox}>
@@ -160,6 +175,7 @@ export function BlockedUsersModal({ visible, onClose }: BlockedUsersModalProps) 
             }}
           />
         )}
+        </View>
       </View>
     </Modal>
   );
@@ -167,10 +183,26 @@ export function BlockedUsersModal({ visible, onClose }: BlockedUsersModalProps) 
 
 function createStyles(Colors: ColorTokens) {
   return StyleSheet.create({
-    screen: {
+    backdrop: {
       flex: 1,
-      backgroundColor: Colors.background.canvas,
-      paddingHorizontal: 16,
+      backgroundColor: Colors.campusGlass.modalBackdrop,
+      justifyContent: 'center',
+      alignItems: 'center',
+      paddingHorizontal: CenteredDialog.screenInset,
+    },
+    screen: {
+      width: '100%',
+      maxWidth: 420,
+      maxHeight: CenteredDialog.maxHeight,
+      backgroundColor: Colors.campusGlass.dialogFill,
+      borderRadius: 24,
+      borderWidth: 1.5,
+      borderColor: Colors.campusGlass.modalBorder,
+      paddingHorizontal: 18,
+      paddingTop: 18,
+      paddingBottom: 16,
+      overflow: 'hidden',
+      boxShadow: Colors.campusGlass.shadowModal,
     },
     header: {
       flexDirection: 'row',

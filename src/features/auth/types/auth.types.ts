@@ -4,6 +4,7 @@ import type { ACCOUNT_ROLES, THEME_PREFERENCES } from '@/features/auth/constants
 import type {
   alumniActivationFormSchema,
   alumniClaimFormSchema,
+  appleLoginApiDataSchema,
   loginApiDataSchema,
   loginFormSchema,
   otpDispatchSchema,
@@ -11,9 +12,15 @@ import type {
 
 export type AccountRole = (typeof ACCOUNT_ROLES)[number];
 export type ThemePreference = (typeof THEME_PREFERENCES)[number];
+export type SocialProvider = 'google' | 'apple';
 
 export type LoginApiData = z.infer<typeof loginApiDataSchema>;
+export type AppleLoginApiData = z.infer<typeof appleLoginApiDataSchema>;
 export type OtpDispatch = z.infer<typeof otpDispatchSchema>;
+
+export type AppleLoginResult =
+  | { linked: true; session: UserSession }
+  | { linked: false; linkToken: string };
 
 export type LoginFormValues = z.infer<typeof loginFormSchema>;
 export type LoginFormErrors = Partial<Record<'email' | 'password', string>>;

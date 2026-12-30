@@ -27,7 +27,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ReportContentModal } from '@/components/ui';
 import type { ColorTokens } from '@/constants/colors';
 import { Typography } from '@/constants/fonts';
-import { moderationApi } from '@/features/admin/api/moderation-api';
+import { moderationApi } from '@/features/admin';
 import { useAuthedImageSource } from '@/features/auth';
 import { StoryReplyBar } from '@/features/community/components/story-reply-bar';
 import { StoryVideo } from '@/features/community/components/story-video';

@@ -35,7 +35,21 @@ export const resetTokenSchema = z.object({
   resetToken: z.string().min(1),
 });
 
+export const appleLoginApiDataSchema = z.object({
+  linked: z.boolean(),
+  session: loginApiDataSchema.nullable().optional(),
+  linkToken: z.string().nullable().optional(),
+});
+
 // ── Forms ──────────────────────────────────────────────────────
+
+export function isAllowedCampusEmail(email: string): boolean {
+  const normalized = email.trim().toLowerCase();
+  const atIndex = normalized.lastIndexOf('@');
+  if (atIndex <= 0) return false;
+  const domain = normalized.slice(atIndex + 1);
+  return publicEnv.allowedEmailDomains.includes(domain);
+}
 
 export function isSuperAdminEmail(email: string): boolean {
   const clean = email.trim().toLowerCase();
@@ -59,7 +73,9 @@ export const loginFormSchema = z
     } else if (values.isSuperAdmin) {
       if (!EMAIL_PATTERN.test(email)) emailIssue('Enter a valid admin email address');
     } else if (email.includes('@')) {
-      if (!email.endsWith(`@${domain}`)) emailIssue(`Use your college email ending with @${domain}`);
+      if (!isAllowedCampusEmail(email)) {
+        emailIssue(`Use your college email ending with @${domain}`);
+      }
     } else if (!USN_PATTERN.test(email)) {
       emailIssue('Enter your college email or alumni USN');
     }
@@ -120,6 +136,16 @@ export const newPasswordFormSchema = z
     path: ['confirmPassword'],
     message: 'Passwords do not match',
   });
+
+export const appleLinkEmailSchema = z
+  .string()
+  .trim()
+  .min(1, 'College email is required')
+  .refine((value) => EMAIL_PATTERN.test(value), 'Enter a valid college email address')
+  .refine(
+    (value) => isAllowedCampusEmail(value),
+    'Only @nmit.ac.in or @nitte.edu.in college emails are allowed',
+  );
 
 // ── Route params ───────────────────────────────────────────────
 

@@ -12,11 +12,12 @@ import { errorMessage } from '@/lib/api/error-message';
 import { firstIssueMessage } from '@/lib/validation/field-errors';
 import { useColors } from '@/theme/app-theme';
 
-import { ReferralInputSection, copyReferralLink } from '@/features/referral';
 import { AuthHeader } from '@/features/auth/components/auth-header';
 import { SocialLoginRow } from '@/features/auth/components/social-login-row';
+import { ALLOWED_GOOGLE_DOMAINS_HINT } from '@/features/auth/constants/auth.constants';
 import { useAlumniActivation } from '@/features/auth/hooks/use-alumni-activation';
 import { useLogin } from '@/features/auth/hooks/use-login';
+import { useSocialAuth } from '@/features/auth/hooks/use-social-auth';
 import {
   alumniActivationFormSchema,
   alumniClaimFormSchema,
@@ -24,6 +25,7 @@ import {
   loginRouteParamsSchema,
 } from '@/features/auth/schemas/auth.schema';
 import { useAuthSession } from '@/features/auth/session/auth-session-provider';
+import { ReferralInputSection, copyReferralLink } from '@/features/referral';
 
 const ALUMNI_REFERRAL_FALLBACK_CODE = 'ALUMNI2026';
 
@@ -64,7 +66,15 @@ export function LoginForm() {
     handleSubmit,
   } = useLogin();
 
+  const {
+    loadingProvider,
+    socialError,
+    clearSocialError,
+    signInWithGoogle,
+  } = useSocialAuth();
+
   const onLoginPress = () => {
+    clearSocialError();
     handleSubmit(() => {
       router.replace('/home');
     });
@@ -169,9 +179,9 @@ export function LoginForm() {
           </View>
         )}
 
-        {(alumniMode ? claimError : serverError) && (
+        {(alumniMode ? claimError : serverError || socialError) && (
           <View style={styles.errorBanner}>
-            <Text style={styles.errorBannerText}>{alumniMode ? claimError : serverError}</Text>
+            <Text style={styles.errorBannerText}>{alumniMode ? claimError : serverError || socialError}</Text>
           </View>
         )}
 
@@ -336,9 +346,13 @@ export function LoginForm() {
 
         {/* Social Logins */}
         <SocialLoginRow
-          onGooglePress={() => showAlert('Google Sign-In', 'Google authentication initiated.', 'info')}
-          onApplePress={() => showAlert('Apple Sign-In', 'Apple authentication initiated.', 'info')}
+          onGooglePress={() => signInWithGoogle(rememberMe, () => router.replace('/home'))}
+          loadingProvider={loadingProvider}
+          disabled={isLoading || alumni.isPending}
         />
+        <Text style={styles.socialDomainNote}>
+          Google accounts are restricted to {ALLOWED_GOOGLE_DOMAINS_HINT}.
+        </Text>
       </Card>
 
       {/* Footer Registration Link */}
@@ -514,6 +528,14 @@ function createStyles(Colors: ColorTokens) {
       fontSize: 12,
       fontWeight: '600',
       textDecorationLine: 'underline',
+    },
+    socialDomainNote: {
+      fontFamily: Typography.regular,
+      color: Colors.text.tertiary,
+      fontSize: 11,
+      textAlign: 'center',
+      marginTop: 10,
+      lineHeight: 16,
     },
   });
 }

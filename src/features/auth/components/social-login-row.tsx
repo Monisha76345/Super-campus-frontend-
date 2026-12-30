@@ -1,37 +1,41 @@
 import { Ionicons } from '@expo/vector-icons';
-import React, { useMemo } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { useMemo } from 'react';
+import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { ColorTokens } from '@/constants/colors';
-import { useColors } from '@/theme/app-theme';
 import { Typography } from '@/constants/fonts';
+import type { SocialProvider } from '@/features/auth/types/auth.types';
+import { useColors } from '@/theme/app-theme';
 
 type SocialLoginRowProps = {
   onGooglePress?: () => void;
-  onApplePress?: () => void;
+  loadingProvider?: SocialProvider | null;
+  disabled?: boolean;
 };
 
-export function SocialLoginRow({ onGooglePress, onApplePress }: SocialLoginRowProps) {
+export function SocialLoginRow({
+  onGooglePress,
+  loadingProvider = null,
+  disabled = false,
+}: SocialLoginRowProps) {
   const Colors = useColors();
   const styles = useMemo(() => createStyles(Colors), [Colors]);
+  const isBusy = disabled || loadingProvider !== null;
+
   return (
     <View style={styles.container}>
       <Pressable
+        disabled={isBusy}
         onPress={onGooglePress}
-        style={({ pressed }) => [styles.button, pressed && styles.pressed]}
+        style={({ pressed }) => [styles.button, pressed && !isBusy && styles.pressed, isBusy && styles.disabled]}
         accessibilityRole="button"
         accessibilityLabel="Sign in with Google">
-        <Ionicons name="logo-google" size={18} color="#EA4335" style={styles.icon} />
-        <Text style={styles.buttonText}>Google</Text>
-      </Pressable>
-
-      <Pressable
-        onPress={onApplePress}
-        style={({ pressed }) => [styles.button, pressed && styles.pressed]}
-        accessibilityRole="button"
-        accessibilityLabel="Sign in with Apple">
-        <Ionicons name="logo-apple" size={20} color={Colors.social.apple} style={styles.icon} />
-        <Text style={styles.buttonText}>Apple</Text>
+        {loadingProvider === 'google' ? (
+          <ActivityIndicator size="small" color={Colors.text.primary} style={styles.icon} />
+        ) : (
+          <Ionicons name="logo-google" size={18} color="#EA4335" style={styles.icon} />
+        )}
+        <Text style={styles.buttonText}>Continue with Google</Text>
       </Pressable>
     </View>
   );
@@ -39,34 +43,36 @@ export function SocialLoginRow({ onGooglePress, onApplePress }: SocialLoginRowPr
 
 function createStyles(Colors: ColorTokens) {
   return StyleSheet.create({
-  container: {
-    flexDirection: 'row',
-    gap: 12,
-    marginTop: 18,
-  },
-  button: {
-    flex: 1,
-    height: 48,
-    borderRadius: 14,
-    backgroundColor: Colors.background.input,
-    borderWidth: 1,
-    borderColor: Colors.border.subtle,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  pressed: {
-    opacity: 0.8,
-    borderColor: Colors.primary.main,
-  },
-  icon: {
-    marginRight: 8,
-  },
-  buttonText: {
-    fontFamily: Typography.semiBold,
-    color: Colors.text.primary,
-    fontSize: 14,
-    fontWeight: '600',
-  },
-});
+    container: {
+      flexDirection: 'row',
+      marginTop: 18,
+    },
+    button: {
+      flex: 1,
+      height: 48,
+      borderRadius: 14,
+      backgroundColor: Colors.background.input,
+      borderWidth: 1,
+      borderColor: Colors.border.subtle,
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    pressed: {
+      opacity: 0.8,
+      borderColor: Colors.primary.main,
+    },
+    disabled: {
+      opacity: 0.6,
+    },
+    icon: {
+      marginRight: 8,
+    },
+    buttonText: {
+      fontFamily: Typography.semiBold,
+      color: Colors.text.primary,
+      fontSize: 14,
+      fontWeight: '600',
+    },
+  });
 }

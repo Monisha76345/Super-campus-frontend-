@@ -36,17 +36,25 @@ export const outpassItemSchema = z.object({
 
 export const outpassPageSchema = paginatedSchema(outpassItemSchema);
 
+export const outpassListSchema = z
+  .union([
+    z.array(outpassItemSchema),
+    outpassPageSchema,
+    z.object({ items: z.array(outpassItemSchema) }),
+  ])
+  .transform((value) => (Array.isArray(value) ? value : 'data' in value ? value.data : value.items));
+
 export const outpassPrefillSchema = z.object({
   isHostelite: z.boolean(),
-  parentPhone: z.string().nullable(),
-  usn: z.string().nullable(),
+  parentPhone: z.string().nullish(),
+  usn: z.string().nullish(),
   fullName: z.string(),
 });
 
 export const gateScanResultSchema = z.object({
   actionTaken: z.enum(GATE_SCAN_TYPES),
   outpass: outpassItemSchema,
-  parentPhone: z.string().nullable(),
+  parentPhone: z.string().nullish(),
   smsSent: z.boolean(),
   messageText: z.string(),
 });

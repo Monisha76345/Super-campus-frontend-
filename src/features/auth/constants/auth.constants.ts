@@ -16,3 +16,4 @@ export const SESSION_IDLE_LIMIT_MS = 7 * 24 * 60 * 60 * 1000;
 
 export const ACCOUNT_ROLES = ['student', 'faculty', 'alumni', 'warden', 'superadmin', 'admin'] as const;
 export const THEME_PREFERENCES = ['light', 'dark', 'system'] as const;
+export const ALLOWED_GOOGLE_DOMAINS_HINT = '@nmit.ac.in or @nitte.edu.in';

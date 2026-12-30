@@ -13,8 +13,7 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { useAppAlert } from '@/components/ui';
-import type { ColorTokens } from '@/constants/colors';
+import { type ColorTokens } from '@/constants/colors';
 import { CenteredDialog } from '@/constants/theme';
 import { Typography } from '@/constants/fonts';
 import { type BlockedUser, moderationApi } from '@/features/admin';
@@ -33,60 +32,51 @@ export function BlockedUsersModal({ visible, onClose }: BlockedUsersModalProps) 
   const styles = useMemo(() => createStyles(Colors), [Colors]);
   const insets = useSafeAreaInsets();
   const imageSource = useAuthedImageSource();
-  const { showAlert } = useAppAlert();
 
   const [blockedUsers, setBlockedUsers] = useState<BlockedUser[]>([]);
   const [loading, setLoading] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [confirmUnblockId, setConfirmUnblockId] = useState<string | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
 
-  const loadBlocked = useCallback(
-    async (isRefresh = false) => {
-      try {
-        if (isRefresh) setRefreshing(true);
-        else setLoading(true);
-        const list = await moderationApi.listBlockedUsers();
-        setBlockedUsers(list);
-      } catch (err) {
-        showAlert('Blocked Users', errorMessage(err, 'Could not load blocked users.'), 'error');
-      } finally {
-        setLoading(false);
-        setRefreshing(false);
-      }
-    },
-    [showAlert],
-  );
+  const loadBlocked = useCallback(async (isRefresh = false) => {
+    try {
+      setLoadError(null);
+      if (isRefresh) setRefreshing(true);
+      else setLoading(true);
+      const list = await moderationApi.listBlockedUsers();
+      setBlockedUsers(list);
+    } catch (err) {
+      setLoadError(errorMessage(err, 'Could not load blocked users.'));
+    } finally {
+      setLoading(false);
+      setRefreshing(false);
+    }
+  }, []);
 
   useEffect(() => {
     if (visible) {
+      setConfirmUnblockId(null);
       void loadBlocked(false);
     }
   }, [visible, loadBlocked]);
 
-  const handleUnblock = (item: BlockedUser) => {
-    showAlert(
-      'Unblock User',
-      `Unblock ${item.blockedUserName}? Their posts and messages will become visible again.`,
-      'warning',
-      [
-        { text: 'Cancel', style: 'cancel' },
-        {
-          text: 'Unblock',
-          onPress: async () => {
-            try {
-              setBusyId(item.blockedUserId);
-              await moderationApi.unblockUser(item.blockedUserId);
-              setBlockedUsers((prev) => prev.filter((row) => row.blockedUserId !== item.blockedUserId));
-            } catch (err) {
-              showAlert('Error', errorMessage(err, 'Could not unblock user.'), 'error');
-            } finally {
-              setBusyId(null);
-            }
-          },
-        },
-      ],
-    );
+  const handleConfirmUnblock = async (item: BlockedUser) => {
+    try {
+      setBusyId(item.blockedUserId);
+      setLoadError(null);
+      await moderationApi.unblockUser(item.blockedUserId);
+      setBlockedUsers((prev) => prev.filter((row) => row.blockedUserId !== item.blockedUserId));
+      setConfirmUnblockId(null);
+    } catch (err) {
+      setLoadError(errorMessage(err, 'Could not unblock user.'));
+    } finally {
+      setBusyId(null);
+    }
   };
+
+  if (!visible) return null;
 
   return (
     <Modal visible={visible} transparent statusBarTranslucent animationType="fade" onRequestClose={onClose}>
@@ -114,6 +104,15 @@ export function BlockedUsersModal({ visible, onClose }: BlockedUsersModalProps) 
               <Ionicons name="close" size={20} color={Colors.text.primary} />
             </Pressable>
           </View>
+
+        {loadError ? (
+          <View style={styles.errorBanner}>
+            <Text style={styles.errorBannerText}>{loadError}</Text>
+            <Pressable accessibilityRole="button" onPress={() => void loadBlocked(false)} style={styles.retryPill}>
+              <Text style={styles.retryPillText}>Retry</Text>
+            </Pressable>
+          </View>
+        ) : null}
 
         {loading ? (
           <View style={styles.centerBox}>
@@ -159,17 +158,36 @@ export function BlockedUsersModal({ visible, onClose }: BlockedUsersModalProps) 
                       Blocked on {new Date(item.createdAt).toLocaleDateString()}
                     </Text>
                   </View>
-                  <Pressable
-                    accessibilityRole="button"
-                    disabled={isBusy}
-                    onPress={() => handleUnblock(item)}
-                    style={styles.unblockBtn}>
-                    {isBusy ? (
-                      <ActivityIndicator size="small" color={Colors.primary.main} />
-                    ) : (
+                  {confirmUnblockId === item.blockedUserId ? (
+                    <View style={styles.confirmRow}>
+                      <Pressable
+                        accessibilityRole="button"
+                        disabled={isBusy}
+                        onPress={() => setConfirmUnblockId(null)}
+                        style={styles.cancelUnblockBtn}>
+                        <Text style={styles.cancelUnblockText}>Cancel</Text>
+                      </Pressable>
+                      <Pressable
+                        accessibilityRole="button"
+                        disabled={isBusy}
+                        onPress={() => void handleConfirmUnblock(item)}
+                        style={styles.confirmUnblockBtn}>
+                        {isBusy ? (
+                          <ActivityIndicator size="small" color="#FFFFFF" />
+                        ) : (
+                          <Text style={styles.confirmUnblockText}>Confirm</Text>
+                        )}
+                      </Pressable>
+                    </View>
+                  ) : (
+                    <Pressable
+                      accessibilityRole="button"
+                      disabled={isBusy}
+                      onPress={() => setConfirmUnblockId(item.blockedUserId)}
+                      style={styles.unblockBtn}>
                       <Text style={styles.unblockText}>Unblock</Text>
-                    )}
-                  </Pressable>
+                    </Pressable>
+                  )}
                 </View>
               );
             }}
@@ -244,6 +262,65 @@ function createStyles(Colors: ColorTokens) {
       fontFamily: Typography.medium,
       fontSize: 14,
       color: Colors.text.secondary,
+    },
+    errorBanner: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      gap: 10,
+      backgroundColor: Colors.status.errorBackground,
+      borderWidth: 1,
+      borderColor: Colors.border.error,
+      borderRadius: 12,
+      paddingHorizontal: 12,
+      paddingVertical: 10,
+      marginBottom: 12,
+    },
+    errorBannerText: {
+      flex: 1,
+      fontFamily: Typography.medium,
+      fontSize: 12.5,
+      color: Colors.status.error,
+    },
+    retryPill: {
+      backgroundColor: Colors.status.error,
+      borderRadius: 8,
+      paddingHorizontal: 10,
+      paddingVertical: 5,
+    },
+    retryPillText: {
+      fontFamily: Typography.bold,
+      fontSize: 11.5,
+      color: '#FFFFFF',
+    },
+    confirmRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 6,
+    },
+    cancelUnblockBtn: {
+      paddingHorizontal: 10,
+      paddingVertical: 7,
+      borderRadius: 10,
+      backgroundColor: Colors.background.pillInactive,
+      borderWidth: 1,
+      borderColor: Colors.border.subtle,
+    },
+    cancelUnblockText: {
+      fontFamily: Typography.semiBold,
+      fontSize: 12,
+      color: Colors.text.primary,
+    },
+    confirmUnblockBtn: {
+      paddingHorizontal: 10,
+      paddingVertical: 7,
+      borderRadius: 10,
+      backgroundColor: Colors.primary.main,
+    },
+    confirmUnblockText: {
+      fontFamily: Typography.bold,
+      fontSize: 12,
+      color: '#FFFFFF',
     },
     listContent: {
       paddingBottom: 24,

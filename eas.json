@@ -10,12 +10,21 @@
         "buildType": "apk"
       },
       "env": {
-        "EXPO_PUBLIC_API_URL": "https://api.supercampus.live/api/v1"
+        "EXPO_PUBLIC_API_URL": "https://api.supercampus.live/api/v1",
+        "EXPO_PUBLIC_TENANT_ID": "nmit",
+        "EXPO_PUBLIC_EMAIL_DOMAIN": "nmit.ac.in",
+        "EXPO_PUBLIC_EMAIL_DOMAINS": "nmit.ac.in,nitte.edu.in"
       }
     },
     "production": {
       "android": {
         "buildType": "app-bundle"
+      },
+      "env": {
+        "EXPO_PUBLIC_API_URL": "https://api.supercampus.live/api/v1",
+        "EXPO_PUBLIC_TENANT_ID": "nmit",
+        "EXPO_PUBLIC_EMAIL_DOMAIN": "nmit.ac.in",
+        "EXPO_PUBLIC_EMAIL_DOMAINS": "nmit.ac.in,nitte.edu.in"
       }
     }
   }

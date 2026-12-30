@@ -13,7 +13,7 @@ import { useAuthedImageSource } from '@/features/auth';
 import { INBOX_GRADIENT_LOCATIONS } from '@/features/chat/constants/inbox-glass.constants';
 import type { ParticipantSummary } from '@/features/chat/types/chat.types';
 import { glassBlurIntensity } from '@/features/chat/utils/glass-blur';
-import { moderationApi } from '@/features/admin/api/moderation-api';
+import { moderationApi } from '@/features/admin';
 import { errorMessage } from '@/lib/api/error-message';
 import { profilePhotoUri } from '@/lib/api/media-upload';
 import { useAppTheme, useColors } from '@/theme/app-theme';

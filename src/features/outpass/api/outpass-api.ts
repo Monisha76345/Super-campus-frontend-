@@ -1,7 +1,7 @@
 import {
   gateScanResultSchema,
   outpassItemSchema,
-  outpassPageSchema,
+  outpassListSchema,
   outpassPrefillSchema,
 } from '@/features/outpass/schemas/outpass.schema';
 import type {
@@ -22,7 +22,7 @@ export const outpassApi = {
 
   async getMyRequests(): Promise<OutpassItem[]> {
     const data = await apiRequest<unknown>(`/outpass/my-requests?${firstPageParams().toString()}`);
-    return outpassPageSchema.parse(data).data;
+    return outpassListSchema.parse(data);
   },
 
   async createRequest(body: CreateOutpassInput): Promise<OutpassItem> {
@@ -40,7 +40,7 @@ export const outpassApi = {
 
   async getAdminRequests(): Promise<OutpassItem[]> {
     const data = await apiRequest<unknown>(`/outpass/admin/requests?${firstPageParams().toString()}`);
-    return outpassPageSchema.parse(data).data;
+    return outpassListSchema.parse(data);
   },
 
   async reviewRequest(id: string, body: ReviewOutpassInput): Promise<OutpassItem> {

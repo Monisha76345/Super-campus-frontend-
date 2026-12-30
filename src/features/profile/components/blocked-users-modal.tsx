@@ -16,7 +16,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAppAlert } from '@/components/ui';
 import type { ColorTokens } from '@/constants/colors';
 import { Typography } from '@/constants/fonts';
-import { type BlockedUser, moderationApi } from '@/features/admin/api/moderation-api';
+import { type BlockedUser, moderationApi } from '@/features/admin';
 import { useAuthedImageSource } from '@/features/auth';
 import { errorMessage } from '@/lib/api/error-message';
 import { profilePhotoUri } from '@/lib/api/media-upload';

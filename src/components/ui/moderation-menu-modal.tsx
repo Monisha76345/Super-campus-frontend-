@@ -6,7 +6,7 @@ import { ReportContentModal } from './report-content-modal';
 
 import type { ColorTokens } from '@/constants/colors';
 import { Typography } from '@/constants/fonts';
-import { moderationApi, type ReportTargetType } from '@/features/admin/api/moderation-api';
+import { moderationApi, type ReportTargetType } from '@/features/admin';
 import { errorMessage } from '@/lib/api/error-message';
 import { useColors } from '@/theme/app-theme';
 

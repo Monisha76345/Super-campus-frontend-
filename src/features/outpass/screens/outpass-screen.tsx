@@ -135,9 +135,14 @@ export function OutpassScreen() {
   };
 
   const handleGateScan = async (item: OutpassItem, explicitAction?: GateScanInput['scanType']) => {
+    const qrToken = item.qrToken?.trim();
+    if (!qrToken) {
+      showAlert('Scan Unavailable', 'This outpass does not have a valid QR token.', 'error');
+      return;
+    }
     try {
       setActionBusyId(item.id);
-      const res = await gateScan.mutate({ qrToken: item.qrToken || item.id, scanType: explicitAction });
+      const res = await gateScan.mutate({ qrToken, scanType: explicitAction });
       replaceRequest(res.outpass);
       if (activeQrPass?.id === item.id) {
         setActiveQrPass(res.outpass);
@@ -289,6 +294,24 @@ export function OutpassScreen() {
           container: styles.badgeActive,
           text: styles.badgeActiveText,
           label: 'Active',
+        };
+      case 'COMPLETED':
+        return {
+          container: styles.badgeApproved,
+          text: styles.badgeApprovedText,
+          label: 'Completed',
+        };
+      case 'CANCELLED':
+        return {
+          container: styles.badgePending,
+          text: styles.badgePendingText,
+          label: 'Cancelled',
+        };
+      case 'OVERDUE':
+        return {
+          container: styles.badgeRejected,
+          text: styles.badgeRejectedText,
+          label: 'Overdue',
         };
       case 'PENDING':
       default:
@@ -564,10 +587,21 @@ export function OutpassScreen() {
             {isAdmin ? `Student requests (${adminFilter.toLowerCase()})` : 'Your requests'}
           </Text>
 
-          {(isAdmin
+          {requestsResource.error && !refreshing ? (
+            <View style={styles.emptyCard}>
+              <Ionicons name="alert-circle-outline" size={32} color={Colors.status.error} />
+              <Text style={styles.emptyCardTitle}>Could not load requests</Text>
+              <Text style={styles.emptyCardSubtitle}>{requestsResource.error}</Text>
+              <Pressable
+                onPress={fetchRequests}
+                style={[styles.doneBtn, { marginTop: 12, paddingHorizontal: 20 }]}>
+                <Text style={styles.doneBtnText}>Retry</Text>
+              </Pressable>
+            </View>
+          ) : (isAdmin
             ? requests.filter((r) => adminFilter === 'ALL' || r.status === adminFilter)
             : requests
-          ).length === 0 && !refreshing && (
+          ).length === 0 && !refreshing ? (
             <View style={styles.emptyCard}>
               <Ionicons name="document-text-outline" size={32} color={Colors.text.tertiary} />
               <Text style={styles.emptyCardTitle}>No outpass requests found</Text>
@@ -577,7 +611,7 @@ export function OutpassScreen() {
                   : 'Submit a new request above to generate your digital gate pass.'}
               </Text>
             </View>
-          )}
+          ) : null}
 
           {(isAdmin
             ? requests.filter((r) => adminFilter === 'ALL' || r.status === adminFilter)
@@ -1050,13 +1084,13 @@ export function OutpassScreen() {
 
             {/* Scannable High-Contrast QR Code */}
             <View style={styles.qrContainerBox}>
-              {activeQrPass && (
+              {activeQrPass?.qrToken?.trim() ? (
                 <Image
                   source={{
                     uri: `https://api.qrserver.com/v1/create-qr-code/?size=250x250&data=${encodeURIComponent(
                       JSON.stringify({
                         outpassId: activeQrPass.id,
-                        token: activeQrPass.qrToken || activeQrPass.id,
+                        token: activeQrPass.qrToken.trim(),
                         studentId: activeQrPass.studentId,
                         destination: activeQrPass.destination,
                         departureTime: activeQrPass.departureTime,
@@ -1067,7 +1101,17 @@ export function OutpassScreen() {
                   style={styles.qrImage}
                   resizeMode="contain"
                 />
-              )}
+              ) : activeQrPass ? (
+                <View style={{ alignItems: 'center', padding: 16 }}>
+                  <Ionicons name="alert-circle-outline" size={32} color={Colors.status.error} />
+                  <Text style={[styles.emptyCardTitle, { color: '#080B11', marginTop: 8 }]}>
+                    QR Token Unavailable
+                  </Text>
+                  <Text style={[styles.emptyCardSubtitle, { color: '#475569', textAlign: 'center', marginTop: 4 }]}>
+                    This pass does not have a valid security QR token. Please refresh or contact your warden.
+                  </Text>
+                </View>
+              ) : null}
             </View>
 
             {/* Pass Validity Details */}

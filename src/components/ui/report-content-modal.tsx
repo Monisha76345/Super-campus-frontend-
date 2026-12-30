@@ -12,14 +12,14 @@ import {
 } from 'react-native';
 
 import { useAppAlert } from '@/components/ui/alert-modal-provider';
-import { Checkbox } from '@/components/ui/checkbox';
+import { Checkbox } from '@/components/ui/Checkbox';
 import { type ColorTokens } from '@/constants/colors';
 import { Typography } from '@/constants/fonts';
 import {
   moderationApi,
   type ReportReasonCode,
   type ReportTargetType,
-} from '@/features/admin/api/moderation-api';
+} from '@/features/admin';
 import { errorMessage } from '@/lib/api/error-message';
 import { useColors } from '@/theme/app-theme';
 

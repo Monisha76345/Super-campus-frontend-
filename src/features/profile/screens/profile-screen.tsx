@@ -371,7 +371,7 @@ export function ProfileScreen() {
           />
         }>
         <ProfileHero
-          topInset={10}
+          topInset={6}
           name={name}
           initial={initial}
           meta={profileHeroMeta(profile, user)}

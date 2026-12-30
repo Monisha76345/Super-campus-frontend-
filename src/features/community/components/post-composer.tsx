@@ -155,6 +155,9 @@ export function PostComposer({
 
   const handlePickFromGallery = async (mediaType: 'image' | 'video') => {
     setShowMediaChoiceModal(false);
+    if (Platform.OS === 'ios') {
+      await new Promise((resolve) => setTimeout(resolve, 350));
+    }
     if (selectedMedia.length >= maxMedia) {
       showLimitReached();
       return;
@@ -215,6 +218,9 @@ export function PostComposer({
 
   const handleCaptureCamera = async (mediaType: 'image' | 'video') => {
     setShowMediaChoiceModal(false);
+    if (Platform.OS === 'ios') {
+      await new Promise((resolve) => setTimeout(resolve, 350));
+    }
     if (selectedMedia.length >= maxMedia) {
       showLimitReached();
       return;
@@ -472,6 +478,7 @@ export function PostComposer({
       {showMediaChoiceModal ? (
         <FeedGlassDialog
           visible
+          useModal
           onClose={() => setShowMediaChoiceModal(false)}
           title="Add media"
           subtitle={`Photos or videos up to ${maxVideoSeconds} seconds`}

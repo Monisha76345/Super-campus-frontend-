@@ -1,6 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import { BlurView } from 'expo-blur';
 import { Image } from 'expo-image';
+import { LinearGradient } from 'expo-linear-gradient';
 import { useLocalSearchParams, usePathname, useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useMemo, useState } from 'react';
@@ -234,7 +235,11 @@ export function InboxScreen() {
         accessibilityRole="button"
         accessibilityLabel={`Open chat with ${threadTitle}`}
         onPress={() => handleOpenThread(item)}
-        style={({ pressed }) => [styles.threadCard, pressed && styles.threadCardPressed]}>
+        style={({ pressed }) => [
+          styles.threadCard,
+          !isDark && styles.threadCardLight,
+          pressed && styles.threadCardPressed,
+        ]}>
         <View style={[styles.avatarCircle, isGroup && styles.groupAvatarCircle]}>
           {photoUri ? (
             <Image source={imageSource(photoUri)} style={styles.avatarImage} contentFit="cover" transition={150} />
@@ -251,8 +256,8 @@ export function InboxScreen() {
               {threadTitle}
             </Text>
             {isGroup ? (
-              <View style={styles.groupBadge}>
-                <Text style={styles.groupBadgeText}>Group</Text>
+              <View style={[styles.groupBadge, !isDark && styles.groupBadgeLight]}>
+                <Text style={[styles.groupBadgeText, !isDark && styles.groupBadgeTextLight]}>Group</Text>
               </View>
             ) : null}
           </View>
@@ -305,12 +310,24 @@ export function InboxScreen() {
 
   const listHeader = (
     <>
-      <View style={styles.header}>
+      <View style={[styles.header, !isDark && styles.headerLightCard]}>
+        {!isDark ? (
+          <>
+            <LinearGradient
+              colors={['#2E3390', '#3940AB', '#434BC2']}
+              start={{ x: 0, y: 0 }}
+              end={{ x: 1, y: 1 }}
+              style={StyleSheet.absoluteFill}
+              pointerEvents="none"
+            />
+            <View style={styles.headerGlowOrb} pointerEvents="none" />
+          </>
+        ) : null}
         <View style={styles.headerTextBlock}>
-          <Text style={styles.headerTitle} accessibilityRole="header">
+          <Text style={[styles.headerTitle, !isDark && styles.headerTitleLight]} accessibilityRole="header">
             Messages
           </Text>
-          <Text style={styles.headerSubtitle} numberOfLines={1}>
+          <Text style={[styles.headerSubtitle, !isDark && styles.headerSubtitleLight]} numberOfLines={1}>
             Chat with campus members
           </Text>
         </View>
@@ -320,22 +337,30 @@ export function InboxScreen() {
             accessibilityLabel="Create new group"
             onPress={() => setCreateGroupModalVisible(true)}
             hitSlop={12}
-            style={({ pressed }) => [styles.headerCircleBtn, pressed && styles.pressedOpacity]}>
-            <Ionicons name="people" size={20} color={glass.textPrimary} />
+            style={({ pressed }) => [
+              styles.headerCircleBtn,
+              !isDark && styles.headerCircleBtnLight,
+              pressed && styles.pressedOpacity,
+            ]}>
+            <Ionicons name="people" size={20} color={!isDark ? '#FFFFFF' : glass.textPrimary} />
           </Pressable>
           <Pressable
             accessibilityRole="button"
             accessibilityLabel="Refresh messages"
             onPress={() => void loadThreadsAndSuggestions()}
             hitSlop={12}
-            style={({ pressed }) => [styles.headerCircleBtn, pressed && styles.pressedOpacity]}>
-            <Ionicons name="refresh" size={20} color={glass.textPrimary} />
+            style={({ pressed }) => [
+              styles.headerCircleBtn,
+              !isDark && styles.headerCircleBtnLight,
+              pressed && styles.pressedOpacity,
+            ]}>
+            <Ionicons name="refresh" size={20} color={!isDark ? '#FFFFFF' : glass.textPrimary} />
           </Pressable>
         </View>
       </View>
 
       <View style={styles.searchBarWrapper}>
-        <View style={styles.searchBar}>
+        <View style={[styles.searchBar, !isDark && styles.searchBarLight]}>
           <BlurView
             intensity={glassBlurIntensity(INBOX_GLASS.searchBlurRatio)}
             tint={scheme}
@@ -380,6 +405,13 @@ export function InboxScreen() {
             <Text style={styles.sectionHeaderLabel}>Campus members ({suggestedUsers.length})</Text>
           ) : null}
         </>
+      ) : !isDark && activeThreads.length > 0 ? (
+        <View style={styles.recentHeaderRow}>
+          <Text style={styles.recentHeaderTitle}>Recent Chats</Text>
+          <View style={styles.recentCountPill}>
+            <Text style={styles.recentCountText}>{activeThreads.length}</Text>
+          </View>
+        </View>
       ) : null}
     </>
   );
@@ -508,6 +540,64 @@ function createStyles(Colors: ColorTokens) {
       alignItems: 'center',
       justifyContent: 'center',
     },
+    headerLightCard: {
+      borderRadius: 22,
+      paddingHorizontal: 18,
+      paddingVertical: 16,
+      marginBottom: 14,
+      overflow: 'hidden',
+      shadowColor: '#2E3390',
+      shadowOffset: { width: 0, height: 8 },
+      shadowOpacity: 0.18,
+      shadowRadius: 16,
+      elevation: 5,
+    },
+    headerTitleLight: {
+      color: '#FFFFFF',
+    },
+    headerSubtitleLight: {
+      color: '#E0E7FF',
+    },
+    headerCircleBtnLight: {
+      backgroundColor: 'rgba(255, 255, 255, 0.16)',
+      borderColor: 'rgba(255, 255, 255, 0.28)',
+    },
+    headerGlowOrb: {
+      position: 'absolute',
+      right: -28,
+      top: -36,
+      width: 140,
+      height: 140,
+      borderRadius: 70,
+      backgroundColor: 'rgba(255, 255, 255, 0.1)',
+    },
+    recentHeaderRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      paddingHorizontal: 4,
+      marginTop: 4,
+      marginBottom: 2,
+    },
+    recentHeaderTitle: {
+      fontFamily: Typography.bold,
+      fontSize: 13.5,
+      color: '#313491',
+      letterSpacing: 0.2,
+    },
+    recentCountPill: {
+      backgroundColor: '#EEF2FF',
+      borderWidth: 1,
+      borderColor: '#C7D2FE',
+      borderRadius: 10,
+      paddingHorizontal: 8,
+      paddingVertical: 2,
+    },
+    recentCountText: {
+      fontFamily: Typography.bold,
+      fontSize: 11,
+      color: '#313491',
+    },
     pressedOpacity: {
       opacity: 0.82,
     },
@@ -525,6 +615,15 @@ function createStyles(Colors: ColorTokens) {
       height: 48,
       overflow: 'hidden',
       backgroundColor: 'transparent',
+    },
+    searchBarLight: {
+      borderWidth: 1.5,
+      borderColor: '#CBD5E1',
+      shadowColor: '#1E293B',
+      shadowOffset: { width: 0, height: 4 },
+      shadowOpacity: 0.09,
+      shadowRadius: 10,
+      elevation: 3,
     },
     searchBarFill: {
       ...StyleSheet.absoluteFill,
@@ -562,6 +661,15 @@ function createStyles(Colors: ColorTokens) {
       paddingVertical: 14,
       borderWidth: 1,
       borderColor: glass.border,
+    },
+    threadCardLight: {
+      borderWidth: 1.5,
+      borderColor: '#CBD5E1',
+      shadowColor: '#1E293B',
+      shadowOffset: { width: 0, height: 4 },
+      shadowOpacity: 0.09,
+      shadowRadius: 12,
+      elevation: 4,
     },
     threadCardPressed: {
       opacity: 0.88,
@@ -627,10 +735,16 @@ function createStyles(Colors: ColorTokens) {
       borderWidth: 1,
       borderColor: glass.borderSoft,
     },
+    groupBadgeLight: {
+      borderColor: '#FDE68A',
+    },
     groupBadgeText: {
       fontFamily: Typography.semiBold,
       fontSize: 10,
       color: glass.textPrimary,
+    },
+    groupBadgeTextLight: {
+      color: '#92400E',
     },
 
     searchResultCard: {

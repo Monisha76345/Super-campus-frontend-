@@ -349,10 +349,19 @@ function createStyles(Colors: ColorTokens, isDark: boolean) {
     infoCard: {
       backgroundColor: Colors.campusGlass.cardFill,
       borderRadius: 16,
-      borderWidth: 1.2,
-      borderColor: Colors.campusGlass.cardBorder,
+      borderWidth: isDark ? 1.2 : 1.5,
+      borderColor: isDark ? Colors.campusGlass.cardBorder : '#CBD5E1',
       padding: 14,
       marginBottom: 16,
+      ...(!isDark
+        ? {
+            shadowColor: '#1E293B',
+            shadowOffset: { width: 0, height: 3 },
+            shadowOpacity: 0.08,
+            shadowRadius: 10,
+            elevation: 3,
+          }
+        : {}),
     },
     infoRow: {
       flexDirection: 'row',
@@ -387,10 +396,19 @@ function createStyles(Colors: ColorTokens, isDark: boolean) {
     sectionCard: {
       backgroundColor: Colors.campusGlass.cardFill,
       borderRadius: 16,
-      borderWidth: 1.2,
-      borderColor: Colors.campusGlass.cardBorder,
+      borderWidth: isDark ? 1.2 : 1.5,
+      borderColor: isDark ? Colors.campusGlass.cardBorder : '#CBD5E1',
       padding: 16,
       marginBottom: 16,
+      ...(!isDark
+        ? {
+            shadowColor: '#1E293B',
+            shadowOffset: { width: 0, height: 3 },
+            shadowOpacity: 0.08,
+            shadowRadius: 10,
+            elevation: 3,
+          }
+        : {}),
     },
     sectionHeading: {
       fontFamily: Typography.bold,
@@ -433,7 +451,7 @@ function createStyles(Colors: ColorTokens, isDark: boolean) {
       borderRadius: 24,
     },
     rsvpBtnPrimary: {
-      backgroundColor: '#2563EB',
+      backgroundColor: isDark ? '#2563EB' : '#313491',
     },
     rsvpBtnRegistered: {
       backgroundColor: '#10B981',

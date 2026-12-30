@@ -33,7 +33,6 @@ export function AppStickyHeader({
   showBackButton = false,
   onBackPress,
   onNotificationPress,
-  onProfilePress,
   includeTopInset = true,
   style,
 }: AppStickyHeaderProps) {
@@ -47,7 +46,6 @@ export function AppStickyHeader({
   const resolvedUnread = unreadCount ?? headerCtx.unreadCount;
   const isHomeRoute = pathname === '/home';
   const isNotificationsRoute = pathname === '/notifications';
-  const isProfileRoute = pathname === '/profile';
 
   const handleBack = () => {
     if (onBackPress) {
@@ -74,16 +72,6 @@ export function AppStickyHeader({
     }
     if (!isNotificationsRoute) {
       router.push('/notifications');
-    }
-  };
-
-  const handleProfile = () => {
-    if (onProfilePress) {
-      onProfilePress();
-      return;
-    }
-    if (!isProfileRoute) {
-      router.push('/profile');
     }
   };
 
@@ -147,19 +135,6 @@ export function AppStickyHeader({
               color={isNotificationsRoute ? glass.accent : glass.textPrimary}
             />
             {resolvedUnread > 0 ? <View style={styles.notificationDot} /> : null}
-          </Pressable>
-
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Profile"
-            hitSlop={8}
-            onPress={handleProfile}
-            style={({ pressed }) => [styles.iconButton, pressed && styles.pressed]}>
-            <Ionicons
-              name={isProfileRoute ? 'person' : 'person-outline'}
-              size={17}
-              color={isProfileRoute ? glass.accent : glass.textPrimary}
-            />
           </Pressable>
         </View>
       </View>

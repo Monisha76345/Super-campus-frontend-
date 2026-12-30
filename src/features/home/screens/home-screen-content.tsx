@@ -17,7 +17,6 @@ import { useMyProfile } from '@/features/profile';
 import { AdminActionRow } from '@/features/home/components/admin-action-row';
 import { FoodDiningSection } from '@/features/home/components/food-dining-section';
 import { GreetingBanner } from '@/features/home/components/greeting-banner';
-import { HomeHeader } from '@/features/home/components/home-header';
 import { QuickActionCategories } from '@/features/home/components/quick-action-categories';
 import { StatusCardsGrid } from '@/features/home/components/status-cards-grid';
 import { HOME_GLASS, HOME_GRADIENT_LOCATIONS } from '@/features/home/constants/home-glass.constants';
@@ -123,11 +122,6 @@ export function HomeScreenContent() {
             colors={[glass.accent]}
           />
         }>
-        <HomeHeader
-          userName={displayName}
-          onProfilePress={() => router.push('/profile')}
-        />
-
         <GreetingBanner userName={displayName} subtitle="Your people. Your campus. Your next step." />
 
         <GlassSheet style={styles.sheet}>
@@ -266,9 +260,14 @@ function createStyles(colors: ColorTokens) {
       marginBottom: 16,
       borderRadius: HOME_GLASS.cardRadius,
       overflow: 'hidden',
-      borderWidth: 1,
+      borderWidth: 1.4,
       borderColor: glass.cardBorder,
       backgroundColor: glass.cardFill,
+      shadowColor: '#1E293B',
+      shadowOffset: { width: 0, height: 4 },
+      shadowOpacity: 0.08,
+      shadowRadius: 12,
+      elevation: 3,
     },
     adminHeaderRow: {
       flexDirection: 'row',
@@ -335,8 +334,13 @@ function createStyles(colors: ColorTokens) {
       marginBottom: 12,
       borderRadius: HOME_GLASS.tileRadius,
       overflow: 'hidden',
-      borderWidth: 1,
+      borderWidth: 1.4,
       backgroundColor: glass.cardFill,
+      shadowColor: '#1E293B',
+      shadowOffset: { width: 0, height: 3 },
+      shadowOpacity: 0.07,
+      shadowRadius: 10,
+      elevation: 3,
     },
     passIconBox: {
       width: 44,
@@ -405,9 +409,14 @@ function createStyles(colors: ColorTokens) {
       paddingVertical: 12,
       marginTop: 4,
       borderRadius: HOME_GLASS.pillRadius,
-      backgroundColor: glass.pillFill,
-      borderWidth: 1,
-      borderColor: glass.pillBorder,
+      backgroundColor: glass.cardFill,
+      borderWidth: 1.4,
+      borderColor: glass.border,
+      shadowColor: '#1E293B',
+      shadowOffset: { width: 0, height: 3 },
+      shadowOpacity: 0.06,
+      shadowRadius: 8,
+      elevation: 2,
     },
     refreshButtonText: {
       fontFamily: Typography.semiBold,

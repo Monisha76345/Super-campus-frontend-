@@ -2,7 +2,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import type { ReactNode } from 'react';
 import type { DimensionValue } from 'react-native';
-import { KeyboardAvoidingView, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import { KeyboardAvoidingView, Modal, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import type { ColorTokens } from '@/constants/colors';
 import { Typography } from '@/constants/fonts';
@@ -19,53 +19,67 @@ type FeedGlassDialogProps = {
   icon?: FeedIconName;
   /** Fixed panel height share, for dialogs whose body scrolls (e.g. a list). */
   height?: DimensionValue;
+  /** Render inside a native Modal so nested dialogs center over the full screen. */
+  useModal?: boolean;
   children: ReactNode;
 };
 
 /** Centered frosted-glass dialog used by the Discover feed (composer, submissions, media picker). */
-export function FeedGlassDialog({ visible, onClose, title, subtitle, icon, height, children }: FeedGlassDialogProps) {
+export function FeedGlassDialog({ visible, onClose, title, subtitle, icon, height, useModal = false, children }: FeedGlassDialogProps) {
   const styles = useThemedStyles(createStyles);
   const glass = useColors().campusGlass;
 
   if (!visible) return null;
 
+  const dialogBody = (
+    <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={styles.backdrop}>
+      <Pressable
+        style={StyleSheet.absoluteFill}
+        onPress={onClose}
+        accessibilityRole="button"
+        accessibilityLabel="Dismiss"
+      />
+      <View style={[styles.panel, height ? { height } : null]}>
+        <LinearGradient colors={glass.modalGradient} style={StyleSheet.absoluteFill} pointerEvents="none" />
+        {title ? (
+          <View style={styles.header}>
+            {icon ? (
+              <View style={styles.iconTile}>
+                <Ionicons name={icon} size={18} color={glass.iconTint} />
+              </View>
+            ) : null}
+            <View style={styles.headerCopy}>
+              <Text style={styles.title} accessibilityRole="header">
+                {title}
+              </Text>
+              {subtitle ? <Text style={styles.subtitle}>{subtitle}</Text> : null}
+            </View>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Close"
+              onPress={onClose}
+              hitSlop={8}
+              style={({ pressed }) => [styles.closeButton, pressed && styles.pressed]}>
+              <Ionicons name="close" size={18} color={glass.textSecondary} />
+            </Pressable>
+          </View>
+        ) : null}
+        {children}
+      </View>
+    </KeyboardAvoidingView>
+  );
+
+  if (useModal) {
+    return (
+      <Modal visible={visible} transparent statusBarTranslucent animationType="fade" onRequestClose={onClose}>
+        {dialogBody}
+      </Modal>
+    );
+  }
+
   return (
     <View style={[StyleSheet.absoluteFill, styles.portalRoot]}>
-      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={styles.backdrop}>
-        <Pressable
-          style={StyleSheet.absoluteFill}
-          onPress={onClose}
-          accessibilityRole="button"
-          accessibilityLabel="Dismiss"
-        />
-        <View style={[styles.panel, height ? { height } : null]}>
-          <LinearGradient colors={glass.modalGradient} style={StyleSheet.absoluteFill} pointerEvents="none" />
-          {title ? (
-            <View style={styles.header}>
-              {icon ? (
-                <View style={styles.iconTile}>
-                  <Ionicons name={icon} size={18} color={glass.iconTint} />
-                </View>
-              ) : null}
-              <View style={styles.headerCopy}>
-                <Text style={styles.title} accessibilityRole="header">
-                  {title}
-                </Text>
-                {subtitle ? <Text style={styles.subtitle}>{subtitle}</Text> : null}
-              </View>
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel="Close"
-                onPress={onClose}
-                hitSlop={8}
-                style={({ pressed }) => [styles.closeButton, pressed && styles.pressed]}>
-                <Ionicons name="close" size={18} color={glass.textSecondary} />
-              </Pressable>
-            </View>
-          ) : null}
-          {children}
-        </View>
-      </KeyboardAvoidingView>
+      {dialogBody}
     </View>
   );
 }

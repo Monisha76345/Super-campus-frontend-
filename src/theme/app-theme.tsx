@@ -46,16 +46,17 @@ export function AppThemeProvider({ children, userId, accountTheme, onPreferenceC
   useEffect(() => {
     if (!userId) return;
 
-    if (isAppTheme(accountTheme)) {
-      themePreference.write(accountTheme, userId).catch(() => undefined);
-      return;
-    }
-
     let active = true;
     themePreference
       .read(userId)
       .then((saved) => {
-        if (active) setChosen({ userId, theme: saved });
+        if (!active) return;
+        if (saved !== DEFAULT_APP_THEME) {
+          setChosen({ userId, theme: saved });
+        } else if (isAppTheme(accountTheme)) {
+          setChosen({ userId, theme: accountTheme });
+          themePreference.write(accountTheme, userId).catch(() => undefined);
+        }
       })
       .catch(() => undefined);
 

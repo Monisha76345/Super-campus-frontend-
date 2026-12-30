@@ -7,7 +7,7 @@ import { Platform, StyleSheet, Text, View } from 'react-native';
 
 import type { ColorTokens } from '@/constants/colors';
 import { Typography } from '@/constants/fonts';
-import { useColors, useThemedStyles } from '@/theme/app-theme';
+import { useAppTheme } from '@/theme/app-theme';
 
 type GreetingBannerProps = {
   userName: string;
@@ -22,9 +22,10 @@ export function GreetingBanner({
   userName,
   subtitle = 'Your people. Your campus. Your next step.',
 }: GreetingBannerProps) {
-  const styles = useThemedStyles(createStyles);
-  const colors = useColors();
+  const { scheme, colors } = useAppTheme();
+  const isLight = scheme === 'light';
   const glass = colors.campusGlass;
+  const styles = createStyles(colors, isLight);
   const timeGreeting = useMemo(() => {
     const hour = new Date().getHours();
     if (hour < MORNING_END_HOUR) return 'GOOD MORNING,';
@@ -42,7 +43,11 @@ export function GreetingBanner({
       />
       <BlurView intensity={HERO_BLUR} tint="dark" style={StyleSheet.absoluteFill} />
       <LinearGradient
-        colors={glass.heroOverlay}
+        colors={
+          isLight
+            ? ['rgba(46, 51, 144, 0.55)', 'rgba(57, 64, 171, 0.72)', 'rgba(46, 51, 144, 0.92)']
+            : glass.heroOverlay
+        }
         locations={[0, 0.45, 1]}
         style={StyleSheet.absoluteFill}
         pointerEvents="none"
@@ -78,7 +83,7 @@ export function GreetingBanner({
   );
 }
 
-function createStyles(colors: ColorTokens) {
+function createStyles(colors: ColorTokens, isLight: boolean) {
   const glass = colors.campusGlass;
   return StyleSheet.create({
     card: {
@@ -86,8 +91,8 @@ function createStyles(colors: ColorTokens) {
       borderRadius: 28,
       overflow: 'hidden',
       justifyContent: 'flex-end',
-      borderWidth: 1,
-      borderColor: glass.modalBorder,
+      borderWidth: isLight ? 1.5 : 1,
+      borderColor: isLight ? 'rgba(49, 52, 145, 0.35)' : glass.modalBorder,
       boxShadow: glass.shadowModal,
       marginTop: 4,
       marginBottom: 14,

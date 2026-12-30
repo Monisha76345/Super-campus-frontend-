@@ -15,7 +15,7 @@ import {
   View,
 } from 'react-native';
 
-import { useAppAlert } from '@/components/ui';
+import { GlassSelectDropdown, useAppAlert } from '@/components/ui';
 import { type ColorTokens, withAlpha } from '@/constants/colors';
 import { Typography } from '@/constants/fonts';
 import { ClubProfileModal } from '@/features/connect/components/club-profile-modal';
@@ -169,18 +169,36 @@ export function ConnectHomeScreen({
   const listHeader = (
     <>
       {/* 1. Title Section: "Connect / People. Community. Possibilities." + Refresh */}
-      <View style={styles.titleSection}>
+      <View style={[styles.titleSection, !isDark && styles.titleSectionLight]}>
+        {!isDark ? (
+          <>
+            <LinearGradient
+              colors={['#2E3390', '#3940AB', '#434BC2']}
+              start={{ x: 0, y: 0 }}
+              end={{ x: 1, y: 1 }}
+              style={StyleSheet.absoluteFill}
+              pointerEvents="none"
+            />
+            <View style={styles.headerGlowOrb} pointerEvents="none" />
+          </>
+        ) : null}
         <View style={{ flex: 1 }}>
-          <Text style={styles.mainTitle}>Connect</Text>
-          <Text style={styles.mainSubtitle}>People. Community. Possibilities.</Text>
+          <Text style={[styles.mainTitle, !isDark && styles.mainTitleLight]}>Connect</Text>
+          <Text style={[styles.mainSubtitle, !isDark && styles.mainSubtitleLight]}>
+            People. Community. Possibilities.
+          </Text>
         </View>
         <Pressable
           accessibilityRole="button"
           accessibilityLabel="Refresh"
           onPress={refreshAll}
           hitSlop={8}
-          style={styles.refreshBtn}>
-          <Ionicons name="refresh" size={22} color={Colors.text.primary} />
+          style={[styles.refreshBtn, !isDark && styles.refreshBtnLight]}>
+          <Ionicons
+            name="refresh"
+            size={20}
+            color={!isDark ? '#FFFFFF' : Colors.text.primary}
+          />
         </Pressable>
       </View>
 
@@ -342,54 +360,30 @@ export function ConnectHomeScreen({
           ) : null}
         </View>
 
-        {/* Role Filter Chips */}
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          contentContainerStyle={styles.chipsRow}>
-          {ROLES.map((role) => {
-            const isActive = selectedRole === role;
-            const badgeCount = role === 'Connections' ? incomingRequests.length : 0;
-            return (
-              <Pressable
-                key={role}
-                accessibilityRole="button"
-                accessibilityState={{ selected: isActive }}
-                onPress={() => setSelectedRole(role)}
-                style={[
-                  styles.roleChip,
-                  isActive ? styles.roleChipActive : styles.roleChipInactive,
-                ]}>
-                <Ionicons
-                  name={
-                    role === 'Alumni'
-                      ? 'school'
-                      : role === 'Students'
-                        ? 'people'
-                        : role === 'Faculty'
-                          ? 'person-circle'
-                          : 'person-add'
-                  }
-                  size={16}
-                  color={isActive ? Colors.text.onBrand : Colors.text.secondary}
-                  style={{ marginRight: 6 }}
-                />
-                <Text
-                  style={[
-                    styles.roleChipText,
-                    isActive ? styles.roleChipTextActive : styles.roleChipTextInactive,
-                  ]}>
-                  {role}
-                </Text>
-                {badgeCount > 0 && (
-                  <View style={styles.chipBadge}>
-                    <Text style={styles.chipBadgeText}>{badgeCount}</Text>
-                  </View>
-                )}
-              </Pressable>
-            );
-          })}
-        </ScrollView>
+        {/* Role & Batch Filter Dropdowns */}
+        <View style={styles.filterDropdownRow}>
+          <GlassSelectDropdown
+            label="Category"
+            value={selectedRole}
+            options={ROLES}
+            getOptionLabel={(role) =>
+              role === 'Connections' && incomingRequests.length > 0
+                ? `${role} (${incomingRequests.length})`
+                : role
+            }
+            onChange={setSelectedRole}
+            style={styles.filterDropdownCol}
+          />
+          {!isConnections ? (
+            <GlassSelectDropdown
+              label={`${selectedRole} batch`}
+              value={selectedBatch}
+              options={BATCHES}
+              onChange={setSelectedBatch}
+              style={styles.filterDropdownCol}
+            />
+          ) : null}
+        </View>
 
         {isConnections ? (
           <>
@@ -471,36 +465,6 @@ export function ConnectHomeScreen({
           </>
         ) : (
           <>
-            {/* Batch Selector Chips */}
-            <Text style={styles.batchLabel}>{selectedRole} batch</Text>
-            <ScrollView
-              horizontal
-              showsHorizontalScrollIndicator={false}
-              contentContainerStyle={styles.chipsRow}>
-              {BATCHES.map((batch) => {
-                const isActive = selectedBatch === batch;
-                return (
-                  <Pressable
-                    key={batch}
-                    accessibilityRole="button"
-                    accessibilityState={{ selected: isActive }}
-                    onPress={() => setSelectedBatch(batch)}
-                    style={[
-                      styles.batchChip,
-                      isActive ? styles.batchChipActive : styles.batchChipInactive,
-                    ]}>
-                    <Text
-                      style={[
-                        styles.batchChipText,
-                        isActive ? styles.batchChipTextActive : styles.batchChipTextInactive,
-                      ]}>
-                      {batch}
-                    </Text>
-                  </Pressable>
-                );
-              })}
-            </ScrollView>
-
             {/* Results Header */}
             <View style={styles.resultsHeader}>
               <Text style={styles.resultsTitle}>Discover {selectedRole.toLowerCase()}</Text>
@@ -615,11 +579,36 @@ function createStyles(Colors: ColorTokens, isDark: boolean) {
       justifyContent: 'space-between',
       marginVertical: 10,
     },
+    titleSectionLight: {
+      borderRadius: 22,
+      paddingHorizontal: 18,
+      paddingVertical: 16,
+      marginTop: 6,
+      marginBottom: 12,
+      overflow: 'hidden',
+      shadowColor: '#2E3390',
+      shadowOffset: { width: 0, height: 8 },
+      shadowOpacity: 0.2,
+      shadowRadius: 16,
+      elevation: 5,
+    },
+    headerGlowOrb: {
+      position: 'absolute',
+      right: -28,
+      top: -36,
+      width: 140,
+      height: 140,
+      borderRadius: 70,
+      backgroundColor: 'rgba(255, 255, 255, 0.1)',
+    },
     mainTitle: {
       fontFamily: Typography.bold,
       fontSize: 30,
       fontWeight: '800',
       color: Colors.text.primary,
+    },
+    mainTitleLight: {
+      color: '#FFFFFF',
     },
     mainSubtitle: {
       fontFamily: Typography.regular,
@@ -627,8 +616,21 @@ function createStyles(Colors: ColorTokens, isDark: boolean) {
       color: Colors.text.secondary,
       marginTop: 2,
     },
+    mainSubtitleLight: {
+      color: '#E0E7FF',
+    },
     refreshBtn: {
       padding: 6,
+    },
+    refreshBtnLight: {
+      width: 38,
+      height: 38,
+      borderRadius: 19,
+      backgroundColor: 'rgba(255, 255, 255, 0.16)',
+      borderWidth: 1,
+      borderColor: 'rgba(255, 255, 255, 0.28)',
+      alignItems: 'center',
+      justifyContent: 'center',
     },
 
     // 3. Hero Card
@@ -887,6 +889,15 @@ function createStyles(Colors: ColorTokens, isDark: boolean) {
       gap: 10,
       paddingBottom: 6,
     },
+    filterDropdownRow: {
+      flexDirection: 'row',
+      gap: 12,
+      marginBottom: 6,
+    },
+    filterDropdownCol: {
+      flex: 1,
+      marginBottom: 0,
+    },
     roleChip: {
       flexDirection: 'row',
       alignItems: 'center',
@@ -959,8 +970,8 @@ function createStyles(Colors: ColorTokens, isDark: boolean) {
     },
 
     resultsHeader: {
-      marginTop: 20,
-      marginBottom: 14,
+      marginTop: 8,
+      marginBottom: 12,
     },
     resultsTitle: {
       fontFamily: Typography.bold,

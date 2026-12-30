@@ -5,7 +5,7 @@ import { authEvents } from '@/lib/api/auth-events';
 import { sessionStorage } from '@/lib/storage/session-storage';
 
 import { SESSION_IDLE_LIMIT_MS } from '@/features/auth/constants/auth.constants';
-import type { UserSession } from '@/features/auth/types/auth.types';
+import type { ThemePreference, UserSession } from '@/features/auth/types/auth.types';
 
 type AuthSessionContextValue = {
   user: UserSession | null;
@@ -13,6 +13,7 @@ type AuthSessionContextValue = {
   sessionExpired: boolean;
   clearSessionExpired: () => void;
   signIn: (session: UserSession, remember: boolean) => Promise<void>;
+  updateTheme: (theme: ThemePreference) => Promise<void>;
   signOut: () => Promise<void>;
 };
 
@@ -115,6 +116,14 @@ export function AuthSessionProvider({ children }: { children: React.ReactNode })
         setUser(enrichedSession);
         // Persist session with timestamps so tokens are available for authenticated API calls
         await sessionStorage.write(enrichedSession);
+      },
+      updateTheme: async (theme) => {
+        setUser((prev) => {
+          if (!prev) return prev;
+          const updated: UserSession = { ...prev, theme };
+          void sessionStorage.write(updated);
+          return updated;
+        });
       },
       signOut: async () => {
         setSessionExpired(false);

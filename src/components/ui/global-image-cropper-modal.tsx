@@ -10,10 +10,12 @@ import {
   NativeModules,
   ActivityIndicator,
   PanResponderInstance,
+  Platform,
+  StatusBar as RNStatusBar,
 } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { Ionicons } from '@expo/vector-icons';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { SafeAreaProvider, SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
 export type GlobalCropOptions = {
   uri: string;
@@ -350,12 +352,17 @@ export function GlobalImageCropperModal({
 
   if (!visible || !uri) return null;
 
+  const topPad = asOverlay
+    ? 12
+    : Math.max(insets.top, Platform.OS === 'ios' ? 54 : (RNStatusBar.currentHeight ?? 28));
+  const bottomPad = asOverlay ? 12 : Math.max(insets.bottom, Platform.OS === 'ios' ? 20 : 12);
+
   const content = (
     <View style={styles.container}>
       <StatusBar style="light" />
 
       {/* TOP BAR */}
-      <View style={[styles.header, { paddingTop: asOverlay ? 12 : insets.top, height: 56 + (asOverlay ? 12 : insets.top) }]}>
+      <View style={[styles.header, { paddingTop: topPad, height: 56 + topPad }]}>
           <TouchableOpacity onPress={onCancel} style={styles.headerBtn} hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}>
             <Ionicons name="close" size={26} color="#FFFFFF" />
           </TouchableOpacity>
@@ -523,7 +530,7 @@ export function GlobalImageCropperModal({
         </View>
 
         {/* BOTTOM CONTROLS (Aspect Ratios & Rotation) */}
-        <View style={[styles.bottomBar, { paddingBottom: insets.bottom, height: 64 + insets.bottom }]}>
+        <View style={[styles.bottomBar, { paddingBottom: bottomPad, height: 64 + bottomPad }]}>
           <TouchableOpacity
             style={[styles.aspectBtn, activeAspect === null && styles.aspectBtnActive]}
             onPress={() => setPresetRatio(null)}>
@@ -591,8 +598,12 @@ export function GlobalImageCropperModal({
   }
 
   return (
-    <Modal visible={visible} animationType="slide" transparent={false} onRequestClose={onCancel}>
-      {content}
+    <Modal visible={visible} animationType="slide" transparent={false} statusBarTranslucent onRequestClose={onCancel}>
+      <SafeAreaProvider>
+        <SafeAreaView style={styles.container} edges={['left', 'right']}>
+          {content}
+        </SafeAreaView>
+      </SafeAreaProvider>
     </Modal>
   );
 }

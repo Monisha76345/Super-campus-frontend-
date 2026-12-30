@@ -1075,9 +1075,18 @@ function createStyles(Colors: ColorTokens, isDark: boolean) {
       backgroundColor: Colors.campusGlass.cardFill,
       borderRadius: 20,
       padding: 18,
-      borderWidth: 1.2,
-      borderColor: Colors.campusGlass.cardBorder,
+      borderWidth: isDark ? 1.2 : 1.5,
+      borderColor: isDark ? Colors.campusGlass.cardBorder : "#CBD5E1",
       marginBottom: 16,
+      ...(!isDark
+        ? {
+            shadowColor: "#1E293B",
+            shadowOffset: { width: 0, height: 4 },
+            shadowOpacity: 0.08,
+            shadowRadius: 10,
+            elevation: 3,
+          }
+        : {}),
     },
     heroHeaderRow: {
       flexDirection: "row",
@@ -1177,22 +1186,34 @@ function createStyles(Colors: ColorTokens, isDark: boolean) {
     },
     channelTabsRow: {
       flexDirection: "row",
-      gap: 8,
+      flexWrap: "wrap",
+      justifyContent: "space-between",
+      rowGap: 10,
       marginBottom: 16,
     },
     channelTabPill: {
-      flex: 1,
-      paddingVertical: 9,
-      borderRadius: 12,
-      backgroundColor: Colors.background.pillInactive,
-      borderWidth: 1,
-      borderColor: Colors.campusGlass.cardBorder,
+      width: "48.5%",
+      paddingVertical: 11,
+      paddingHorizontal: 10,
+      borderRadius: 14,
+      backgroundColor: isDark ? Colors.background.pillInactive : "#FFFFFF",
+      borderWidth: isDark ? 1 : 1.5,
+      borderColor: isDark ? Colors.campusGlass.cardBorder : "#CBD5E1",
       alignItems: "center",
       justifyContent: "center",
+      ...(!isDark
+        ? {
+            shadowColor: "#1E293B",
+            shadowOffset: { width: 0, height: 3 },
+            shadowOpacity: 0.07,
+            shadowRadius: 8,
+            elevation: 2,
+          }
+        : {}),
     },
     channelTabPillActive: {
-      backgroundColor: "#2563EB",
-      borderColor: "#38BDF8",
+      backgroundColor: isDark ? "#2563EB" : "#313491",
+      borderColor: isDark ? "#38BDF8" : "#313491",
     },
     channelTabText: {
       fontFamily: Typography.semiBold,

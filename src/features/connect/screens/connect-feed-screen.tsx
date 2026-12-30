@@ -1,5 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
+import { LinearGradient } from 'expo-linear-gradient';
 import { useRouter } from 'expo-router';
 import { useMemo, useState } from 'react';
 import {
@@ -532,11 +533,25 @@ export function ConnectFeedScreen({
   const listHeader = (
     <>
       {/* Main Title */}
-      <View style={styles.titleSection}>
-        <Text style={styles.mainTitle}>
+      <View style={[styles.titleSection, !isDark && styles.titleSectionLight]}>
+        {!isDark ? (
+          <>
+            <LinearGradient
+              colors={['#2E3390', '#3940AB', '#434BC2']}
+              start={{ x: 0, y: 0 }}
+              end={{ x: 1, y: 1 }}
+              style={StyleSheet.absoluteFill}
+              pointerEvents="none"
+            />
+            <View style={styles.headerGlowOrb} pointerEvents="none" />
+          </>
+        ) : null}
+        <Text style={[styles.mainTitle, !isDark && styles.mainTitleLight]}>
           {campusName} {TAB_LABELS[activeTab]}
         </Text>
-        <Text style={styles.mainSubtitle}>Find your community. Build your future.</Text>
+        <Text style={[styles.mainSubtitle, !isDark && styles.mainSubtitleLight]}>
+          Find your community. Build your future.
+        </Text>
       </View>
 
       {/* Action Row (only the opened section is shown — no cross-category tab switcher) */}
@@ -910,17 +925,45 @@ function createStyles(Colors: ColorTokens, isDark: boolean) {
     titleSection: {
       marginBottom: 16,
     },
+    titleSectionLight: {
+      borderRadius: 22,
+      paddingHorizontal: 18,
+      paddingVertical: 16,
+      marginTop: 4,
+      marginBottom: 16,
+      overflow: 'hidden',
+      shadowColor: '#2E3390',
+      shadowOffset: { width: 0, height: 8 },
+      shadowOpacity: 0.2,
+      shadowRadius: 16,
+      elevation: 5,
+    },
+    headerGlowOrb: {
+      position: 'absolute',
+      right: -28,
+      top: -36,
+      width: 140,
+      height: 140,
+      borderRadius: 70,
+      backgroundColor: 'rgba(255, 255, 255, 0.1)',
+    },
     mainTitle: {
       fontFamily: Typography.bold,
       fontSize: 28,
       fontWeight: '800',
       color: Colors.text.primary,
     },
+    mainTitleLight: {
+      color: '#FFFFFF',
+    },
     mainSubtitle: {
       fontFamily: Typography.regular,
       fontSize: 14.5,
       color: Colors.text.secondary,
       marginTop: 4,
+    },
+    mainSubtitleLight: {
+      color: '#E0E7FF',
     },
     sheet: {
       flex: 1,
@@ -966,10 +1009,19 @@ function createStyles(Colors: ColorTokens, isDark: boolean) {
       marginBottom: 16,
     },
     postEventBtn: {
-      backgroundColor: '#2563EB',
+      backgroundColor: isDark ? '#2563EB' : '#313491',
       paddingHorizontal: 16,
-      paddingVertical: 8,
+      paddingVertical: 9,
       borderRadius: 14,
+      ...(!isDark
+        ? {
+            shadowColor: '#313491',
+            shadowOffset: { width: 0, height: 4 },
+            shadowOpacity: 0.22,
+            shadowRadius: 8,
+            elevation: 3,
+          }
+        : {}),
     },
     postEventText: {
       fontFamily: Typography.bold,
@@ -978,23 +1030,45 @@ function createStyles(Colors: ColorTokens, isDark: boolean) {
       fontWeight: '700',
     },
     refreshBtn: {
-      paddingHorizontal: 12,
-      paddingVertical: 6,
+      paddingHorizontal: 14,
+      paddingVertical: 8,
+      borderRadius: 14,
+      ...(!isDark
+        ? {
+            backgroundColor: '#FFFFFF',
+            borderWidth: 1.5,
+            borderColor: '#CBD5E1',
+            shadowColor: '#1E293B',
+            shadowOffset: { width: 0, height: 2 },
+            shadowOpacity: 0.07,
+            shadowRadius: 6,
+            elevation: 2,
+          }
+        : {}),
     },
     refreshText: {
-      fontFamily: Typography.medium,
+      fontFamily: Typography.semiBold,
       fontSize: 13,
-      color: Colors.accent.sky,
+      color: isDark ? Colors.accent.sky : '#313491',
     },
     clubSearchBar: {
       flexDirection: 'row',
       alignItems: 'center',
       backgroundColor: Colors.campusGlass.cardFill,
       borderRadius: 14,
-      borderWidth: 1,
-      borderColor: Colors.campusGlass.cardBorder,
+      borderWidth: isDark ? 1 : 1.5,
+      borderColor: isDark ? Colors.campusGlass.cardBorder : '#CBD5E1',
       paddingHorizontal: 12,
-      height: 44,
+      height: 46,
+      ...(!isDark
+        ? {
+            shadowColor: '#1E293B',
+            shadowOffset: { width: 0, height: 3 },
+            shadowOpacity: 0.08,
+            shadowRadius: 10,
+            elevation: 3,
+          }
+        : {}),
       marginBottom: 14,
     },
     clubSearchIcon: {
@@ -1026,9 +1100,18 @@ function createStyles(Colors: ColorTokens, isDark: boolean) {
       backgroundColor: Colors.campusGlass.cardFill,
       borderRadius: 18,
       padding: 16,
-      borderWidth: 1,
-      borderColor: Colors.campusGlass.cardBorder,
+      borderWidth: isDark ? 1 : 1.5,
+      borderColor: isDark ? Colors.campusGlass.cardBorder : '#CBD5E1',
       marginBottom: 14,
+      ...(!isDark
+        ? {
+            shadowColor: '#1E293B',
+            shadowOffset: { width: 0, height: 4 },
+            shadowOpacity: 0.09,
+            shadowRadius: 12,
+            elevation: 4,
+          }
+        : {}),
     },
     cardPressed: {
       opacity: 0.85,

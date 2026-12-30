@@ -6,7 +6,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import type { ColorTokens } from '@/constants/colors';
 import { Typography } from '@/constants/fonts';
 import type { AuthedImageSource } from '@/features/auth';
-import { useColors, useThemedStyles } from '@/theme/app-theme';
+import { useAppTheme } from '@/theme/app-theme';
 
 type ProfileHeroProps = {
   topInset: number;
@@ -34,17 +34,28 @@ export function ProfileHero({
   onChangePhoto,
   onEditProfile,
 }: ProfileHeroProps) {
-  const styles = useThemedStyles(createStyles);
-  const colors = useColors();
+  const { scheme, colors } = useAppTheme();
+  const isLight = scheme === 'light';
   const glass = colors.profileGlass;
+  const styles = createStyles(colors, isLight);
 
   return (
     <View style={styles.container}>
-      <LinearGradient colors={glass.heroOverlay} style={StyleSheet.absoluteFill} pointerEvents="none" />
+      {isLight ? (
+        <LinearGradient
+          colors={['#2E3390', '#3940AB', '#434BC2']}
+          start={{ x: 0, y: 0 }}
+          end={{ x: 1, y: 1 }}
+          style={StyleSheet.absoluteFill}
+          pointerEvents="none"
+        />
+      ) : (
+        <LinearGradient colors={glass.heroOverlay} style={StyleSheet.absoluteFill} pointerEvents="none" />
+      )}
 
-      <View style={[styles.topBar, { paddingTop: topInset }]}>
+      <View style={[styles.topBar, { paddingTop: isLight ? 14 : topInset }]}>
         <View style={styles.brandPill}>
-          <Ionicons name="sparkles" size={13} color={glass.textPrimary} />
+          <Ionicons name="sparkles" size={13} color={isLight ? '#FBBF24' : glass.textPrimary} />
           <Text style={styles.brandText} accessibilityRole="header">
             Profile
           </Text>
@@ -56,7 +67,7 @@ export function ProfileHero({
             hitSlop={6}
             onPress={onAppearance}
             style={({ pressed }) => [styles.actionButton, pressed && styles.pressed]}>
-            <Ionicons name="color-palette-outline" size={19} color={glass.textPrimary} />
+            <Ionicons name="color-palette-outline" size={19} color={isLight ? '#FFFFFF' : glass.textPrimary} />
           </Pressable>
         </View>
       </View>
@@ -76,7 +87,7 @@ export function ProfileHero({
               </View>
             )}
             <View style={styles.cameraBadge}>
-              <Ionicons name="camera" size={12} color={glass.onButtonDark} />
+              <Ionicons name="camera" size={12} color={isLight ? '#2E3390' : glass.onButtonDark} />
             </View>
           </Pressable>
         </View>
@@ -91,7 +102,7 @@ export function ProfileHero({
         ) : null}
 
         <View style={styles.handleChip}>
-          <Ionicons name="at" size={12} color={glass.iconHandle} />
+          <Ionicons name="at" size={12} color={isLight ? '#FDE68A' : glass.iconHandle} />
           <Text style={styles.handleText} numberOfLines={1}>
             {handleLabel}
           </Text>
@@ -103,14 +114,16 @@ export function ProfileHero({
             accessibilityLabel="Edit profile"
             onPress={onEditProfile}
             style={({ pressed }) => [styles.editButton, pressed && styles.pressed]}>
-            <LinearGradient
-              colors={glass.buttonGradient}
-              start={{ x: 0, y: 0 }}
-              end={{ x: 1, y: 1 }}
-              style={StyleSheet.absoluteFill}
-              pointerEvents="none"
-            />
-            <Ionicons name="create-outline" size={15} color={glass.onButtonDark} />
+            {!isLight ? (
+              <LinearGradient
+                colors={glass.buttonGradient}
+                start={{ x: 0, y: 0 }}
+                end={{ x: 1, y: 1 }}
+                style={StyleSheet.absoluteFill}
+                pointerEvents="none"
+              />
+            ) : null}
+            <Ionicons name="create-outline" size={15} color={isLight ? '#2E3390' : glass.onButtonDark} />
             <Text style={styles.editText}>Edit profile</Text>
           </Pressable>
           <Pressable
@@ -118,7 +131,7 @@ export function ProfileHero({
             accessibilityLabel="Change photo"
             onPress={onChangePhoto}
             style={({ pressed }) => [styles.photoButton, pressed && styles.pressed]}>
-            <Ionicons name="camera-outline" size={15} color={glass.iconLight} />
+            <Ionicons name="camera-outline" size={15} color={isLight ? '#FFFFFF' : glass.iconLight} />
             <Text style={styles.photoText}>Photo</Text>
           </Pressable>
         </View>
@@ -127,15 +140,27 @@ export function ProfileHero({
   );
 }
 
-function createStyles(colors: ColorTokens) {
+function createStyles(colors: ColorTokens, isLight: boolean) {
   const glass = colors.profileGlass;
   return StyleSheet.create({
     container: {
-      minHeight: 300,
-      width: '100%',
+      width: isLight ? undefined : '100%',
+      marginHorizontal: isLight ? 12 : 0,
+      marginTop: isLight ? 10 : 0,
+      marginBottom: isLight ? 12 : 0,
+      borderRadius: isLight ? 26 : 0,
+      overflow: isLight ? 'hidden' : 'visible',
       position: 'relative',
-      justifyContent: 'space-between',
-      paddingBottom: 18,
+      paddingBottom: isLight ? 22 : 18,
+      ...(isLight
+        ? {
+            shadowColor: '#2E3390',
+            shadowOffset: { width: 0, height: 10 },
+            shadowOpacity: 0.22,
+            shadowRadius: 18,
+            elevation: 6,
+          }
+        : {}),
     },
     pressed: { opacity: 0.75 },
     topBar: {
@@ -143,23 +168,24 @@ function createStyles(colors: ColorTokens) {
       alignItems: 'center',
       justifyContent: 'space-between',
       paddingHorizontal: 18,
+      marginBottom: 8,
       zIndex: 2,
     },
     brandPill: {
       flexDirection: 'row',
       alignItems: 'center',
       gap: 6,
-      backgroundColor: glass.fillDeep,
+      backgroundColor: isLight ? 'rgba(255, 255, 255, 0.16)' : glass.fillDeep,
       borderRadius: 16,
       paddingHorizontal: 12,
       paddingVertical: 6,
       borderWidth: 1,
-      borderColor: glass.border,
+      borderColor: isLight ? 'rgba(255, 255, 255, 0.28)' : glass.border,
     },
     brandText: {
       fontFamily: Typography.semiBold,
       fontSize: 12,
-      color: glass.textPrimary,
+      color: isLight ? '#FFFFFF' : glass.textPrimary,
       letterSpacing: 0.4,
     },
     topActions: {
@@ -171,11 +197,11 @@ function createStyles(colors: ColorTokens) {
       width: 38,
       height: 38,
       borderRadius: 19,
-      backgroundColor: glass.fillDeep,
+      backgroundColor: isLight ? 'rgba(255, 255, 255, 0.16)' : glass.fillDeep,
       alignItems: 'center',
       justifyContent: 'center',
       borderWidth: 1,
-      borderColor: glass.borderSoft,
+      borderColor: isLight ? 'rgba(255, 255, 255, 0.28)' : glass.borderSoft,
     },
     center: {
       alignItems: 'center',
@@ -229,7 +255,7 @@ function createStyles(colors: ColorTokens) {
       width: 28,
       height: 28,
       borderRadius: 14,
-      backgroundColor: glass.buttonDark,
+      backgroundColor: isLight ? '#FBBF24' : glass.buttonDark,
       borderWidth: 2,
       borderColor: glass.borderStrong,
       alignItems: 'center',
@@ -238,7 +264,7 @@ function createStyles(colors: ColorTokens) {
     name: {
       fontFamily: Typography.bold,
       fontSize: 26,
-      color: glass.textPrimary,
+      color: isLight ? '#FFFFFF' : glass.textPrimary,
       textAlign: 'center',
       letterSpacing: -0.3,
       textShadowColor: glass.textShadow,
@@ -248,9 +274,9 @@ function createStyles(colors: ColorTokens) {
     meta: {
       fontFamily: Typography.regular,
       fontSize: 13,
-      color: glass.textSecondary,
+      color: isLight ? '#E0E7FF' : glass.textSecondary,
       textAlign: 'center',
-      marginTop: 8,
+      marginTop: 6,
       lineHeight: 18,
       maxWidth: 320,
     },
@@ -258,19 +284,19 @@ function createStyles(colors: ColorTokens) {
       flexDirection: 'row',
       alignItems: 'center',
       gap: 4,
-      backgroundColor: glass.tintBlueFill,
+      backgroundColor: isLight ? 'rgba(255, 255, 255, 0.16)' : glass.tintBlueFill,
       borderRadius: 14,
       paddingHorizontal: 12,
       paddingVertical: 5,
       marginTop: 10,
       borderWidth: 1,
-      borderColor: glass.tintBlueBorder,
+      borderColor: isLight ? 'rgba(255, 255, 255, 0.28)' : glass.tintBlueBorder,
       maxWidth: '92%',
     },
     handleText: {
       fontFamily: Typography.medium,
       fontSize: 12,
-      color: glass.textPrimary,
+      color: isLight ? '#FFFFFF' : glass.textPrimary,
       textAlign: 'center',
       flexShrink: 1,
     },
@@ -285,34 +311,34 @@ function createStyles(colors: ColorTokens) {
       alignItems: 'center',
       gap: 6,
       borderWidth: 1.5,
-      borderColor: glass.borderButton,
+      borderColor: isLight ? '#FFFFFF' : glass.borderButton,
       borderRadius: 22,
       paddingHorizontal: 18,
       paddingVertical: 10,
-      backgroundColor: glass.buttonDark,
+      backgroundColor: isLight ? '#FFFFFF' : glass.buttonDark,
       overflow: 'hidden',
       boxShadow: glass.shadowAvatar,
     },
     editText: {
       fontFamily: Typography.semiBold,
       fontSize: 14,
-      color: glass.onButtonDark,
+      color: isLight ? '#2E3390' : glass.onButtonDark,
     },
     photoButton: {
       flexDirection: 'row',
       alignItems: 'center',
       gap: 6,
       borderWidth: 1,
-      borderColor: glass.borderButton,
+      borderColor: isLight ? 'rgba(255, 255, 255, 0.35)' : glass.borderButton,
       borderRadius: 22,
       paddingHorizontal: 16,
       paddingVertical: 10,
-      backgroundColor: glass.buttonOutlineFill,
+      backgroundColor: isLight ? 'rgba(255, 255, 255, 0.16)' : glass.buttonOutlineFill,
     },
     photoText: {
       fontFamily: Typography.semiBold,
       fontSize: 14,
-      color: glass.iconLight,
+      color: isLight ? '#FFFFFF' : glass.iconLight,
     },
   });
 }

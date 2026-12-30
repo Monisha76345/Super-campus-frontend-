@@ -72,12 +72,17 @@ function createStyles(colors: ColorTokens) {
   return StyleSheet.create({
     card: {
       backgroundColor: glass.cardFill,
-      borderRadius: 18,
-      borderWidth: 1,
+      borderRadius: 20,
+      borderWidth: 1.5,
       borderColor: glass.borderCard,
-      marginBottom: 10,
-      padding: 14,
+      marginBottom: 12,
+      padding: 15,
       overflow: 'hidden',
+      shadowColor: '#1E293B',
+      shadowOffset: { width: 0, height: 5 },
+      shadowOpacity: 0.1,
+      shadowRadius: 12,
+      elevation: 4,
     },
     pressed: { opacity: 0.75 },
     cardHead: {

@@ -3,7 +3,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useCallback, useMemo, useState } from 'react';
-import { ActivityIndicator, FlatList, Pressable, RefreshControl, StyleSheet, Text, View } from 'react-native';
+import { FlatList, Pressable, RefreshControl, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { notifyVideoFeedScrolled, pauseAllVideos, useAppAlert } from '@/components/ui';
@@ -16,6 +16,7 @@ import { CommentsModal } from '@/features/community/components/comments-modal';
 import { DiscoverImageViewer } from '@/features/community/components/discover-image-viewer';
 import { FeedFilterTabs } from '@/features/community/components/feed-filter-tabs';
 import { FeedHeader } from '@/features/community/components/feed-header';
+import { FeedSkeleton } from '@/features/community/components/feed-skeleton';
 import { PostCard } from '@/features/community/components/post-card';
 import { PostComposer } from '@/features/community/components/post-composer';
 import { SharePostModal } from '@/features/community/components/share-post-modal';
@@ -398,9 +399,7 @@ export function DiscoverFeedScreen() {
           }
           ListEmptyComponent={
             feed.isLoading ? (
-              <View style={styles.centerBox}>
-                <ActivityIndicator size="large" color={glass.accent} />
-              </View>
+              <FeedSkeleton />
             ) : (
               <View style={styles.emptyFeedBox}>
                 <View style={styles.emptyIconTile}>

@@ -4,7 +4,6 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { useRouter } from 'expo-router';
 import { useMemo, useState } from 'react';
 import {
-    ActivityIndicator,
     Platform,
     Pressable,
     RefreshControl,
@@ -14,6 +13,7 @@ import {
     View
 } from 'react-native';
 
+import { SkeletonBox, SkeletonProvider } from '@/components/ui';
 import type { ColorTokens } from '@/constants/colors';
 import { Typography } from '@/constants/fonts';
 import { useAuthSession } from '@/features/auth';
@@ -345,9 +345,12 @@ export function SportsScreen() {
         </View>
 
         {bookingsResource.isLoading ? (
-          <View style={styles.infoCard}>
-            <ActivityIndicator color="#7138E8" />
-          </View>
+          <SkeletonProvider>
+            <View style={[styles.infoCard, { gap: 8, alignItems: 'flex-start' }]}>
+              <SkeletonBox width="45%" height={14} borderRadius={6} />
+              <SkeletonBox width="72%" height={12} borderRadius={5} />
+            </View>
+          </SkeletonProvider>
         ) : bookingsResource.error && myBookings.length === 0 ? (
           <Pressable onPress={() => void reloadAll()} style={styles.infoCard} accessibilityRole="button">
             <Text style={styles.infoCardTitle}>{bookingsResource.error}</Text>

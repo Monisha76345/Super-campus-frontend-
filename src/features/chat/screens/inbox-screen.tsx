@@ -24,6 +24,7 @@ import { Typography } from '@/constants/fonts';
 import { FloatingTabBar } from '@/constants/theme';
 import { useAuthedImageSource, useSessionAuth } from '@/features/auth';
 import { CreateGroupModal } from '@/features/chat/components/create-group-modal';
+import { InboxSkeleton } from '@/features/chat/components/inbox-skeleton';
 import { INBOX_GLASS } from '@/features/chat/constants/inbox-glass.constants';
 import { useChatActions } from '@/features/chat/hooks/use-chat-actions';
 import { useChatThreads } from '@/features/chat/hooks/use-chat-threads';
@@ -427,9 +428,7 @@ export function InboxScreen() {
       </View>
     )
   ) : loading ? (
-    <View style={styles.centerBox}>
-      <ActivityIndicator size="large" color={glass.accent} />
-    </View>
+    <InboxSkeleton />
   ) : undefined;
 
   const listRefreshControl = (

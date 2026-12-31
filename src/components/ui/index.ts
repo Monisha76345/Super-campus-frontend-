@@ -17,4 +17,4 @@ export * from '@/components/ui/glass-select-dropdown';
 export * from '@/components/ui/glass-backdrop';
 export * from '@/components/ui/glass-sheet';
 export * from '@/components/ui/glow-background';
-export * from '@/components/ui/report-content-modal';
+export * from '@/components/ui/skeleton';

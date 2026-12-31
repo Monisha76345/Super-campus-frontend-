@@ -2,10 +2,11 @@ import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import { ActivityIndicator, Pressable, RefreshControl, StyleSheet, Text, View } from 'react-native';
 
-import { Button, LogoLoader, Note, useAppAlert } from '@/components/ui';
+import { Button, Note, SkeletonGate, useAppAlert } from '@/components/ui';
 import { ColorTokens } from '@/constants/colors';
 import { Typography } from '@/constants/fonts';
 import { NotificationRow } from '@/features/notifications/components/notification-row';
+import { NotificationsSkeleton } from '@/features/notifications/components/notifications-skeleton';
 import { useMarkNotificationsRead } from '@/features/notifications/hooks/use-mark-notifications-read';
 import { useNotifications } from '@/features/notifications/hooks/use-notifications';
 import type { AppNotificationItem } from '@/features/notifications/types/notification.types';
@@ -53,9 +54,9 @@ export function NotificationsScreen() {
       <Note>Messages, outpass, sports, projects, marketplace, and connection updates land here.</Note>
 
       {isLoading ? (
-        <View style={styles.centered}>
-          <LogoLoader text="Loading notifications" />
-        </View>
+        <SkeletonGate isLoading skeleton={<NotificationsSkeleton />} immediate>
+          {null}
+        </SkeletonGate>
       ) : error ? (
         <View style={styles.emptyCard}>
           <Text style={styles.emptyTitle}>{error}</Text>

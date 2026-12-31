@@ -10,6 +10,8 @@ import {
   foodOrderSchema,
   type FoodProductList,
   foodProductListSchema,
+  type FoodRazorpayCheckoutSession,
+  foodRazorpayCheckoutSessionSchema,
   type FoodRazorpayParams,
   foodRazorpayParamsSchema,
   type FoodStatus,
@@ -55,6 +57,11 @@ export const storeApi = {
 
   async getRazorpayParams(orderId: string): Promise<FoodRazorpayParams> {
     return foodRazorpayParamsSchema.parse(await apiRequest<unknown>(orderPath(orderId, '/razorpay')));
+  },
+
+  async createRazorpayCheckoutSession(orderId: string): Promise<FoodRazorpayCheckoutSession> {
+    const data = await apiRequest<unknown>(orderPath(orderId, '/razorpay/session'), { method: 'POST' });
+    return foodRazorpayCheckoutSessionSchema.parse(data);
   },
 
   async claimCodPayment(orderId: string): Promise<FoodOrder> {

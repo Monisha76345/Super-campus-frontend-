@@ -19,6 +19,7 @@ import { GlassSelectDropdown, useAppAlert } from '@/components/ui';
 import { type ColorTokens, withAlpha } from '@/constants/colors';
 import { Typography } from '@/constants/fonts';
 import { ClubProfileModal } from '@/features/connect/components/club-profile-modal';
+import { ConnectDirectorySkeleton } from '@/features/connect/components/connect-skeleton';
 import { MemberCard } from '@/features/connect/components/member-card';
 import {
   ALL_BATCHES,
@@ -485,9 +486,7 @@ export function ConnectHomeScreen({
     <Ionicons name="people-outline" size={44} color={Colors.text.tertiary} style={styles.emptyIcon} />
   );
   const listEmpty = directory.isLoading ? (
-    <View style={styles.centerBox}>
-      <ActivityIndicator size="small" color={Colors.primary.main} />
-    </View>
+    <ConnectDirectorySkeleton />
   ) : directory.error ? (
     <View style={styles.emptyBox}>
       {emptyIcon}

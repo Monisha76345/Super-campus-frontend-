@@ -15,7 +15,7 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { useAppAlert } from '@/components/ui';
+import { SkeletonBox, SkeletonProvider, useAppAlert } from '@/components/ui';
 import type { ColorTokens } from '@/constants/colors';
 import { Typography } from '@/constants/fonts';
 import { AppStickyHeader } from '@/layouts';
@@ -519,7 +519,9 @@ export function OutpassScreen() {
                   </View>
                 </View>
                 {parentPhoneLoading ? (
-                  <ActivityIndicator size="small" color="#F59E0B" style={{ alignSelf: 'flex-start', marginVertical: 6 }} />
+                  <SkeletonProvider>
+                    <SkeletonBox width={140} height={18} borderRadius={6} style={{ marginVertical: 6 }} />
+                  </SkeletonProvider>
                 ) : (
                   <Text style={[styles.lockedParentValue, !parentPhone && styles.lockedParentValueMissing]}>
                     {parentPhone || 'Not registered'}
@@ -587,7 +589,22 @@ export function OutpassScreen() {
             {isAdmin ? `Student requests (${adminFilter.toLowerCase()})` : 'Your requests'}
           </Text>
 
-          {requestsResource.error && !refreshing ? (
+          {requestsResource.isLoading && requests.length === 0 ? (
+            <SkeletonProvider>
+              <View style={{ gap: 12 }}>
+                {[0, 1, 2].map((index) => (
+                  <View key={index} style={[styles.requestCard, { gap: 10 }]}>
+                    <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+                      <SkeletonBox width="52%" height={16} borderRadius={6} />
+                      <SkeletonBox width={74} height={22} borderRadius={11} />
+                    </View>
+                    <SkeletonBox width="78%" height={13} borderRadius={5} />
+                    <SkeletonBox width="44%" height={12} borderRadius={5} />
+                  </View>
+                ))}
+              </View>
+            </SkeletonProvider>
+          ) : requestsResource.error && !refreshing ? (
             <View style={styles.emptyCard}>
               <Ionicons name="alert-circle-outline" size={32} color={Colors.status.error} />
               <Text style={styles.emptyCardTitle}>Could not load requests</Text>

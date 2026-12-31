@@ -52,7 +52,9 @@ export function CampusStoreShop({ refreshing, onRefreshDone }: CampusStoreShopPr
     checkout.loadCatalog.isPending ||
     checkout.priceCart.isPending ||
     checkout.placeOrder.isPending ||
-    checkout.refreshOrder.isPending;
+    checkout.openPayment.isPending ||
+    checkout.refreshOrder.isPending ||
+    checkout.cancelCheckout.isPending;
 
   const [step, setStep] = useState<Step>('stores');
   const [actionError, setError] = useState<string | null>(null);
@@ -175,6 +177,16 @@ export function CampusStoreShop({ refreshing, onRefreshDone }: CampusStoreShopPr
 
   const shortOrderNumber = (order: FoodOrder) => order.order_short_number || order.order_id.slice(0, ORDER_ID_PREVIEW_LENGTH);
 
+  const finishPaidOrder = (order: FoodOrder) => {
+    showAlert('Payment confirmed', `Order ${shortOrderNumber(order)} is paid. Collect at campus pickup.`, 'success');
+    setPendingOrder(null);
+    setRazorpayParams(null);
+    setPollHint(null);
+    setStep('stores');
+    setSelected(null);
+    void reloadStores();
+  };
+
   const placeOrder = async (paymentType: FoodPaymentType) => {
     if (!selected || cart.length === 0) return;
     setError(null);
@@ -198,9 +210,33 @@ export function CampusStoreShop({ refreshing, onRefreshDone }: CampusStoreShopPr
       setPendingOrder(placed.order);
       setRazorpayParams(placed.razorpayParams);
       setStep('pay');
-      setPollHint(
-        'Complete payment in Razorpay Checkout (native SDK / payment link). Then tap Refresh payment status. Paid only when ChangePay reports SUCCESS.',
-      );
+      setPollHint('Opening Razorpay… After payment, status updates when ChangePay confirms SUCCESS.');
+
+      let outcome: { status: string; error?: string } | null = null;
+      try {
+        outcome = await checkout.openPayment.mutate(placed.order.order_id);
+      } catch (checkoutErr) {
+        setPollHint(
+          errorMessage(checkoutErr, 'Could not open Razorpay. Tap Pay with Razorpay below, then refresh status.'),
+        );
+      }
+
+      const latest = await checkout.refreshOrder.mutate(placed.order.order_id);
+      setPendingOrder(latest);
+      const status = (latest.payment_info?.status || '').toUpperCase();
+      if (status === 'SUCCESS') {
+        finishPaidOrder(latest);
+      } else if (outcome?.status === 'failed') {
+        setPollHint(
+          outcome.error
+            ? `Payment failed: ${outcome.error}. Tap Pay with Razorpay to retry or cancel checkout.`
+            : 'Payment failed. Tap Pay with Razorpay to retry or cancel checkout.',
+        );
+      } else if (outcome?.status === 'dismissed') {
+        setPollHint('Checkout was closed before completion. Tap Pay with Razorpay to retry or cancel checkout.');
+      } else {
+        setPollHint(`Payment status: ${status || 'INITIATED'}. If you finished in Razorpay, tap Refresh payment status.`);
+      }
     } catch (err) {
       setError(errorMessage(err, 'Could not place order.'));
     }
@@ -214,17 +250,53 @@ export function CampusStoreShop({ refreshing, onRefreshDone }: CampusStoreShopPr
       setPendingOrder(latest);
       const status = (latest.payment_info?.status || '').toUpperCase();
       if (status === 'SUCCESS') {
-        showAlert('Payment confirmed', `Order ${shortOrderNumber(latest)} is paid. Collect at campus pickup.`, 'success');
-        setPendingOrder(null);
-        setRazorpayParams(null);
-        setStep('stores');
-        setSelected(null);
-        void reloadStores();
+        finishPaidOrder(latest);
       } else {
         setPollHint(`Payment status: ${status || 'PENDING'}. Refresh again after paying.`);
       }
     } catch (err) {
       setError(errorMessage(err, 'Could not refresh payment status.'));
+    }
+  };
+
+  const resumeRazorpay = async () => {
+    if (!pendingOrder?.order_id) return;
+    setError(null);
+    try {
+      const outcome = await checkout.openPayment.mutate(pendingOrder.order_id);
+      const latest = await checkout.refreshOrder.mutate(pendingOrder.order_id);
+      setPendingOrder(latest);
+      const status = (latest.payment_info?.status || '').toUpperCase();
+      if (status === 'SUCCESS') {
+        finishPaidOrder(latest);
+      } else if (outcome.status === 'failed') {
+        setPollHint(
+          outcome.error
+            ? `Payment failed: ${outcome.error}. Retry or cancel checkout.`
+            : 'Payment failed. Retry or cancel checkout.',
+        );
+      } else if (outcome.status === 'dismissed') {
+        setPollHint('Checkout was closed before completion. Retry or cancel checkout.');
+      } else {
+        setPollHint(`Payment status: ${status || 'PENDING'}. Refresh again after paying.`);
+      }
+    } catch (err) {
+      setError(errorMessage(err, 'Could not open Razorpay checkout.'));
+    }
+  };
+
+  const cancelPendingCheckout = async () => {
+    if (!pendingOrder?.order_id) return;
+    setError(null);
+    try {
+      await checkout.cancelCheckout.mutate(pendingOrder.order_id);
+      setPendingOrder(null);
+      setRazorpayParams(null);
+      setPollHint(null);
+      setStep(selected ? 'menu' : 'stores');
+      void reloadStores();
+    } catch (err) {
+      setError(errorMessage(err, 'Could not cancel checkout.'));
     }
   };
 
@@ -425,17 +497,25 @@ export function CampusStoreShop({ refreshing, onRefreshDone }: CampusStoreShopPr
             {razorpayParams ? (
               <Text style={styles.hintText}>
                 Gateway order: {String(razorpayParams.order_id || '—')}
-                {'\n'}Key: {String(razorpayParams.key || '—')}
-                {'\n'}
-                Use Razorpay Checkout SDK with these params (Expo Go needs a custom build for native
-                SDK). After paying, refresh status below.
               </Text>
             ) : null}
             <Pressable
               style={[styles.payBtn, styles.payBtnOnline, busy && { opacity: 0.6 }]}
               disabled={busy}
+              onPress={() => void resumeRazorpay()}>
+              <Text style={styles.payBtnText}>{busy ? 'Opening…' : 'Pay with Razorpay'}</Text>
+            </Pressable>
+            <Pressable
+              style={[styles.payBtn, styles.payBtnCod, busy && { opacity: 0.6 }]}
+              disabled={busy}
               onPress={() => void refreshPaymentStatus()}>
               <Text style={styles.payBtnText}>Refresh payment status</Text>
+            </Pressable>
+            <Pressable
+              style={[styles.payBtn, styles.payBtnCod, busy && { opacity: 0.6 }]}
+              disabled={busy}
+              onPress={() => void cancelPendingCheckout()}>
+              <Text style={styles.payBtnText}>Cancel checkout</Text>
             </Pressable>
           </View>
         ) : null}

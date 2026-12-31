@@ -18,6 +18,7 @@ import {
 
 import { GlassSheet, useAppAlert } from '@/components/ui';
 import { ModerationMenuModal } from '@/components/ui/moderation-menu-modal';
+import { ConnectFeedSkeleton } from '@/features/connect/components/connect-skeleton';
 import type { ColorTokens } from '@/constants/colors';
 import { GlassSheetLayout } from '@/constants/theme';
 import { Typography } from '@/constants/fonts';
@@ -744,9 +745,7 @@ export function ConnectFeedScreen({
           }
           ListEmptyComponent={
             loading ? (
-              <View style={styles.centerBox}>
-                <ActivityIndicator size="large" color={Colors.primary.main} />
-              </View>
+              <ConnectFeedSkeleton />
             ) : (
               <View style={styles.emptyContainer}>
                 <Text style={styles.emptyText}>

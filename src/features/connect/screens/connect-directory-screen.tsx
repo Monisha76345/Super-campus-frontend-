@@ -1,7 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useMemo, useState } from 'react';
 import {
-  ActivityIndicator,
   FlatList,
   Pressable,
   RefreshControl,
@@ -14,6 +13,7 @@ import {
 
 import type { ColorTokens } from '@/constants/colors';
 import { Typography } from '@/constants/fonts';
+import { ConnectDirectorySkeleton } from '@/features/connect/components/connect-skeleton';
 import { MemberCard } from '@/features/connect/components/member-card';
 import { ALL_BATCHES, DIRECTORY_BATCHES, DIRECTORY_ROLES } from '@/features/connect/constants/connect.constants';
 import { useConnectDirectory } from '@/features/connect/hooks/use-connect-directory';
@@ -179,11 +179,7 @@ export function ConnectDirectoryScreen({ onViewMemberProfile }: ConnectDirectory
               </Text>
             </View>
 
-            {loading && (
-              <View style={styles.centerBox}>
-                <ActivityIndicator size="small" color={Colors.primary.main} />
-              </View>
-            )}
+            {loading && <ConnectDirectorySkeleton />}
           </>
         }
         ListEmptyComponent={

@@ -1,10 +1,18 @@
+import * as WebBrowser from 'expo-web-browser';
+
 import {
+  FOOD_PAYMENT_RETURN_URL,
+  foodApi,
   type FoodCartPayload,
   type FoodOrder,
   type FoodPaymentType,
   type FoodRazorpayParams,
   newCheckoutId,
 } from '@/features/food';
+import {
+  parseRazorpayReturnResult,
+  type RazorpayCheckoutOutcome,
+} from '@/features/food/hooks/use-food-checkout';
 import { storeApi } from '@/features/marketplace/api/store-api';
 import { useMutation } from '@/hooks/use-mutation';
 
@@ -28,12 +36,23 @@ async function placeStoreOrder(paymentType: FoodPaymentType, cart: FoodCartPaylo
   return { order, razorpayParams };
 }
 
-/** Catalog browsing → ChangePay cart pricing → order placement → payment status refresh. */
+async function openStoreRazorpayCheckout(orderId: string): Promise<RazorpayCheckoutOutcome> {
+  const session = await storeApi.createRazorpayCheckoutSession(orderId);
+  const result = await WebBrowser.openAuthSessionAsync(
+    foodApi.razorpayCheckoutUrl(session.ticket),
+    FOOD_PAYMENT_RETURN_URL,
+  );
+  return parseRazorpayReturnResult(result);
+}
+
+/** Catalog browsing → ChangePay cart pricing → order placement → Razorpay checkout → status refresh. */
 export function useStoreCheckout() {
   return {
     loadCatalog: useMutation(storeApi.listProducts, 'Could not load catalog.'),
     priceCart: useMutation(storeApi.updateCart, 'Could not price cart.'),
     placeOrder: useMutation(placeStoreOrder, 'Could not place order.'),
+    openPayment: useMutation(openStoreRazorpayCheckout, 'Could not open Razorpay checkout.'),
     refreshOrder: useMutation(storeApi.getOrder, 'Could not refresh payment status.'),
+    cancelCheckout: useMutation(storeApi.cancelCheckout, 'Could not cancel checkout.'),
   };
 }

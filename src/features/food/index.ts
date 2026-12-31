@@ -1,4 +1,6 @@
 export { FoodScreen } from '@/features/food/screens/food-screen';
+export { foodApi } from '@/features/food/api/food-api';
+export { FOOD_PAYMENT_RETURN_URL } from '@/features/food/constants/food.constants';
 export { useFoodCatalog } from '@/features/food/hooks/use-food-catalog';
 export {
   foodBusinessListSchema,
@@ -6,6 +8,7 @@ export {
   foodOrderListSchema,
   foodOrderSchema,
   foodProductListSchema,
+  foodRazorpayCheckoutSessionSchema,
   foodRazorpayParamsSchema,
   foodStatusSchema,
 } from '@/features/food/schemas/food.schema';

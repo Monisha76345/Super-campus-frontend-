@@ -24,7 +24,7 @@ import Animated, {
 } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { ReportContentModal } from '@/components/ui';
+import { ReportContentModal } from '@/components/ui/report-content-modal';
 import type { ColorTokens } from '@/constants/colors';
 import { Typography } from '@/constants/fonts';
 import { moderationApi } from '@/features/admin';

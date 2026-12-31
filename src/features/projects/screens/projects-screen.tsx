@@ -2,7 +2,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useMemo, useState } from 'react';
 import { FlatList, Modal, Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 
-import { LogoLoader, useAppAlert } from '@/components/ui';
+import { useAppAlert } from '@/components/ui';
 import type { ColorTokens } from '@/constants/colors';
 import { Typography } from '@/constants/fonts';
 import { AppStickyHeader } from '@/layouts';
@@ -10,6 +10,7 @@ import { useAuthSession } from '@/features/auth';
 import { CreateProjectWizard } from '@/features/projects/components/create-project-wizard';
 import { ProjectCard } from '@/features/projects/components/project-card';
 import { ProjectDetailModal } from '@/features/projects/components/project-detail-modal';
+import { ProjectsSkeleton } from '@/features/projects/components/projects-skeleton';
 import {
   type CategoryFilter,
   ProjectFiltersSheet,
@@ -261,7 +262,7 @@ export function ProjectsScreen() {
   );
 
   const listEmpty = projectsResource.isLoading ? (
-    <LogoLoader size={48} text="Loading campus projects..." style={styles.loader} />
+    <ProjectsSkeleton />
   ) : projectsResource.error ? (
     <View style={styles.emptyState}>
       <Ionicons name="cloud-offline-outline" size={48} color={Colors.text.tertiary} />

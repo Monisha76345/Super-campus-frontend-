@@ -1,9 +1,9 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import { useEffect, useEffectEvent, useState } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 
-import { useAppAlert } from '@/components/ui';
+import { SkeletonBox, SkeletonProvider, useAppAlert } from '@/components/ui';
 import type { ColorTokens } from '@/constants/colors';
 import { Typography } from '@/constants/fonts';
 import { HOME_GLASS } from '@/features/home/constants/home-glass.constants';
@@ -36,7 +36,6 @@ function pickUpcomingBooking(bookings: SportsBooking[]): SportsBooking | null {
 export function StatusCardsGrid({ refreshTrigger }: StatusCardsGridProps) {
   const styles = useThemedStyles(createStyles);
   const colors = useColors();
-  const glass = colors.campusGlass;
   const router = useRouter();
   const { showAlert } = useAppAlert();
 
@@ -154,10 +153,13 @@ export function StatusCardsGrid({ refreshTrigger }: StatusCardsGridProps) {
         <Text style={styles.widgetTitle}>Upcoming booking</Text>
 
         {loading && !upcomingBooking ? (
-          <View style={styles.loadingRow}>
-            <ActivityIndicator size="small" color={glass.accent} />
-            <Text style={styles.mutedText}>Checking court pass...</Text>
-          </View>
+          <SkeletonProvider>
+            <View style={{ gap: 6, marginTop: 4 }}>
+              <SkeletonBox width="62%" height={12} borderRadius={5} />
+              <SkeletonBox width="85%" height={14} borderRadius={6} />
+              <SkeletonBox width="50%" height={11} borderRadius={5} />
+            </View>
+          </SkeletonProvider>
         ) : upcomingBooking ? (
           <View>
             <View style={styles.statusRow}>

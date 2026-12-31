@@ -2,7 +2,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
 import * as WebBrowser from 'expo-web-browser';
 import { useMemo, useState } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import { Banner, CampusCard, Note, useAppAlert } from '@/components/ui';
 import type { ColorTokens } from '@/constants/colors';
@@ -12,6 +12,7 @@ import { errorMessage } from '@/lib/api/error-message';
 import { firstIssueMessage } from '@/lib/validation/field-errors';
 import { useColors } from '@/theme/app-theme';
 import { FoodOrderDetails } from '@/features/food/components/food-order-details';
+import { FoodSkeleton } from '@/features/food/components/food-skeleton';
 import { CAMPUS_ADDRESS_DEFAULTS } from '@/features/food/constants/food.constants';
 import { useFoodAddresses } from '@/features/food/hooks/use-food-addresses';
 import { useFoodCatalog } from '@/features/food/hooks/use-food-catalog';
@@ -288,8 +289,9 @@ export function FoodScreen() {
       setStep('pay');
       setPollHint('Opening Razorpay… After payment, status updates when ChangePay confirms SUCCESS.');
 
+      let checkoutOutcome: { status: string; error?: string } | null = null;
       try {
-        await checkout.openPayment.mutate(order.order_id);
+        checkoutOutcome = await checkout.openPayment.mutate(order.order_id);
       } catch (checkoutErr) {
         setPollHint(
           errorMessage(checkoutErr, 'Could not open Razorpay. Use Pay with Razorpay below, then refresh status.'),
@@ -301,6 +303,14 @@ export function FoodScreen() {
       setPendingOrder(latest);
       if (isPaid(latest)) {
         finishPaidOrder(latest);
+      } else if (checkoutOutcome?.status === 'failed') {
+        setPollHint(
+          checkoutOutcome.error
+            ? `Payment failed: ${checkoutOutcome.error}. Tap Pay with Razorpay to retry or cancel checkout.`
+            : 'Payment failed. Tap Pay with Razorpay to retry or cancel checkout.',
+        );
+      } else if (checkoutOutcome?.status === 'dismissed') {
+        setPollHint('Checkout was closed before completion. Tap Pay with Razorpay to retry or cancel checkout.');
       } else {
         const status = (latest.payment_info?.status || '').toUpperCase();
         setPollHint(
@@ -339,10 +349,43 @@ export function FoodScreen() {
     setBusy(true);
     setError(null);
     try {
-      await checkout.openPayment.mutate(pendingOrder.order_id);
-      await refreshPaymentStatus();
+      const outcome = await checkout.openPayment.mutate(pendingOrder.order_id);
+      const latest = await checkout.refreshOrder.mutate(pendingOrder.order_id);
+      setPendingOrder(latest);
+      if (isPaid(latest)) {
+        finishPaidOrder(latest);
+      } else if (outcome.status === 'failed') {
+        setPollHint(
+          outcome.error
+            ? `Payment failed: ${outcome.error}. Retry or cancel checkout.`
+            : 'Payment failed. Retry or cancel checkout.',
+        );
+      } else if (outcome.status === 'dismissed') {
+        setPollHint('Checkout was closed before completion. Retry or cancel checkout.');
+      } else {
+        const status = (latest.payment_info?.status || '').toUpperCase();
+        setPollHint(`Payment status: ${status || 'PENDING'}. Refresh again after paying.`);
+      }
     } catch (err) {
       setError(errorMessage(err, 'Could not open Razorpay checkout.'));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const cancelPendingCheckout = async () => {
+    if (!pendingOrder?.order_id) return;
+    setBusy(true);
+    setError(null);
+    try {
+      await checkout.cancelCheckout.mutate(pendingOrder.order_id);
+      setPendingOrder(null);
+      setPollHint(null);
+      setStep(selected ? 'menu' : 'stores');
+      void loadStores();
+    } catch (err) {
+      setError(errorMessage(err, 'Could not cancel checkout.'));
+    } finally {
       setBusy(false);
     }
   };
@@ -383,7 +426,7 @@ export function FoodScreen() {
       />
 
       {loading ? (
-        <ActivityIndicator color={Colors.primary.main} style={{ marginVertical: 24 }} />
+        <FoodSkeleton />
       ) : null}
 
       {error ? <Note>{error}</Note> : null}
@@ -791,6 +834,13 @@ export function FoodScreen() {
               <Text style={styles.secondaryBtnText}>
                 {busy ? 'Checking…' : 'Refresh payment status'}
               </Text>
+            </Pressable>
+            <Pressable
+              accessibilityRole="button"
+              disabled={busy}
+              onPress={() => void cancelPendingCheckout()}
+              style={({ pressed }) => [styles.secondaryBtn, pressed && styles.pressed]}>
+              <Text style={styles.secondaryBtnText}>Cancel checkout</Text>
             </Pressable>
           </View>
         </>

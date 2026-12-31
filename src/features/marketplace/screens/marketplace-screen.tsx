@@ -23,6 +23,7 @@ import { useColors } from '@/theme/app-theme';
 import { CreateListingModal } from '@/features/marketplace/components/create-listing-modal';
 import { MarketplaceDetailModal } from '@/features/marketplace/components/marketplace-detail-modal';
 import { MarketplaceItemCard } from '@/features/marketplace/components/marketplace-item-card';
+import { MarketplaceSkeleton } from '@/features/marketplace/components/marketplace-skeleton';
 import { BUY_SELL_FILTER_CATEGORIES } from '@/features/marketplace/constants/marketplace.constants';
 import { useMarketplaceActions } from '@/features/marketplace/hooks/use-marketplace-actions';
 import {
@@ -484,12 +485,7 @@ export function MarketplaceScreen() {
   );
 
   const listEmpty = loading && !refreshing ? (
-    <View style={styles.loaderCenter}>
-      <LogoLoader
-        size={44}
-        text={activeSection === 'campus_store' ? 'Loading store products...' : 'Loading items...'}
-      />
-    </View>
+    <MarketplaceSkeleton />
   ) : sectionResource.error ? (
     <View style={styles.emptyState}>
       <Text style={styles.emptyTitle}>{sectionResource.error}</Text>

@@ -3,7 +3,6 @@ import {
   Animated,
   Easing,
   Image,
-  Modal,
   StyleProp,
   StyleSheet,
   Text,
@@ -130,11 +129,9 @@ export function LogoLoader({
 
   if (overlay) {
     return (
-      <Modal transparent animationType="fade" visible statusBarTranslucent>
-        <View style={styles.overlayBackdrop}>
-          {content}
-        </View>
-      </Modal>
+      <View style={[StyleSheet.absoluteFill, styles.overlayBackdrop]}>
+        {content}
+      </View>
     );
   }
 
@@ -159,9 +156,8 @@ const styles = StyleSheet.create({
     letterSpacing: 0.3,
   },
   overlayBackdrop: {
-    flex: 1,
-    width: '100%',
-    height: '100%',
+    zIndex: 9998,
+    elevation: 50,
     backgroundColor: 'rgba(8, 11, 17, 0.85)',
     justifyContent: 'center',
     alignItems: 'center',

@@ -23,6 +23,7 @@ import { ProfileIdentityCard } from '@/features/profile/components/profile-ident
 import { ProfileMenuRow } from '@/features/profile/components/profile-menu-row';
 import { ProfilePhotoHint } from '@/features/profile/components/profile-photo-hint';
 import { ProfilePhotoModal } from '@/features/profile/components/profile-photo-modal';
+import { ProfileDetailsSkeleton } from '@/features/profile/components/profile-skeleton';
 import { ProfileSectionCard } from '@/features/profile/components/profile-section-card';
 import { ProfileSkillsCard } from '@/features/profile/components/profile-skills-card';
 import { ProfileThemeModal } from '@/features/profile/components/profile-theme-modal';
@@ -397,7 +398,7 @@ export function ProfileScreen() {
               ) : null}
             </View>
           ) : null}
-          {loading ? <ActivityIndicator color={colors.primary.light} style={styles.loader} /> : null}
+          {loading ? <ProfileDetailsSkeleton /> : null}
 
           {profile && !profile.photoKey ? <ProfilePhotoHint onPress={() => setSheet('photo')} /> : null}
 

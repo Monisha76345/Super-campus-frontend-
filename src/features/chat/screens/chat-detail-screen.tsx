@@ -20,12 +20,14 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { GlowBackground, PostVideoPlayer, ReportContentModal, useAppAlert } from '@/components/ui';
+import { GlowBackground, PostVideoPlayer, useAppAlert } from '@/components/ui';
+import { ReportContentModal } from '@/components/ui/report-content-modal';
 import { AppStickyHeader } from '@/layouts';
 import type { ColorTokens } from '@/constants/colors';
 import { Typography } from '@/constants/fonts';
 import { useAuthSession, useAuthedImageSource } from '@/features/auth';
 import { ChatContactInfoModal } from '@/features/chat/components/chat-contact-info-modal';
+import { ChatDetailSkeleton } from '@/features/chat/components/chat-detail-skeleton';
 import { MessageBubbleCaption } from '@/features/chat/components/message-bubble-caption';
 import { MovingGlassBorder } from '@/features/chat/components/moving-glass-border';
 import {
@@ -507,9 +509,7 @@ export function ChatDetailScreen({
 
       <View style={styles.messagesPane}>
         {loading ? (
-          <View style={styles.centerBox}>
-            <ActivityIndicator size="large" color={glass.accent} />
-          </View>
+          <ChatDetailSkeleton />
         ) : messages.length === 0 ? (
           <View style={styles.centerBox}>
             <View style={styles.emptyCard}>
